@@ -17,6 +17,9 @@ public final class WorldIoService {
     private final int dimensionLimit;
     private final Map<String,Dimension> dimensions=new LinkedHashMap<>(16,.75f,true);
     private final ThreadPoolExecutor io,archiveDecode;
+    private final Map<String,CompletableFuture<ArchiveProgress>> archiveBursts=new HashMap<>();
+    private volatile boolean closing;
+    private record ArchiveTurn(ArchiveProgress progress,boolean decoding,CompletableFuture<Void> ready){}
     private final Map<String,LiveArchiveGate> gates=new ConcurrentHashMap<>();
     private final Map<String,PresentationChanges> presentations=new ConcurrentHashMap<>();
     private final Map<String,java.util.concurrent.atomic.AtomicLong> structureRevisions=new ConcurrentHashMap<>();
@@ -112,11 +115,60 @@ public final class WorldIoService {
     public CompletableFuture<ArchiveProgress> archiveStep(String dimension,Path regions,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,int max){
         directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);
+        return archiveTurn(dimension,regions,minY,height,mapper,max).thenApply(ArchiveTurn::progress);
+    }
+    private CompletableFuture<ArchiveTurn> archiveTurn(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,int max){
         return submit(()->{
             var d=open(dimension);
             if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
             var p=d.archive.stepAsync(d.world,d.dirty,gate(dimension),max,archiveDecode);
-            return new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict());
+            var result=new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict());
+            return new ArchiveTurn(result,d.archive.decodePending(),d.archive.decodeReady());
+        });
+    }
+    /** One bounded background burst per dimension. Decode completion, not a server
+     * tick, schedules each next turn at the tail of the shared IO queue.
+     * The caller still chooses admission and pressure-dependent batch size. */
+    public CompletableFuture<ArchiveProgress> archiveBurst(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,int max){
+        directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);
+        if(max<1||max>32)throw new IllegalArgumentException("Archive budget");
+        CompletableFuture<ArchiveProgress> result;
+        synchronized(archiveBursts){
+            if(closing)return CompletableFuture.failedFuture(new RejectedExecutionException("World IO closing"));
+            var existing=archiveBursts.get(dimension);if(existing!=null)return existing;
+            if(archiveBursts.size()>=dimensionLimit)return CompletableFuture.failedFuture(new RejectedExecutionException("Archive burst capacity"));
+            result=new CompletableFuture<>();archiveBursts.put(dimension,result);
+        }
+        result.whenComplete((v,e)->{synchronized(archiveBursts){archiveBursts.remove(dimension,result);}});
+        // Keep the high-pressure burst shorter. Time limit bounds admission of
+        // further turns, not the duration of an individual durable commit.
+        int turns=max>=32?32:max>=16?16:8;
+        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(200);
+        continueArchive(dimension,regions,minY,height,mapper,max,turns,deadline,null,result);
+        return result;
+    }
+    private void continueArchive(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,int max,int remaining,long deadline,
+            ArchiveProgress previous,CompletableFuture<ArchiveProgress> result){
+        if(result.isDone())return;
+        if(closing){result.completeExceptionally(new RejectedExecutionException("World IO closing"));return;}
+        if(previous!=null&&(remaining<=0||System.nanoTime()>=deadline||queued()>(max>=32?8:max>=16?2:0))){
+            result.complete(previous);return;
+        }
+        archiveTurn(dimension,regions,minY,height,mapper,max).whenComplete((turn,error)->{
+            if(error!=null){result.completeExceptionally(error);return;}
+            if(result.isDone())return;
+            var p=turn.progress();
+            boolean advanced=previous==null||p.committed()>previous.committed()||p.unchanged()>previous.unchanged();
+            boolean sourceError=previous!=null&&p.sourceErrors()>previous.sourceErrors();
+            if(!turn.decoding()&&(p.discovered()&&(p.pending()<=p.waitingActive()||!advanced)||sourceError&&!advanced)){
+                result.complete(p);return;
+            }
+            // No polling thread and no busy wait. Every continuation re-enters
+            // at the FIFO tail, allowing live captures and map reads between turns.
+            turn.ready().whenComplete((v,ignored)->continueArchive(dimension,regions,minY,height,mapper,max,remaining-1,deadline,p,result));
         });
     }
     public CompletableFuture<Integer> pendingDirty(String dimension){
@@ -166,7 +218,11 @@ public final class WorldIoService {
     public boolean failed(){return failureCause()!=null;}
     /** Call only at world stop, not normal ticks. Existing queued IO is drained. */
     public boolean close(long timeout,TimeUnit unit)throws InterruptedException{
-        long end=System.nanoTime()+unit.toNanos(timeout);io.shutdown();
+        long end=System.nanoTime()+unit.toNanos(timeout);
+        List<CompletableFuture<ArchiveProgress>> stopping;
+        synchronized(archiveBursts){closing=true;stopping=List.copyOf(archiveBursts.values());}
+        for(var burst:stopping)burst.completeExceptionally(new RejectedExecutionException("World IO closing"));
+        io.shutdown();
         if(!io.awaitTermination(timeout,unit))return false;
         Thread t=ownerThread;
         if(t!=null&&t.isAlive()){

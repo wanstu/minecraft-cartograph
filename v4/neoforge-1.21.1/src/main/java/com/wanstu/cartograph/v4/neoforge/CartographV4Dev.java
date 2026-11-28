@@ -182,7 +182,7 @@ public final class CartographV4Dev {
             }
             if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return false;
             archiveBackoff.submitted(tick);
-            archive=io.archiveStep(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
+            archive=io.archiveBurst(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
             return true;
         }
         void transfer(WorldIoService io){

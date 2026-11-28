@@ -27,6 +27,12 @@ final class ArchiveReconciler implements AutoCloseable {
         void release(){for(var p:prepared)gate.end(p.candidate.x,p.candidate.z);}
     }
     private Batch pending;
+    /** Completion signal only: workers never touch world state or schedule writes. */
+    CompletableFuture<Void> decodeReady(){
+        return pending==null?CompletableFuture.completedFuture(null):
+            CompletableFuture.allOf(pending.jobs.toArray(CompletableFuture[]::new)).handle((v,e)->null);
+    }
+    boolean decodePending(){return pending!=null;}
     private final Path regions;
     private final int minY,height;
     private final OfflineRegionBackfill.Mapper mapper;
