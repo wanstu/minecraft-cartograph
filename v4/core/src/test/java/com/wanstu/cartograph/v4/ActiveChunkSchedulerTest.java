@@ -189,6 +189,44 @@ public final class ActiveChunkSchedulerTest {
         check(remote.metrics().inactivePending()==1,"unload keeps dirty handoff");
         while((oldest=remote.poll())!=null)remote.finish(oldest,Outcome.COMMITTED);
         check(remote.metrics().queuedDirty()==0,"no duplicate mutation queue node");
+        // Lifecycle-active but temporarily unavailable chunks must not spin on
+        // non-loading lookups. Keep dirty work, resume on real mutation, and
+        // hand off on unload (even during a long backoff).
+        boolean[] available={false};int[] lookup={0},writes={0};
+        var deferred=new ActiveChunkScheduler(t->{
+            lookup[0]++;
+            if(!available[0])return null;
+            return new Capture(){public Entry column(int i){return leaf;}public boolean valid(){return true;}};
+        },12000,20,8);
+        deferred.loaded(77,88,true);
+        var dp=new CapturePump(deferred,(x,z,a)->{
+            writes[0]++;return CompletableFuture.completedFuture(GeographicWorker.WriteResult.COMMITTED);
+        },1);
+        for(int i=0;i<1200;i++){deferred.advance(i);dp.tick(1_000_000_000L,256,1);}
+        check(lookup[0]==7&&dp.metrics().unavailableStarts()==7&&writes[0]==0,"bounded unavailable lookups");
+        check(deferred.metrics().queuedDirty()==1,"unavailable remains dirty");
+        available[0]=true;deferred.surfaceChanged(77,88);
+        check(dp.tick(1_000_000_000L,256,1)==256,"real mutation wakes backed-off chunk");
+        dp.tick(1_000_000_000L,0,0);
+        check(writes[0]==1&&deferred.metrics().queuedDirty()==0,"wake durable convergence");
+        available[0]=false;deferred.loaded(78,88,true);
+        dp.tick(1_000_000_000L,256,1);
+        deferred.unloaded(78,88);
+        check(deferred.metrics().inactivePending()==1,"backed-off unload preserves saved handoff");
+        deferred.loaded(78,88,false);available[0]=true;
+        check(dp.tick(1_000_000_000L,256,1)==256,"reload does not inherit stale backoff");
+        dp.tick(1_000_000_000L,0,0);
+        check(writes[0]==2&&deferred.metrics().inactivePending()==0,"reload converges");
+        // No mutation or new load event is required for eventual recovery.
+        available[0]=false;deferred.loaded(79,88,true);
+        dp.tick(1_000_000_000L,256,1);
+        deferred.advance(1219);dp.tick(1_000_000_000L,256,1);
+        deferred.advance(1259);dp.tick(1_000_000_000L,256,1);
+        available[0]=true;
+        deferred.advance(1339);
+        check(dp.tick(1_000_000_000L,256,1)==256,"normal retry eventually captures accessible chunk");
+        dp.tick(1_000_000_000L,0,0);
+        check(writes[0]==3&&deferred.metrics().queuedDirty()==0,"no-event recovery converges");
         // Loaded chunk count does not create a per-tick scan or a queue entry per event.
         var large=new ActiveChunkScheduler(t->null,12000,20,8);
         for(int i=0;i<50000;i++)large.loaded(i,0,false);

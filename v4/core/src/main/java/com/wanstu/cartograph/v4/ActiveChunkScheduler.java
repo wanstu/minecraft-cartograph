@@ -26,6 +26,7 @@ public final class ActiveChunkScheduler implements Source {
         final Position pos;
         long revision,due,eligible;
         boolean dirty,mutation;
+        int unavailableFailures;
         Ticket ticket;
         long reservedRevision;
         State(Position pos,long revision){this.pos=pos;this.revision=revision;}
@@ -117,6 +118,11 @@ public final class ActiveChunkScheduler implements Source {
             // a fresh token. No tree surgery while the capture is in flight.
             if(s.revision==s.reservedRevision)s.revision=next();
             s.dirty=true;s.mutation|=mutation;return;
+        }
+        if(s.dirty&&mutation&&s.unavailableFailures>0){
+            // A verified live block mutation is evidence the chunk is accessible again.
+            // Wake only once; repeated queued changes still coalesce.
+            removeQueued(s);s.unavailableFailures=0;s.eligible=now;s.mutation=true;schedule(s,now);return;
         }
         if(s.dirty){
             // Already queued and no snapshot in flight: keep the original
@@ -235,7 +241,16 @@ public final class ActiveChunkScheduler implements Source {
         s.ticket=null;reserved--;
         s.dirty=outcome!=Outcome.COMMITTED||s.revision!=s.reservedRevision;
         if(!s.dirty)s.mutation=false;
-        s.eligible=plus(now,retryInterval);
+        long delay=retryInterval;
+        if(outcome==Outcome.UNAVAILABLE){
+            // Loaded lifecycle notification may outlive getChunkNow availability
+            // during ticket transitions. Preserve dirty work, but back off the
+            // non-loading lookup, up to 16 times the normal retry interval.
+            int shift=Math.min(s.unavailableFailures,4);
+            if(s.unavailableFailures<5)s.unavailableFailures++;
+            for(int i=0;i<shift;i++)delay=plus(delay,delay);
+        }else s.unavailableFailures=0;
+        s.eligible=plus(now,delay);
         schedule(s,s.dirty?s.eligible:plus(now,reviewInterval));
     }
     public Metrics metrics(){
