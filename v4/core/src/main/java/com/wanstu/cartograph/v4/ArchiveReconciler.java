@@ -27,6 +27,14 @@ final class ArchiveReconciler implements AutoCloseable {
     private long decoded,unchanged,committed,deferred,errors;
     private String lastSourceError="",lastConflict="";
     private long protectedConflicts;
+    // Negative comparisons are session-local and bounded. They never acknowledge dirty work.
+    private record Conflict(byte[] hash,long pageRevision,long structureRevision,String reason){}
+    private final LinkedHashMap<Position,Conflict> conflicts=new LinkedHashMap<>(16,.75f,true);
+    private static final int MAX_CONFLICTS=512;
+    private void rememberConflict(Position position,Conflict conflict){
+        conflicts.put(position,conflict);
+        while(conflicts.size()>MAX_CONFLICTS){var it=conflicts.keySet().iterator();it.next();it.remove();}
+    }
     static String describe(String where,Throwable error){
         String message=(where+": "+error.getClass().getSimpleName()+": "+Objects.toString(error.getMessage(),"")).replace('\n',' ').replace('\r',' ');
         return message.substring(0,Math.min(240,message.length()));
@@ -112,6 +120,16 @@ final class ArchiveReconciler implements AutoCloseable {
                     }catch(IOException e){sourceError("region read "+c.x+","+c.z,e);if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
                     byte[] hash=encoded.fingerprint();
                     long revision=world.chunkPageRevision(c.x,c.z);
+                    long structureRevision=structures==null?0:structures.revision();
+                    Position position=new Position(c.x,c.z);
+                    Conflict prior=conflicts.get(position);
+                    if(prior!=null&&gate.protectedLive(c.x,c.z)&&gate.valid(c.x,c.z)
+                            &&prior.pageRevision==revision&&prior.structureRevision==structureRevision&&Arrays.equals(prior.hash,hash)){
+                        lastConflict=prior.reason;deferred++;
+                        if(c.work!=null)retry.add(c.work);else newRetry.add(position);
+                        continue;
+                    }
+                    conflicts.remove(position);
                     // A terrain revision alone cannot prove the saved structure starts
                     // still agree after a structure-only live commit. Verify the exact
                     // saved facts whenever this session owns the live chunk.
@@ -139,6 +157,7 @@ final class ArchiveReconciler implements AutoCloseable {
                     if(gate.protectedLive(c.x,c.z)&&(!equal||!sameStarts)){
                         protectedConflicts++;
                         lastConflict=c.x+","+c.z+" "+(!equal?"terrain":"")+(!equal&&!sameStarts?"+":"")+(!sameStarts?"structures":"");
+                        rememberConflict(position,new Conflict(hash,revision,structureRevision,lastConflict));
                         deferred++;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;
                     }
                     batches.computeIfAbsent(RegionShard.Id.ofChunk(c.x,c.z),k->new ArrayList<>())

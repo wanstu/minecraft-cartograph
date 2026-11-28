@@ -61,6 +61,11 @@ public final class ArchiveReconcilerTest{
                 var conflict=archive.step(world,dirty,gate,16);
                 check(world.matchesChunk(-2,3,live)&&dirty.size()==1,"stale save cannot overwrite live");
                 check(conflict.protectedConflicts()==1&&conflict.sourceErrors()==0&&conflict.lastConflict().equals("-2,3 terrain"),"conflict distinct from source error");
+                for(int i=0;i<100;i++){
+                    var repeated=archive.step(world,dirty,gate,16);
+                    check(repeated.decoded()==conflict.decoded()&&repeated.protectedConflicts()==1&&dirty.size()==1,
+                        "identical conflicting archive skips repeated decode, never acknowledges");
+                }
                 gate.loaded(-2,3);var parked=archive.step(world,dirty,gate,16);
                 check(dirty.size()==1&&parked.waitingActive()==1&&dirty.peek(16).isEmpty()&&world.matchesChunk(-2,3,live),"active exclusion and park");
                 long deferred=parked.deferred();
@@ -80,6 +85,12 @@ public final class ArchiveReconcilerTest{
                 // A reload/unload during a read invalidates that reservation.
                 check(gate.begin(-2,3),"reserve");gate.loaded(-2,3);gate.unloaded(-2,3);
                 check(!gate.valid(-2,3),"load/unload invalidates read");gate.end(-2,3);
+                world.updateChunks(RegionShard.Id.ofChunk(-2,3),List.of(new DiskGeographicPyramid.ChunkSnapshot(-2,3,expected)));
+                gate.committed(-2,3);
+                var matchedLive=archive.step(world,dirty,gate,16);
+                check(matchedLive.decoded()==conflict.decoded()+1&&dirty.size()==0,"changed live page invalidates conflict memo");
+                world.updateChunks(RegionShard.Id.ofChunk(-2,3),List.of(new DiskGeographicPyramid.ChunkSnapshot(-2,3,live)));
+                gate.committed(-2,3);dirty.mark(List.of(new Position(-2,3)));
             }
             // On a new server session the frozen disk is authoritative again.
             world=new WorldGeography(target,2,8,4*1024*1024,4*1024*1024);
@@ -98,6 +109,17 @@ public final class ArchiveReconcilerTest{
                 var p=drain(archive,world,dirty,gate);
                 check(p.decoded()==1&&p.committed()==1&&world.matchesChunk(-2,3,map(SavedChunkSurface.decode(modified,-2,3,-16,16))),"same header changed bytes");
             }
+            // A stale save eventually catches up in the SAME session, even with an unchanged header timestamp.
+            try(var archive=open(regions,target)){
+                write(file,nbt);gate.committed(-2,3);dirty.mark(List.of(new Position(-2,3)));
+                var stale=drain(archive,world,dirty,gate);
+                check(stale.protectedConflicts()==1&&dirty.size()==1,"stale source protected before catch-up");
+                write(file,modified);
+                var caughtUp=archive.step(world,dirty,gate,16);
+                check(caughtUp.decoded()==stale.decoded()+1&&dirty.size()==0&&caughtUp.committed()==0,
+                    "changed payload matching live acknowledged without geography rewrite");
+            }
+            gate=new LiveArchiveGate(); // independent structure fixture starts in a fresh session
             // A separate index sees persisted starts even when terrain does not change.
             var structures=new StructureIndex(target.resolve("structures"));
             byte[] withStart=SavedChunkSurfaceTest.withStarts(modified,-2,3);
@@ -113,9 +135,16 @@ public final class ArchiveReconcilerTest{
             dirty.mark(List.of(new Position(-2,3)));
             try(var archive=new ArchiveReconciler(regions,target.resolve("structure-fixture-source"),-16,16,
                     source->FreshRegionBuilder.Columns.fromEntries(map(source)),structures,()->{})){
-                drain(archive,world,dirty,gate);
+                var stale=drain(archive,world,dirty,gate);
                 check(dirty.size()==1&&structures.matches(-2,3,List.of(new StructureIndex.Start("test:live",-2,3))),
                     "unchanged saved fingerprint cannot clear structure-only live conflict");
+                var repeated=archive.step(world,dirty,gate,16);
+                check(repeated.decoded()==stale.decoded()&&dirty.size()==1,"structure conflict memo");
+                structures.replace(-2,3,List.of(new StructureIndex.Start("minecraft:village_plains",-2,3,-25,64,true)));
+                var matched=archive.step(world,dirty,gate,16);
+                check(matched.decoded()==stale.decoded()+1&&dirty.size()==0,"structure-only live change invalidates conflict memo");
+                structures.replace(-2,3,List.of(new StructureIndex.Start("test:live",-2,3)));gate.committed(-2,3);
+                dirty.mark(List.of(new Position(-2,3)));
             }
             write(file,modified);
             try(var archive=new ArchiveReconciler(regions,target.resolve("structure-fixture-source"),-16,16,

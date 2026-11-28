@@ -51,6 +51,9 @@ public final class StructureIndex {
     private static final Comparator<Start> ORDER=Comparator.comparingInt(Start::chunkX).thenComparingInt(Start::chunkZ).thenComparing(Start::type);
     private record Region(int x,int z){}
     private final Path root;
+    // IO-owner mutation epoch; negative archive comparisons must be rechecked after a change.
+    private long revision;
+    long revision(){return revision;}
     // Shared IO owner only. Bound decoded regional lists, including empty ones.
     private final LinkedHashMap<Region,List<Start>> cache=new LinkedHashMap<>(16,.75f,true);
     public StructureIndex(Path root){this.root=Objects.requireNonNull(root);}
@@ -104,7 +107,7 @@ public final class StructureIndex {
             try(var out=new FileOutputStream(temp.toFile())){bytes.writeTo(out);out.getChannel().force(true);}
             Files.move(temp,file(r),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{Files.deleteIfExists(temp);}
-        remember(r,result);return true;
+        remember(r,result);revision++;return true;
     }
     public Result query(Bounds b)throws IOException{return query(b,StructureCatalog.ALL_CATEGORIES);}
     public Result query(Bounds b,int categories)throws IOException{
