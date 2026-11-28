@@ -52,7 +52,10 @@ final class V4MapScreen extends Screen {
         return hud;
     }
     private static double clamp(double v){return Math.max(-29_999_999,Math.min(29_999_999,v));}
-    private double minScale(){return Math.max(3.0/1024,Math.max(width,height)/(1024.0*32*12));}
+    private double minScale(){
+        double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
+        return Math.max(3.0/1024,new MapProjection(camera).minimumScale(Math.max(1,width),Math.max(1,height),minY,maxY,camera.elevationDegrees()==90?384:64));
+    }
     private void setCamera(MapCamera c){
         camera=new MapCamera(clamp(c.x()),c.y(),clamp(c.z()),c.pixelsPerBlock(),c.yawDegrees(),c.elevationDegrees());
         session.camera=camera;

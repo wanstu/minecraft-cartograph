@@ -31,6 +31,17 @@ public final class MapProjection {
         }
         return new Bounds(x0,z0,x1,z1);
     }
+    /** Conservative zoom limit at LOD10, including rotation, tilt, height padding
+     * and a full page of alignment slack on each axis. */
+    public double minimumScale(int width,int height,double minY,double maxY,int maxPages){
+        if(width<1||height<1||!Double.isFinite(minY)||!Double.isFinite(maxY)||minY>maxY||maxPages<4)
+            throw new IllegalArgumentException("View bounds");
+        double span=(Math.floor(Math.sqrt(maxPages))-1.01)*(32L<<10);
+        double ac=Math.abs(c),as=Math.abs(s),padding=(maxY-minY)*cp/sp;
+        double xRoom=span-as*padding,zRoom=span-ac*padding;
+        if(xRoom<=0||zRoom<=0)throw new IllegalArgumentException("Height range exceeds page budget");
+        return Math.max((ac*width+as*height/sp)/xRoom,(as*width+ac*height/sp)/zRoom);
+    }
     /** Fixed draw budget for the prototype relief path. No chunk loads, even for height padding. */
     public MapViewport.Plan plan(int width,int height,double minY,double maxY,int maxPages){
         var bounds=bounds(width,height,minY,maxY);
