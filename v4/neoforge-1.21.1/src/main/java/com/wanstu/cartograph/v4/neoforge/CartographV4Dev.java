@@ -186,9 +186,18 @@ public final class CartographV4Dev {
         }
         Dimension dimension(ServerLevel level){return dimensions.computeIfAbsent(level,l->new Dimension(l,io));}
         void tick(){
+            long started=tickStarted;
+            tickStarted=0;
+            try{tickWork();}
+            finally{
+                // Feed the full measured tick, including our post-tick collection
+                // and submission overhead, into the next tick's budget.
+                if(started!=0)work.sample(Math.max(0,System.nanoTime()-started),io.queued());
+            }
+        }
+        private void tickWork(){
             tick++;
             if(io.failed()&&!ioFailureLogged){ioFailureLogged=true;LOG.error("V4 geographic IO failed; writes suspended",io.failureCause());}
-            if(tickStarted!=0){work.sample(Math.max(0,System.nanoTime()-tickStarted),io.queued());tickStarted=0;}
             if(tick%200==0)LOG.info("V4 collection pressure {} | columns {} | archive batch {} | queued {}",work.level(),work.columns(),work.archiveBatch(),io.queued());
             if(tick%200==0)for(Dimension d:dimensions.values())LOG.info("V4 capture {}: {} / {}",d.key,d.scheduler.metrics(),d.pump.metrics());
             if(tick%200==0)for(Dimension d:dimensions.values())if(d.progress!=null)LOG.info("V4 archive {}: {}",d.key,d.progress);
@@ -197,6 +206,13 @@ public final class CartographV4Dev {
             if(all.isEmpty())return;
             for(Dimension d:all)d.scheduler.advance(tick);
             long start=System.nanoTime(),budget=work.nanos();
+            // Schedule one bounded archive turn before live sampling on eligible
+            // ticks. A permanently full live queue must not consume every time
+            // slice before the independent saved-world path can submit work.
+            if(work.archiveDue(tick,io.queued())&&!io.failed()){
+                Dimension d=all.get(Math.floorMod(archiveCursor++,all.size()));
+                d.archive(io,tick,work.archiveBatch());
+            }
             int columns=work.columns(),visited=0;
             while(visited<all.size()&&visited<4&&columns>0&&System.nanoTime()-start<budget){
                 Dimension d=all.get(Math.floorMod(cursor++,all.size()));visited++;
@@ -218,9 +234,6 @@ public final class CartographV4Dev {
             if(tick%1200==0&&work.maintenanceAllowed()&&maintenance==null&&!io.failed()&&io.queued()==0&&System.nanoTime()-start<budget){
                 Dimension d=all.get(Math.floorMod(maintenanceCursor++,all.size()));
                 maintenance=io.compactResident(d.key);
-            }
-            if(work.archiveDue(tick,io.queued())&&!io.failed()&&System.nanoTime()-start<budget){
-                Dimension d=all.get(Math.floorMod(archiveCursor++,all.size()));d.archive(io,tick,work.archiveBatch());
             }
         }
         void stop(){
