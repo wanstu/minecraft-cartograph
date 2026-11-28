@@ -91,6 +91,22 @@ public final class SavedChunkSurfaceTest{
             tag(out,9,"excessive");out.writeByte(1);out.writeInt(1000000);out.write(new byte[1000000]);end(out);
         }
         try{SavedChunkSurface.decode(excessive.toByteArray(),-2,3,-16,16);throw new AssertionError("bulk list exceeds node budget");}catch(IOException expected){}
+        // Replace a known ASCII palette property with modified UTF-8 data.
+        // This exercises the non-ASCII fallback without changing the fixture schema.
+        var utfBytes=new ByteArrayOutputStream();
+        try(var out=new DataOutputStream(utfBytes)){out.writeUTF("snowy");out.writeUTF("雪"+(char)0+"😀");}
+        var oldBytes=new ByteArrayOutputStream();
+        try(var out=new DataOutputStream(oldBytes)){out.writeUTF("snowy");out.writeUTF("false");}
+        byte[] old=oldBytes.toByteArray();
+        int offset=-1;
+        for(int i=0;i<=bytes.length-old.length;i++)if(Arrays.equals(bytes,i,i+old.length,old,0,old.length)){offset=i;break;}
+        check(offset>=0,"UTF fixture offset");
+        var unicode=new ByteArrayOutputStream();
+        unicode.write(bytes,0,offset);unicode.write(utfBytes.toByteArray());unicode.write(bytes,offset+old.length,bytes.length-offset-old.length);
+        check(SavedChunkSurface.decode(unicode.toByteArray(),-2,3,-16,16).columns()[0].material().equals("minecraft:grass_block[snowy=雪"+(char)0+"😀]"),"modified UTF8 NUL and surrogate pair");
+        byte[] malformed=unicode.toByteArray();
+        malformed[offset+2+5+2]=(byte)0xff;
+        try{SavedChunkSurface.decode(malformed,-2,3,-16,16);throw new AssertionError("malformed UTF accepted");}catch(UTFDataFormatException expected){}
         System.out.println("PASS: actual NBT schema, packed height/state/biome indices, canonical properties, unknown columns, bounds and malformed rejection");
     }
 }

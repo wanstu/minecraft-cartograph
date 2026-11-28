@@ -36,11 +36,10 @@ public final class SavedChunkSurface {
     private static Map<String,Object> paletteCompound(Object value,byte[] nbt)throws IOException{
         if(value==null)return null;
         if(!(value instanceof Slice slice))throw new IOException("Expected palette compound");
-        try(var in=new DataInputStream(new ByteArrayInputStream(nbt,slice.offset,slice.length))){
-            var result=new Reader(in,slice.length).compound(0,PALETTE);
-            if(in.read()!=-1)throw new IOException("Palette trailing data");
-            return result;
-        }
+        var in=new Cursor(nbt,slice.offset,slice.length);
+        var result=new Reader(in,slice.length).compound(0,PALETTE);
+        if(in.available()!=0)throw new IOException("Palette trailing data");
+        return result;
     }
     private record Section(String[] states,Bits stateIndices,String[] biomes,Bits biomeIndices){
         String state(int x,int y,int z)throws IOException{
@@ -59,13 +58,14 @@ public final class SavedChunkSurface {
     public static Snapshot decode(byte[] nbt,int expectedX,int expectedZ,int minY,int height)throws IOException{
         if(nbt.length>LIMIT||height<16||height>4096||height%16!=0||minY%16!=0)
             throw new IOException("Chunk bounds");
-        try(var in=new DataInputStream(new ByteArrayInputStream(nbt))){
+        try{
+            var in=new Cursor(nbt,0,nbt.length);
             int maxY=Math.addExact(minY,height);
             Reader reader=new Reader(in,nbt.length);
             if(in.readUnsignedByte()!=10)throw new IOException("NBT root");
             in.readUTF();
             Map<String,Object> root=reader.compound(0,ROOT);
-            if(in.read()!=-1)throw new IOException("NBT trailing data");
+            if(in.available()!=0)throw new IOException("NBT trailing data");
             if(number(root,"xPos")!=expectedX||number(root,"zPos")!=expectedZ)throw new IOException("Chunk coordinate mismatch");
             int version=number(root,"DataVersion");
             if(version<3953||version>3955)throw new IOException("Unsupported 1.21/1.21.1 chunk DataVersion "+version);
@@ -189,9 +189,59 @@ public final class SavedChunkSurface {
         }
         return out.toString();
     }
+    /** Bounds-checked view over the original NBT array. Slice offsets stay relative
+     * to their enclosing reader, and no mutable backing data escapes the decoder. */
+    private static final class Cursor{
+        final byte[] data;final int end;int pos;
+        Cursor(byte[] data,int offset,int length){
+            Objects.checkFromIndexSize(offset,length,data.length);
+            this.data=data;pos=offset;end=offset+length;
+        }
+        int available(){return end-pos;}
+        private void require(int n)throws EOFException{
+            if(n<0||n>end-pos)throw new EOFException("Incomplete NBT");
+        }
+        int readUnsignedByte()throws IOException{require(1);return data[pos++]&255;}
+        byte readByte()throws IOException{return (byte)readUnsignedByte();}
+        int readUnsignedShort()throws IOException{
+            require(2);int v=((data[pos]&255)<<8)|(data[pos+1]&255);pos+=2;return v;
+        }
+        short readShort()throws IOException{return (short)readUnsignedShort();}
+        int readInt()throws IOException{
+            require(4);int p=pos;pos+=4;
+            return (data[p]&255)<<24|(data[p+1]&255)<<16|(data[p+2]&255)<<8|(data[p+3]&255);
+        }
+        long readLong()throws IOException{
+            require(8);return ((long)readInt()<<32)|Integer.toUnsignedLong(readInt());
+        }
+        float readFloat()throws IOException{return Float.intBitsToFloat(readInt());}
+        double readDouble()throws IOException{return Double.longBitsToDouble(readLong());}
+        void skipNBytes(long n)throws IOException{
+            if(n<0||n>available())throw new EOFException("Incomplete NBT skip");
+            pos+=(int)n;
+        }
+        void readFully(byte[] target)throws IOException{
+            require(target.length);System.arraycopy(data,pos,target,0,target.length);pos+=target.length;
+        }
+        long[] readLongs(int n)throws IOException{
+            int bytes=Math.multiplyExact(n,8);require(bytes);long[] out=new long[n];
+            java.nio.ByteBuffer.wrap(data,pos,bytes).asLongBuffer().get(out);pos+=bytes;return out;
+        }
+        String readUTF()throws IOException{
+            int n=readUnsignedShort();require(n);int start=pos;pos+=n;
+            boolean ascii=true;
+            for(int i=start;i<pos;i++)if(data[i]<0){ascii=false;break;}
+            if(ascii)return new String(data,start,n,java.nio.charset.StandardCharsets.ISO_8859_1);
+            // NBT uses Java modified UTF-8, not standard UTF-8. Retain the JDK
+            // decoder for non-ASCII, including encoded NUL and surrogate pairs.
+            try(var in=new DataInputStream(new ByteArrayInputStream(data,start-2,n+2))){
+                return in.readUTF();
+            }
+        }
+    }
     private static final class Reader{
-        final DataInputStream in;final int length;int nodes;
-        Reader(DataInputStream in,int length){this.in=in;this.length=length;}
+        final Cursor in;final int length;int nodes;
+        Reader(Cursor in,int length){this.in=in;this.length=length;}
         private void visit(int depth)throws IOException{
             if(depth>MAX_DEPTH||++nodes>MAX_NODES)throw new IOException("NBT complexity limit");
         }
@@ -258,7 +308,7 @@ public final class SavedChunkSurface {
                 }
                 case 10 -> compound(depth+1,null);
                 case 11 -> {int[] a=new int[count(4)];for(int i=0;i<a.length;i++)a[i]=in.readInt();yield a;}
-                case 12 -> {int n=count(8);byte[] raw=new byte[n*8];in.readFully(raw);long[] a=new long[n];java.nio.ByteBuffer.wrap(raw).asLongBuffer().get(a);yield a;}
+                case 12 -> in.readLongs(count(8));
                 default -> throw new IOException("Invalid NBT type "+type);
             };
         }
