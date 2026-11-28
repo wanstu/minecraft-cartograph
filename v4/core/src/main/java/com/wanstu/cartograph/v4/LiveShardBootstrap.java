@@ -22,6 +22,10 @@ final class LiveShardBootstrap implements AutoCloseable{
     }
     static LiveShardBootstrap build(Path regions,Path world,RegionShard.Id id,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,LiveArchiveGate gate)throws IOException{
+        return build(regions,world,id,minY,height,mapper,gate,()->true);
+    }
+    static LiveShardBootstrap build(Path regions,Path world,RegionShard.Id id,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,LiveArchiveGate gate,java.util.function.BooleanSupplier allowed)throws IOException{
         Objects.requireNonNull(mapper);Objects.requireNonNull(gate);
         var readers=new HashMap<Long,AnvilRegionReader>();
         var candidates=new HashMap<Long,AnvilRegionReader.SavedChunk>();
@@ -39,7 +43,7 @@ final class LiveShardBootstrap implements AutoCloseable{
                 for(var c:reader.discover())candidates.put(key(c.x(),c.z()),c);
             }
             stage=FreshRegionBuilder.stagePacked(world,id,(x,z)->{
-                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Bootstrap cancelled");
+                if(Thread.currentThread().isInterrupted()||!allowed.getAsBoolean())throw new InterruptedIOException("Bootstrap cancelled or paused by pressure");
                 var candidate=candidates.get(key(x,z));
                 if(candidate==null||!gate.beginCold(x,z))return null;
                 var position=new Position(x,z);reservations.add(position);

@@ -30,7 +30,7 @@ public final class ArchiveBurstTest{
             Path regions=Files.createDirectory(root.resolve("region"));
             fixture(regions.resolve("r.0.0.mca"),48);
             String key="minecraft:overworld";
-            var io=new WorldIoService(root.resolve("geo"),2,32);
+            var io=new WorldIoService(root.resolve("geo"),2,32,TimeUnit.SECONDS.toNanos(10));
             var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
             var mapped=new AtomicInteger();
             OfflineRegionBackfill.Mapper mapper=s->{

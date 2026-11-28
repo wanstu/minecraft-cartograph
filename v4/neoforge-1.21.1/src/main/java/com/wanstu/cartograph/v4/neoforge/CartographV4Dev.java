@@ -182,7 +182,7 @@ public final class CartographV4Dev {
             }
             if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return false;
             archiveBackoff.submitted(tick);
-            archive=io.archiveBurst(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
+            archive=io.archiveAutoBurst(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
             return true;
         }
         void transfer(WorldIoService io){
@@ -217,6 +217,7 @@ public final class CartographV4Dev {
                 // Feed the full measured tick, including our post-tick collection
                 // and submission overhead, into the next tick's budget.
                 if(started!=0)work.sample(Math.max(0,System.nanoTime()-started),io.queued());
+                io.archivePressure(work.level());
             }
         }
         private void tickWork(){

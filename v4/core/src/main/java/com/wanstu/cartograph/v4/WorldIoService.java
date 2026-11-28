@@ -10,16 +10,20 @@ import static com.wanstu.cartograph.v4.RegionPageStore.*;
 public final class WorldIoService {
     private static final class Dimension{
         final WorldGeography world;final SavedDirtyIndex dirty;final StructureIndex structures;ArchiveReconciler archive;
+        final ColdShardCursor cold=new ColdShardCursor();int autoTurns;
         Dimension(WorldGeography world,SavedDirtyIndex dirty,StructureIndex structures){this.world=world;this.dirty=dirty;this.structures=structures;}
-        void close()throws IOException{try{if(archive!=null)archive.close();}finally{world.cancelCompactions();}}
+        void close()throws IOException{try{if(archive!=null)archive.close();}finally{try{cold.close();}finally{world.cancelCompactions();}}}
     }
     private final Path root;
     private final int dimensionLimit;
+    private final long archiveBurstNanos;
     private final Map<String,Dimension> dimensions=new LinkedHashMap<>(16,.75f,true);
     private final ThreadPoolExecutor io,archiveDecode,bootstrapWorker;
     private final java.util.concurrent.atomic.AtomicReference<String> bootstrapDimension=new java.util.concurrent.atomic.AtomicReference<>();
     private final Map<String,CompletableFuture<ArchiveProgress>> archiveBursts=new HashMap<>();
     private volatile boolean closing;
+    private volatile int archivePressure;
+    public void archivePressure(int level){if(level<0||level>2)throw new IllegalArgumentException("Archive pressure");archivePressure=level;}
     private record ArchiveTurn(ArchiveProgress progress,boolean decoding,CompletableFuture<Void> ready){}
     private final Map<String,LiveArchiveGate> gates=new ConcurrentHashMap<>();
     private final Map<String,PresentationChanges> presentations=new ConcurrentHashMap<>();
@@ -31,6 +35,12 @@ public final class WorldIoService {
     public Throwable failureCause(){return failure.get();}
     private volatile Thread ownerThread;
     public WorldIoService(Path root,int dimensionLimit,int queueLimit){
+        this(root,dimensionLimit,queueLimit,TimeUnit.MILLISECONDS.toNanos(200));
+    }
+    // Injected deadline for deterministic scheduling tests, not a game setting.
+    WorldIoService(Path root,int dimensionLimit,int queueLimit,long archiveBurstNanos){
+        if(archiveBurstNanos<=0)throw new IllegalArgumentException("Archive burst deadline");
+        this.archiveBurstNanos=archiveBurstNanos;
         this.root=Objects.requireNonNull(root);
         if(dimensionLimit<1||queueLimit<1)throw new IllegalArgumentException("IO limits");
         this.dimensionLimit=dimensionLimit;
@@ -150,7 +160,7 @@ public final class WorldIoService {
         // Keep the high-pressure burst shorter. Time limit bounds admission of
         // further turns, not the duration of an individual durable commit.
         int turns=max>=32?32:max>=16?16:8;
-        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(200);
+        long deadline=System.nanoTime()+archiveBurstNanos;
         continueArchive(dimension,regions,minY,height,mapper,max,turns,deadline,null,result);
         return result;
     }
@@ -176,11 +186,43 @@ public final class WorldIoService {
             turn.ready().whenComplete((v,ignored)->continueArchive(dimension,regions,minY,height,mapper,max,remaining-1,deadline,p,result));
         });
     }
+    /** Automatically select a cold shard when game/IO pressure permits.
+     * Every fourth admission is normal reconciliation, so dirty work is not starved.
+     * A rejected or failed private build cannot consume the normal cursor. */
+    public CompletableFuture<ArchiveProgress> archiveAutoBurst(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,int max){
+        directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);
+        if(max<1||max>32)throw new IllegalArgumentException("Archive budget");
+        if(max<16||archivePressure>=2||bootstrapDimension.get()!=null)return archiveBurst(dimension,regions,minY,height,mapper,max);
+        return submit(()->{
+            var d=open(dimension);
+            if(++d.autoTurns%4==0||d.archive!=null&&(d.archive.decodePending()||d.archive.progress(d.dirty).discovered()))return null;
+            try{return d.cold.next(regions,d.world);}
+            catch(IOException ex){try{d.cold.close();}catch(IOException ignored){}return null;}
+        }).thenCompose(id->{
+            if(id==null||closing||archivePressure>=2)return archiveBurst(dimension,regions,minY,height,mapper,max);
+            return bootstrapShard(dimension,regions,minY,height,mapper,id,true)
+                .handle((count,error)->error==null?count:0)
+                .thenCompose(count->{
+                    if(count==0)return archiveBurst(dimension,regions,minY,height,mapper,archivePressure>=2?Math.min(max,8):max);
+                    return submit(()->{
+                        var d=open(dimension);
+                        if(d.archive==null)return null;
+                        var p=d.archive.progress(d.dirty);
+                        return new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict());
+                    }).thenCompose(progress->progress==null?archiveBurst(dimension,regions,minY,height,mapper,max):CompletableFuture.completedFuture(progress));
+                });
+        });
+    }
     /** Explicit cold-shard fast path. One builder per world service; the worker
      * receives only disk paths, immutable bounds, a thread-safe mapper and gate.
      * Normal archive discovery remains the fallback, including after a conflict. */
     public CompletableFuture<Integer> bootstrapShard(String dimension,Path regions,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,RegionShard.Id id){
+        return bootstrapShard(dimension,regions,minY,height,mapper,id,false);
+    }
+    private CompletableFuture<Integer> bootstrapShard(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,RegionShard.Id id,boolean pressureAware){
         directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);Objects.requireNonNull(id);
         if(closing||!bootstrapDimension.compareAndSet(null,dimension))return CompletableFuture.completedFuture(0);
         var result=new CompletableFuture<Integer>();
@@ -195,10 +237,10 @@ public final class WorldIoService {
             try{
                 bootstrapWorker.execute(()->{
                     LiveShardBootstrap stage;
-                    try{stage=LiveShardBootstrap.build(regions,root.resolve(directory(dimension)),id,minY,height,mapper,gate(dimension));}
+                    try{stage=LiveShardBootstrap.build(regions,root.resolve(directory(dimension)),id,minY,height,mapper,gate(dimension),()->!closing&&(!pressureAware||archivePressure<2&&queued()<32));}
                     catch(IOException|RuntimeException|Error ex){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(ex);return;}
                     submit(()->{
-                        if(closing||dimensions.get(dimension)!=d)return 0;
+                        if(closing||dimensions.get(dimension)!=d||pressureAware&&archivePressure>=2)return 0;
                         return d.archive.publishBootstrap(d.world,stage);
                     }).whenComplete((count,error)->{
                         Throwable failure=error;
