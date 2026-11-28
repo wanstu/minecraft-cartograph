@@ -51,7 +51,7 @@ final class LiveShardBootstrap implements AutoCloseable{
                 var reader=readers.get(key(Math.floorDiv(x,32),Math.floorDiv(z,32)));
                 var encoded=reader.encoded(candidate);
                 SavedChunkSurface.Snapshot snapshot;
-                try{snapshot=SavedChunkSurface.decode(reader.decode(encoded).nbt(),x,z,minY,height);}
+                try{snapshot=reader.decodeSurface(encoded,minY,height);}
                 catch(SavedChunkSurface.NotFullyGeneratedException ex){
                     gate.end(x,z);reservations.removeLast();return null;
                 }

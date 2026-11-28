@@ -20,24 +20,27 @@ public final class OfflineRegionBackfill {
         Objects.requireNonNull(mapper);
         if(Files.exists(id.directory(target)))throw new IOException("Target shard already exists");
         int baseX=Math.multiplyExact(id.x(),2),baseZ=Math.multiplyExact(id.z(),2);
-        Map<Long,AnvilRegionReader> readers=new HashMap<>();
-        Map<Long,AnvilRegionReader.SavedChunk> candidates=new HashMap<>();
+        AnvilRegionReader[] readers=new AnvilRegionReader[4];
+        AnvilRegionReader.SavedChunk[][] candidates=new AnvilRegionReader.SavedChunk[4][];
         try{
             for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
-                int rx=baseX+dx,rz=baseZ+dz;
+                int rx=baseX+dx,rz=baseZ+dz,slot=dz*2+dx;
                 Path path=regionDirectory.resolve("r."+rx+"."+rz+".mca");
                 if(Files.notExists(path))continue;
                 if(Files.size(path)==0)continue; // frozen empty placeholder, not a malformed nonempty file
                 var reader=new AnvilRegionReader(path,rx,rz);
-                readers.put(key(rx,rz),reader);
-                for(var c:reader.discover())candidates.put(key(c.x(),c.z()),c);
+                readers[slot]=reader;
+                candidates[slot]=reader.discoverSlots();
             }
             return FreshRegionBuilder.buildPacked(target,id,(x,z)->{
                 if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Frozen import cancelled");
-                var c=candidates.get(key(x,z));if(c==null)return null;
-                var reader=readers.get(key(Math.floorDiv(x,32),Math.floorDiv(z,32)));
+                int regionSlot=(Math.floorDiv(z,32)-baseZ)*2+(Math.floorDiv(x,32)-baseX);
+                int chunkSlot=Math.floorMod(z,32)*32+Math.floorMod(x,32);
+                var regionCandidates=candidates[regionSlot];
+                if(regionCandidates==null)return null;
+                var c=regionCandidates[chunkSlot];if(c==null)return null;
                 SavedChunkSurface.Snapshot snapshot;
-                try{snapshot=SavedChunkSurface.decode(reader.loadFrozen(c).nbt(),x,z,minY,height);}
+                try{snapshot=readers[regionSlot].loadFrozenSurface(c,minY,height);}
                 catch(SavedChunkSurface.NotFullyGeneratedException notReady){return null;}
                 var mapped=mapper.map(snapshot);
                 if(mapped==null)throw new IOException("Mapper rejected observed chunk "+x+","+z);
@@ -45,7 +48,7 @@ public final class OfflineRegionBackfill {
             });
         }finally{
             IOException failure=null;
-            for(var reader:readers.values())try{reader.close();}catch(IOException e){if(failure==null)failure=e;else failure.addSuppressed(e);}
+            for(var reader:readers)if(reader!=null)try{reader.close();}catch(IOException e){if(failure==null)failure=e;else failure.addSuppressed(e);}
             if(failure!=null)throw failure;
         }
     }
@@ -105,5 +108,4 @@ public final class OfflineRegionBackfill {
         if(totals.size()!=ids.size())throw new IOException("Incomplete frozen import");
         return new BulkResult(totals.size(),chunks,pages,flushes,read,merge,encode,commit);
     }
-    private static long key(int x,int z){return ((long)x<<32)|Integer.toUnsignedLong(z);}
 }

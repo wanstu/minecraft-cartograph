@@ -58,12 +58,17 @@ public final class SavedChunkSurface {
         }
     }
     public static Snapshot decode(byte[] nbt,int expectedX,int expectedZ,int minY,int height)throws IOException{
-        if(nbt.length>LIMIT||height<16||height>4096||height%16!=0||minY%16!=0)
+        return decode(nbt,0,nbt.length,expectedX,expectedZ,minY,height);
+    }
+    /** Parses an immutable caller-owned byte slice without copying it first. */
+    static Snapshot decode(byte[] nbt,int offset,int length,int expectedX,int expectedZ,int minY,int height)throws IOException{
+        if(length>LIMIT||height<16||height>4096||height%16!=0||minY%16!=0)
             throw new IOException("Chunk bounds");
         try{
-            var in=new Cursor(nbt,0,nbt.length);
+            Objects.checkFromIndexSize(offset,length,nbt.length);
+            var in=new Cursor(nbt,offset,length);
             int maxY=Math.addExact(minY,height);
-            Reader reader=new Reader(in,nbt.length);
+            Reader reader=new Reader(in,Math.addExact(offset,length));
             if(in.readUnsignedByte()!=10)throw new IOException("NBT root");
             in.readUTF();
             Map<String,Object> root=reader.compound(0,ROOT);

@@ -105,7 +105,7 @@ final class ArchiveReconciler implements AutoCloseable {
         try(var decoder=new AnvilRegionReader.Decoder()){
             for(int i=lane;i<batch.prepared.size();i+=stride){
                 var p=batch.prepared.get(i);
-                try{batch.results[i]=new Decoded(SavedChunkSurface.decode(decoder.decode(p.encoded).nbt(),p.candidate.x,p.candidate.z,minY,height),null);}
+                try{batch.results[i]=new Decoded(decoder.decodeSurface(p.encoded,minY,height),null);}
                 catch(IOException|RuntimeException ex){batch.results[i]=new Decoded(null,ex);}
             }
         }

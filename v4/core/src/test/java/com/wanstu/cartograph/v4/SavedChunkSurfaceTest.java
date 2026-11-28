@@ -69,6 +69,22 @@ public final class SavedChunkSurfaceTest{
         byte[] bytes=fixture();
         check(SavedChunkSurface.decode(withStarts(bytes,-2,3),-2,3,-16,16).starts().equals(List.of(new StructureIndex.Start("minecraft:village_plains",-2,3,-25,64,true))),"real start only, references and invalid excluded");
         try{SavedChunkSurface.decode(withStarts(bytes,-1,3),-2,3,-16,16);throw new AssertionError("mismatched start");}catch(IOException expected){}
+        var padded=new byte[bytes.length+19];System.arraycopy(bytes,0,padded,11,bytes.length);
+        check(SavedChunkSurface.decode(padded,11,bytes.length,-2,3,-16,16).column(0)
+            .equals(SavedChunkSurface.decode(bytes,-2,3,-16,16).column(0)),"decode immutable byte slice without copying");
+        try(var decoder=new AnvilRegionReader.Decoder()){
+            var identity=new AnvilRegionReader.SavedChunk(-2,3,2,1,0);
+            var compressed=new ByteArrayOutputStream();
+            try(var z=new java.util.zip.DeflaterOutputStream(compressed)){z.write(bytes);}
+            var first=decoder.inflateSurface(identity,compressed.toByteArray(),0,compressed.size(),-16,16);
+            try{decoder.inflateSurface(identity,new byte[]{0,1,2},0,3,-16,16);throw new AssertionError("invalid zlib accepted");}catch(IOException expected){}
+            var again=decoder.inflateSurface(identity,compressed.toByteArray(),0,compressed.size(),-16,16);
+            check(Arrays.equals(first.columns(),again.columns())&&Arrays.equals(first.columns(),SavedChunkSurface.decode(bytes,-2,3,-16,16).columns()),"direct zlib parity, scratch lifetime and failure recovery");
+            var gzip=new ByteArrayOutputStream();
+            try(var z=new java.util.zip.GZIPOutputStream(gzip)){z.write(bytes);}
+            check(Arrays.equals(first.columns(),decoder.decodeSurface(identity,1,gzip.toByteArray(),0,gzip.size(),-16,16).columns()),"gzip surface parity");
+            check(Arrays.equals(first.columns(),decoder.decodeSurface(identity,3,padded,11,bytes.length,-16,16).columns()),"raw slice surface parity");
+        }
         var s=SavedChunkSurface.decode(bytes,-2,3,-16,16);
         var c=s.columns();
         check(c[0].material().equals("minecraft:grass_block[snowy=false]")&&c[0].biome().equals("minecraft:plains"),"first palette");
