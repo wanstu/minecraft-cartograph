@@ -8,7 +8,7 @@ PowerShell, from this directory:
     $src = Get-ChildItem src -Recurse -Filter '*.java' | ForEach-Object FullName
     javac --release 21 -d out $src
     $cp = "out"
-    foreach ($test in 'FoundationTest','CameraTest','RegionStoreTest','WorkerTest','CapturePumpTest','DensePyramidTest','PageCodecTest','FreshRegionBuilderTest','PageFrameCodecTest','CheckpointTest','WorldGeographyTest','ActiveChunkSchedulerTest','SavedDirtyIndexTest','AnvilRegionReaderTest','SavedChunkSurfaceTest','WorldIoServiceTest','OfflineRegionBackfillTest','ArchiveReconcilerTest','MapPresentationTest','MapTileCoverageTest','ReliefMeshTest','MapProjectionTest','MapTransformTest','MapRayPickerTest','RetainedGroupsTest','ContourLinesTest','ContourOverlayCacheTest','ContourDrapeTest','MarkerStoreTest','StructureIndexTest','StructureViewTest','NamedRegionTest','StructureCatalogTest','SurfaceAnchorTest','MapLayersTest','ContourLabelVisibilityTest','MapHudLayoutTest','MapViewOptionsTest','MapContextLayoutTest','MapIconsTest','PlayerHeadingTest','MapDisplaySettingsTest','MapPreferencesTest','MapStylePaletteTest','MapShorelinesTest','MapLandformsTest','ReliefSeamsTest','MapAtlasSlotsTest','MapWorkBudgetTest','PageCompactionTest','WorldOverviewTest','CaptureWorkBudgetTest','SurfaceChangeFilterTest','CaptureFactCacheTest') {
+    foreach ($test in 'FoundationTest','CameraTest','RegionStoreTest','WorkerTest','CapturePumpTest','DensePyramidTest','PageCodecTest','FreshRegionBuilderTest','PageFrameCodecTest','CheckpointTest','WorldGeographyTest','ActiveChunkSchedulerTest','SavedDirtyIndexTest','AnvilRegionReaderTest','SavedChunkSurfaceTest','WorldIoServiceTest','OfflineRegionBackfillTest','ArchiveReconcilerTest','MapPresentationTest','MapTileCoverageTest','ReliefMeshTest','MapProjectionTest','MapTransformTest','MapRayPickerTest','RetainedGroupsTest','ContourLinesTest','ContourOverlayCacheTest','ContourDrapeTest','MarkerStoreTest','StructureIndexTest','StructureViewTest','NamedRegionTest','StructureCatalogTest','SurfaceAnchorTest','MapLayersTest','ContourLabelVisibilityTest','MapHudLayoutTest','MapViewOptionsTest','MapContextLayoutTest','MapIconsTest','PlayerHeadingTest','MapDisplaySettingsTest','MapPreferencesTest','MapStylePaletteTest','MapShorelinesTest','MapLandformsTest','ReliefSeamsTest','MapAtlasSlotsTest','MapWorkBudgetTest','PageCompactionTest','WorldOverviewTest','CaptureWorkBudgetTest','SurfaceChangeFilterTest','CaptureFactCacheTest','StructureIndexBatchTest','SourceFingerprintsBatchTest') {
         java -Xmx256m -cp $cp "com.wanstu.cartograph.v4.$test"
         if ($LASTEXITCODE -ne 0) { throw "$test failed" }
     }
@@ -47,3 +47,18 @@ Real region read-only probe:
     java -Xmx256m -cp out com.wanstu.cartograph.v4.SavedRegionProbe <region-file> -64 384 128
 
 For actual game input development see ../neoforge-1.21.1/README.md.
+Archive import batching probe (synthetic full NBT, 2048 chunks in two Anvil regions):
+
+    java -Xmx512m -cp out com.wanstu.cartograph.v4.ArchiveBatchProbe
+    java '-Dcartograph.probe.structures=true' -Xmx512m -cp out com.wanstu.cartograph.v4.ArchiveBatchProbe
+
+The fixture is generated before timing. The probe measures read-only Anvil discovery,
+NBT decode, test-only surface mapping, geography writes, structure indexing and source
+fingerprints. It is not a Minecraft registry/map-color benchmark. On the DADM host,
+one paired run against the pre-change source measured 219.6 -> 283.9 chunks/s without
+structure starts and 73.7 -> 260.3 chunks/s with one structure start per chunk.
+The structure-heavy result primarily measures the reduction from per-chunk atomic
+structure-index replacement to one replacement per changed owner region per batch.
+Treat any timing as provisional: a later DADM host inspection found another active
+Minecraft integration test using about 217% CPU. Repeat paired runs on an idle host
+before drawing conclusions about absolute throughput or the 20,000/s target.

@@ -24,6 +24,7 @@ final class ArchiveReconciler implements AutoCloseable {
     private final Set<Path> failedRegions=new LinkedHashSet<>();
     private boolean rescan=true;
     private int sinceFlush;
+    private boolean finalFingerprintFlush;
     private long decoded,unchanged,committed,deferred,errors;
     private String lastSourceError="",lastConflict="";
     private long protectedConflicts;
@@ -46,6 +47,7 @@ final class ArchiveReconciler implements AutoCloseable {
     }
     Progress step(WorldGeography world,SavedDirtyIndex dirty,LiveArchiveGate gate,int max)throws IOException{
         if(max<1||max>32)throw new IllegalArgumentException("Archive budget");
+        boolean discoveredAtStart=discovered;
         for(var p:gate.drainWakeups(max))dirty.wake(p);
         List<Candidate> candidates=new ArrayList<>();
         // Reserve capacity for initial discovery even with a permanently deferred dirty item.
@@ -93,6 +95,7 @@ final class ArchiveReconciler implements AutoCloseable {
         List<SavedDirtyIndex.Work> ack=new ArrayList<>();
         List<SavedDirtyIndex.Work> retry=new ArrayList<>();
         Set<Position> newRetry=new LinkedHashSet<>();
+        Map<Long,AnvilRegionReader> readers=new HashMap<>();
         try{
             for(Candidate c:candidates){
                 if(!seen.add(new Position(c.x,c.z)))continue;
@@ -105,7 +108,10 @@ final class ArchiveReconciler implements AutoCloseable {
                 boolean retained=false;
                 try{
                     AnvilRegionReader.Encoded encoded;
-                    try(var reader=new AnvilRegionReader(c.file,c.rx,c.rz)){
+                    try{
+                        long regionKey=((long)c.rx<<32)|Integer.toUnsignedLong(c.rz);
+                        var reader=readers.get(regionKey);
+                        if(reader==null){reader=new AnvilRegionReader(c.file,c.rx,c.rz);readers.put(regionKey,reader);}
                         var identity=reader.identity(c.x,c.z);
                         if(identity==null){deferred++;if(c.work!=null)retry.add(c.work);continue;}
                         encoded=reader.encoded(identity);
@@ -146,35 +152,61 @@ final class ArchiveReconciler implements AutoCloseable {
                     retained=true;
                 }finally{if(!retained)gate.end(c.x,c.z);}
             }
+            Set<Long> changedRegions=new HashSet<>();
+            for(var entry:readers.entrySet())try{
+                if(!entry.getValue().isCurrent())changedRegions.add(entry.getKey());
+            }catch(IOException ex){
+                changedRegions.add(entry.getKey());sourceError("region validation",ex);
+            }
             for(var batch:batches.entrySet()){
                 List<Ready> accepted=new ArrayList<>();
                 List<DiskGeographicPyramid.ChunkSnapshot> writes=new ArrayList<>();
                 for(Ready r:batch.getValue()){
                     Candidate c=r.candidate;
-                    if(!gate.valid(c.x,c.z)){deferred++;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
+                    long regionKey=((long)c.rx<<32)|Integer.toUnsignedLong(c.rz);
+                    if(changedRegions.contains(regionKey)||!gate.valid(c.x,c.z)){deferred++;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
                     accepted.add(r);
                     if(!r.alreadyMatches)writes.add(new DiskGeographicPyramid.ChunkSnapshot(c.x,c.z,r.columns));
                 }
                 if(!writes.isEmpty()){
                     world.ensureShard(batch.getKey());world.updateChunks(batch.getKey(),writes);
                 }
+                List<Ready> metadata=new ArrayList<>();
                 for(Ready r:accepted){
                     Candidate c=r.candidate;
                     if(r.alreadyMatches)unchanged++;else committed++;
                     if(!gate.valid(c.x,c.z)){if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
-                    if(structures!=null)try{if(structures.replace(c.x,c.z,r.starts))structureChanged.run();}
-                    catch(IOException e){sourceError("structure write "+c.x+","+c.z,e);if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
-                    fingerprints.record(c.x,c.z,world.chunkPageRevision(c.x,c.z),r.hash);sinceFlush++;
-                    if(c.work!=null)ack.add(c.work);
+                    metadata.add(r);
+                }
+                boolean structureBatchOk=true;
+                if(structures!=null&&!metadata.isEmpty()){
+                    List<StructureIndex.ChunkStarts> updates=new ArrayList<>(metadata.size());
+                    for(Ready r:metadata){Candidate c=r.candidate;updates.add(new StructureIndex.ChunkStarts(c.x,c.z,r.starts));}
+                    try{if(structures.replaceBatch(updates)>0)structureChanged.run();}
+                    catch(IOException e){
+                        sourceError("structure batch",e);structureBatchOk=false;
+                        for(Ready r:metadata){Candidate c=r.candidate;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));}
+                    }
+                }
+                if(structureBatchOk){
+                    List<SourceFingerprints.Fact> facts=new ArrayList<>(metadata.size());
+                    for(Ready r:metadata){
+                        Candidate c=r.candidate;
+                        if(!gate.valid(c.x,c.z)){if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
+                        facts.add(new SourceFingerprints.Fact(c.x,c.z,world.chunkPageRevision(c.x,c.z),r.hash));
+                        if(c.work!=null)ack.add(c.work);
+                    }
+                    fingerprints.recordBatch(facts);sinceFlush+=facts.size();
                 }
             }
             // Only a durable geographic commit, or an exact matching source, may clear work.
             if(!newRetry.isEmpty())dirty.mark(List.copyOf(newRetry));
             dirty.acknowledgeBatch(ack);
             for(var w:retry)dirty.rotate(w);
-            if(sinceFlush>=128||discovered){fingerprints.flush();sinceFlush=0;}
+            if(sinceFlush>=128||(discovered&&!discoveredAtStart&&!finalFingerprintFlush)){fingerprints.flush();sinceFlush=0;if(discovered)finalFingerprintFlush=true;}
             return progress(dirty);
         }finally{
+            for(var reader:readers.values())try{reader.close();}catch(IOException ignored){}
             for(var batch:batches.values())for(Ready r:batch)gate.end(r.candidate.x,r.candidate.z);
         }
     }

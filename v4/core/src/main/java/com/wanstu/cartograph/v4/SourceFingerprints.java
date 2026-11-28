@@ -12,6 +12,10 @@ import java.util.zip.CRC32C;
  */
 final class SourceFingerprints {
     private static final int MAGIC=0x43563453,VERSION=1,N=1024,STRIDE=40,SIZE=16+N*STRIDE+4;
+    record Fact(int x,int z,long revision,byte[] hash){
+        Fact{hash=hash.clone();}
+        @Override public byte[] hash(){return hash.clone();}
+    }
     record Region(int x,int z){
         static Region of(int x,int z){return new Region(Math.floorDiv(x,32),Math.floorDiv(z,32));}
         Path file(Path root){return root.resolve("r."+x+"."+z+".cv4src");}
@@ -23,6 +27,7 @@ final class SourceFingerprints {
     }
     private final Path root;
     private final LinkedHashMap<Region,Page> cache=new LinkedHashMap<>(16,.75f,true);
+    private long flushes;
     SourceFingerprints(Path root)throws IOException{this.root=root;Files.createDirectories(root);}
     private static int slot(int x,int z){return Math.floorMod(z,32)*32+Math.floorMod(x,32);}
     private Page page(Region key)throws IOException{
@@ -50,11 +55,23 @@ final class SourceFingerprints {
         return p.revisions[i]==revision&&Arrays.equals(p.hashes[i],hash);
     }
     void record(int x,int z,long revision,byte[] hash)throws IOException{
-        if(revision<=0||hash.length!=32)return;
-        Page p=page(Region.of(x,z));int i=slot(x,z);
-        if(p.revisions[i]==revision&&Arrays.equals(p.hashes[i],hash))return;
-        p.revisions[i]=revision;p.hashes[i]=hash.clone();p.dirty=true;
+        recordBatch(List.of(new Fact(x,z,revision,hash)));
     }
+    /** Update each decoded region page once per reconciliation batch. */
+    void recordBatch(Collection<Fact> facts)throws IOException{
+        Map<Region,List<Fact>> groups=new LinkedHashMap<>();
+        for(var fact:facts)if(fact.revision()>0&&fact.hash().length==32)
+            groups.computeIfAbsent(Region.of(fact.x(),fact.z()),k->new ArrayList<>()).add(fact);
+        for(var group:groups.entrySet()){
+            Page p=page(group.getKey());
+            for(var fact:group.getValue()){
+                int i=slot(fact.x(),fact.z());byte[] hash=fact.hash();
+                if(p.revisions[i]==fact.revision()&&Arrays.equals(p.hashes[i],hash))continue;
+                p.revisions[i]=fact.revision();p.hashes[i]=hash;p.dirty=true;
+            }
+        }
+    }
+    long flushCount(){return flushes;}
     void flush()throws IOException{for(var e:cache.entrySet())flush(e.getKey(),e.getValue());}
     private void flush(Region key,Page p)throws IOException{
         if(!p.dirty)return;
@@ -67,7 +84,7 @@ final class SourceFingerprints {
         try{
             try(var out=new RandomAccessFile(tmp.toFile(),"rw")){out.write(data);out.getChannel().force(true);}
             Files.move(tmp,key.file(root),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-            p.dirty=false;
+            p.dirty=false;flushes++;
         }finally{Files.deleteIfExists(tmp);}
     }
     private static int crc(byte[] data,int length){CRC32C c=new CRC32C();c.update(data,0,length);return (int)c.getValue();}

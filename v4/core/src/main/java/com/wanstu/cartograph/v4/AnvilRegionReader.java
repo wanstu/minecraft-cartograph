@@ -4,6 +4,8 @@ import java.io.*;
 import java.nio.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.*;
 import java.util.zip.*;
 
@@ -29,11 +31,29 @@ public final class AnvilRegionReader implements AutoCloseable {
     private final Path path;
     private final int rx,rz;
     private final FileChannel channel;
+    private final Object fileKey;
+    private final long openedSize;
+    private final FileTime openedModified;
     public AnvilRegionReader(Path path,int rx,int rz)throws IOException{
         this.path=path;this.rx=rx;this.rz=rz;
         if(!path.getFileName().toString().equals("r."+rx+"."+rz+".mca"))throw new IllegalArgumentException("Region filename");
         Math.multiplyExact(rx,32);Math.multiplyExact(rz,32);
-        channel=FileChannel.open(path,StandardOpenOption.READ);
+        var before=Files.readAttributes(path,BasicFileAttributes.class);
+        FileChannel opened=FileChannel.open(path,StandardOpenOption.READ);
+        BasicFileAttributes after;
+        try{
+            after=Files.readAttributes(path,BasicFileAttributes.class);
+            if(!sameFile(before,after)||opened.size()!=after.size())throw new IOException("Region changed while opening");
+        }catch(IOException|RuntimeException ex){try{opened.close();}catch(IOException close){ex.addSuppressed(close);}throw ex;}
+        channel=opened;fileKey=after.fileKey();openedSize=after.size();openedModified=after.lastModifiedTime();
+    }
+    /** Detect in-place writes and atomic path replacement while a step reuses this reader. */
+    public boolean isCurrent()throws IOException{
+        var current=Files.readAttributes(path,BasicFileAttributes.class);
+        return Objects.equals(fileKey,current.fileKey())&&openedSize==current.size()&&openedModified.equals(current.lastModifiedTime());
+    }
+    private static boolean sameFile(BasicFileAttributes a,BasicFileAttributes b){
+        return Objects.equals(a.fileKey(),b.fileKey())&&a.size()==b.size()&&a.lastModifiedTime().equals(b.lastModifiedTime());
     }
     private void read(ByteBuffer b,long offset)throws IOException{
         while(b.hasRemaining()){

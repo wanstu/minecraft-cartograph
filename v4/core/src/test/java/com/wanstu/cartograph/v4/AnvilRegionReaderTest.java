@@ -30,11 +30,13 @@ public final class AnvilRegionReaderTest {
                 check(cursor.step(1,1).exhausted(),"archive exhausted");
             }
             try(var region=new AnvilRegionReader(path,-1,2)){
+                check(region.isCurrent(),"region source stamp at open");
                 var all=region.discover();check(all.size()==3,"discovery");
                 check(all.get(0).x()==-32&&all.get(0).z()==64&&all.get(0).timestamp()==4294967295L,"negative region");
                 for(var e:all)check(Arrays.equals(region.load(e).nbt(),nbt),"decode");
                 check(region.identity(-29,64)==null,"unknown");
                 try(var out=new RandomAccessFile(path.toFile(),"rw")){out.seek(4096);out.writeInt(42);}
+                check(!region.isCurrent(),"in-place region mutation detected");
                 reject(()->region.load(all.get(0)));
                 try(var out=new RandomAccessFile(path.toFile(),"rw")){out.seek(4);out.writeInt((2<<8)|1);}
                 reject(region::discover);
@@ -61,6 +63,18 @@ public final class AnvilRegionReaderTest {
                 reject(region::discover); // length exceeds allocation
             }
             Files.delete(tail);
+            Path atomic=dir.resolve("r.4.5.mca");
+            try(var out=new RandomAccessFile(atomic.toFile(),"rw")){
+                out.setLength(8192+4096);out.seek(0);out.writeInt((2<<8)|1);
+                out.seek(8192);out.writeInt(nbt.length+1);out.writeByte(3);out.write(nbt);
+            }
+            try(var region=new AnvilRegionReader(atomic,4,5)){
+                check(region.isCurrent(),"atomic source initial stamp");
+                Path replacement=dir.resolve("replacement.tmp");Files.copy(atomic,replacement);
+                Files.move(replacement,atomic,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                check(!region.isCurrent(),"atomic region replacement detected");
+            }
+            Files.delete(atomic);
             // A broken region must not prevent traversal of unrelated valid files.
             Files.write(dir.resolve("r.1.1.mca"),new byte[]{1,2,3});
             try(var cursor=new SavedArchiveCursor(dir)){

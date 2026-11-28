@@ -47,12 +47,18 @@ public final class StructureIndex {
         boolean contains(Start s){int x=Math.floorDiv(s.x,16),z=Math.floorDiv(s.z,16);return x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ;}
     }
     public record Result(List<Start> starts,boolean limited){public Result{starts=List.copyOf(starts);}}
+    /** One authoritative replacement for a single saved start chunk. */
+    public record ChunkStarts(int x,int z,List<Start> starts){
+        public ChunkStarts{starts=List.copyOf(starts);if(starts.size()>128)throw new IllegalArgumentException("Too many starts in chunk");}
+    }
     private static final int MAGIC=0x43563454,MAX=16384,MAX_BYTES=8*1024*1024;
     private static final Comparator<Start> ORDER=Comparator.comparingInt(Start::chunkX).thenComparingInt(Start::chunkZ).thenComparing(Start::type);
     private record Region(int x,int z){}
+    private record Chunk(int x,int z){}
     private final Path root;
     // Shared IO owner only. Bound decoded regional lists, including empty ones.
     private final LinkedHashMap<Region,List<Start>> cache=new LinkedHashMap<>(16,.75f,true);
+    private long writes;
     public StructureIndex(Path root){this.root=Objects.requireNonNull(root);}
     private Path file(Region r){return root.resolve("r."+r.x+"."+r.z+".cv4s");}
     private static Region region(int x,int z){return new Region(Math.floorDiv(x,32),Math.floorDiv(z,32));}
@@ -85,13 +91,34 @@ public final class StructureIndex {
         return List.copyOf(actual).equals(List.copyOf(expected));
     }
     public boolean replace(int x,int z,List<Start> starts)throws IOException{
-        if(starts.size()>128)throw new IllegalArgumentException("Too many starts in chunk");
-        var r=region(x,z);var old=read(r);
-        var next=new TreeSet<>(ORDER);
-        for(var s:old)if(s.chunkX!=x||s.chunkZ!=z)next.add(s);
-        for(var s:starts){if(s.chunkX!=x||s.chunkZ!=z)throw new IllegalArgumentException("Wrong start chunk");next.add(s);}
-        var result=List.copyOf(next);if(result.equals(old))return false;
-        if(result.size()>MAX)throw new IOException("Structure region limit");
+        return replaceBatch(List.of(new ChunkStarts(x,z,starts)))!=0;
+    }
+    /** Replace many chunks with one regional read/serialization/fsync/rename per
+     * owner region. The batch is validated completely before any file is changed. */
+    int replaceBatch(Collection<ChunkStarts> updates)throws IOException{
+        if(updates.isEmpty())return 0;
+        Map<Region,LinkedHashMap<Chunk,List<Start>>> groups=new LinkedHashMap<>();
+        for(var update:updates){
+            Objects.requireNonNull(update);
+            var key=new Chunk(update.x(),update.z());
+            for(var start:update.starts())if(start.chunkX()!=update.x()||start.chunkZ()!=update.z())
+                throw new IllegalArgumentException("Wrong start chunk");
+            var chunks=groups.computeIfAbsent(region(update.x(),update.z()),k->new LinkedHashMap<>());
+            if(chunks.putIfAbsent(key,update.starts())!=null)throw new IllegalArgumentException("Duplicate structure chunk update");
+        }
+        int changed=0;
+        for(var group:groups.entrySet()){
+            Region r=group.getKey();var replacements=group.getValue();var old=read(r);
+            var next=new TreeSet<>(ORDER);
+            for(var start:old)if(!replacements.containsKey(new Chunk(start.chunkX(),start.chunkZ())))next.add(start);
+            for(var starts:replacements.values())next.addAll(starts);
+            var result=List.copyOf(next);if(result.equals(old))continue;
+            if(result.size()>MAX)throw new IOException("Structure region limit");
+            persist(r,result);remember(r,result);changed++;
+        }
+        return changed;
+    }
+    private void persist(Region r,List<Start> result)throws IOException{
         var bytes=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(bytes)){
             out.writeInt(MAGIC);out.writeInt(result.size());
@@ -103,9 +130,10 @@ public final class StructureIndex {
         try{
             try(var out=new FileOutputStream(temp.toFile())){bytes.writeTo(out);out.getChannel().force(true);}
             Files.move(temp,file(r),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            writes++;
         }finally{Files.deleteIfExists(temp);}
-        remember(r,result);return true;
     }
+    long writeCount(){return writes;}
     public Result query(Bounds b)throws IOException{return query(b,StructureCatalog.ALL_CATEGORIES);}
     public Result query(Bounds b,int categories)throws IOException{
         if((categories&~StructureCatalog.ALL_CATEGORIES)!=0)throw new IllegalArgumentException("Category mask");
