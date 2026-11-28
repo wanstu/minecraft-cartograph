@@ -35,7 +35,10 @@ public final class CartographV4Client {
         session.close();session=null;
     }
     private static void shutdown(GameShuttingDownEvent event){
-        if(session!=null)preferences.update(session.preferences());
+        Minecraft mc=Minecraft.getInstance();
+        // Detach any screen that can still draw from the session before closing its GPU resources.
+        if(mc.screen instanceof V4MapScreen||mc.screen instanceof V4ScaledScreen)mc.setScreen(null);
+        releaseSession();
         preferences.close();
     }
     private static void tick(ClientTickEvent.Post event){
