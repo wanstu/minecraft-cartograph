@@ -121,7 +121,9 @@ public final class CapturePump {
     /** Release the chunk reference immediately on an observed unload, even under IO pressure.
      * The scheduler must process the unload first, preserving its durable handoff.
      */
-    public void chunkUnloaded(int x,int z){
+    public void chunkUnloaded(int x,int z){chunkUnavailable(x,z);}
+    /** Drop partial work after the scheduler invalidates a demoted reservation. */
+    public void chunkUnavailable(int x,int z){
         checkOwner();
         if(active!=null&&active.ticket.chunkX()==x&&active.ticket.chunkZ()==z)abandonPartial();
     }

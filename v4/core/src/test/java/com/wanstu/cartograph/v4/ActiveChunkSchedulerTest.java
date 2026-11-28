@@ -227,6 +227,33 @@ public final class ActiveChunkSchedulerTest {
         check(dp.tick(1_000_000_000L,256,1)==256,"normal retry eventually captures accessible chunk");
         dp.tick(1_000_000_000L,0,0);
         check(writes[0]==3&&deferred.metrics().queuedDirty()==0,"no-event recovery converges");
+        // Ticket demotion parks live work until promotion or actual unload.
+        // The archive gate is kept by the adapter, not by these queue operations.
+        int[] parkedLookups={0};var parked=new ActiveChunkScheduler(t->{
+            parkedLookups[0]++;
+            return new Capture(){public Entry column(int i){return leaf;}public boolean valid(){return true;}};
+        },12000,20,8);
+        var parkedWrites=new ArrayList<CompletableFuture<GeographicWorker.WriteResult>>();
+        var pp=new CapturePump(parked,(x,z,a)->{var future=new CompletableFuture<GeographicWorker.WriteResult>();parkedWrites.add(future);return future;},1);
+        parked.loaded(5,6,true);parked.focus(new ActiveChunkScheduler.Position(5,6));
+        check(pp.tick(1_000_000_000L,64,1)==64,"demotion partial fixture");
+        parked.pause(5,6);pp.chunkUnavailable(5,6);
+        check(pp.metrics().active()==0&&parked.metrics().paused()==1,"demotion releases partial");
+        for(int i=1;i<=1200;i++){parked.advance(i);parked.changed(5,6);parked.surfaceChanged(5,6);pp.tick(1_000_000_000L,256,1);}
+        check(parkedLookups[0]==1&&parked.metrics().queuedDirty()==0&&parked.metrics().inactivePending()==0,"parked work does not poll or hand off early");
+        parked.resume(5,6);check(pp.tick(1_000_000_000L,256,1)==256,"promotion restarts capture");
+        parked.pause(5,6);parkedWrites.getFirst().complete(GeographicWorker.WriteResult.COMMITTED);
+        pp.tick(1_000_000_000L,0,0);
+        check(parked.metrics().paused()==1&&parked.metrics().queuedDirty()==0,"late receipt cannot requeue demoted work");
+        parked.resume(5,6);check(pp.tick(1_000_000_000L,256,1)==256,"late receipt cannot clear dirty revision");
+        parkedWrites.getLast().complete(GeographicWorker.WriteResult.COMMITTED);pp.tick(1_000_000_000L,0,0);
+        check(parked.metrics().queuedReview()==1,"promotion converges");
+        parked.pause(5,6);parked.pause(5,6);parked.surfaceChanged(5,6);parked.unloaded(5,6);
+        check(parked.metrics().paused()==0&&parked.metrics().inactivePending()==1,"actual unload retains dirty work");
+        parked.loaded(5,6,false);parked.resume(5,6);
+        check(parked.metrics().queuedDirty()==1&&parked.metrics().inactivePending()==0,"reload inherits pending work");
+        parked.pause(5,6);parked.prepareShutdown();
+        check(parked.metrics().paused()==0&&parked.metrics().inactivePending()==1,"shutdown preserves parked dirty work");
         // Loaded chunk count does not create a per-tick scan or a queue entry per event.
         var large=new ActiveChunkScheduler(t->null,12000,20,8);
         for(int i=0;i<50000;i++)large.loaded(i,0,false);

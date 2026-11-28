@@ -31,6 +31,7 @@ public final class CartographV4Dev {
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::starting);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::loaded);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::unloaded);
+        NeoForge.EVENT_BUS.addListener(CartographV4Dev::ticketLevelChanged);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::saved);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::beforeTick);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::tick);
@@ -64,6 +65,22 @@ public final class CartographV4Dev {
         if(e.getLevel() instanceof ServerLevel level){
             ChunkPos p=e.getChunk().getPos();onServer(level,r->{var d=r.dimension(level);d.scheduler.unloaded(p.x,p.z);d.pump.chunkUnloaded(p.x,p.z);d.gate.unloaded(p.x,p.z);});
         }
+    }
+    private static void ticketLevelChanged(net.neoforged.neoforge.event.level.ChunkTicketLevelUpdatedEvent e){
+        // isLoaded includes generation-only ticket levels (above FULL).
+        // Surface capture requires a FULL LevelChunk, not a proto chunk.
+        int full=net.minecraft.server.level.ChunkLevel.byStatus(net.minecraft.server.level.FullChunkStatus.FULL);
+        boolean before=e.getOldTicketLevel()<=full;
+        boolean after=e.getNewTicketLevel()<=full;
+        if(before==after)return;
+        ServerLevel level=e.getLevel();long key=e.getChunkPos();
+        int x=ChunkPos.getX(key),z=ChunkPos.getZ(key);
+        onServer(level,r->{
+            Dimension d=r.dimensions.get(level);if(d==null)return;
+            if(after)d.scheduler.resume(x,z);
+            else{d.scheduler.pause(x,z);d.pump.chunkUnavailable(x,z);}
+            // Keep the live/archive gate active until the actual ChunkEvent.Unload.
+        });
     }
     private static void saved(ChunkDataEvent.Save e){
         if(e.getLevel() instanceof ServerLevel level&&e.getChunk() instanceof LevelChunk){
