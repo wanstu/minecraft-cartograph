@@ -56,7 +56,7 @@ public final class CartographV4Dev {
     }
     private static void unloaded(ChunkEvent.Unload e){
         if(e.getLevel() instanceof ServerLevel level){
-            ChunkPos p=e.getChunk().getPos();onServer(level,r->{var d=r.dimension(level);d.scheduler.unloaded(p.x,p.z);d.gate.unloaded(p.x,p.z);});
+            ChunkPos p=e.getChunk().getPos();onServer(level,r->{var d=r.dimension(level);d.scheduler.unloaded(p.x,p.z);d.pump.chunkUnloaded(p.x,p.z);d.gate.unloaded(p.x,p.z);});
         }
     }
     private static void saved(ChunkDataEvent.Save e){

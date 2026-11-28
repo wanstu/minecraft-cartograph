@@ -63,6 +63,9 @@ public final class CapturePump {
         checkOwner();
         if(budgetNanos<=0||maxColumns<0||maxStarts<0)throw new IllegalArgumentException("tick budget");
         long started=System.nanoTime();
+        // A receipt-only tick must also release obsolete partial captures.
+        // current() checks the reservation without loading or reading a chunk.
+        if(active!=null&&!source.current(active.ticket))abandonPartial();
         int columns=0,starts=0;
         // Poll only bounded in-flight receipts; no blocking wait on the server thread.
         var it=outstanding.iterator();
@@ -114,6 +117,13 @@ public final class CapturePump {
             }catch(RuntimeException e){active=null;finish(t.ticket,Outcome.RETRY);}
         }
         return columns;
+    }
+    /** Release the chunk reference immediately on an observed unload, even under IO pressure.
+     * The scheduler must process the unload first, preserving its durable handoff.
+     */
+    public void chunkUnloaded(int x,int z){
+        checkOwner();
+        if(active!=null&&active.ticket.chunkX()==x&&active.ticket.chunkZ()==z)abandonPartial();
     }
     /** Stop sampling on unload; completed captures already submitted stay with the worker. */
     public void abandonPartial(){

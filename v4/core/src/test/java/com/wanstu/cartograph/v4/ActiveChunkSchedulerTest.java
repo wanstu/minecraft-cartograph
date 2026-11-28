@@ -99,6 +99,33 @@ public final class ActiveChunkSchedulerTest {
             pump2.tick(1_000_000_000L,0,0);
             check(scheduler2.metrics().queuedDirty()==0&&scheduler2.metrics().queuedReview()==1,"receipt-only durable ack");
         }
+        // Remote partial captures must not keep unloaded chunks alive while the IO
+        // budget is exhausted. A mutation also invalidates receipt-only work.
+        for(boolean unload:new boolean[]{false,true}){
+            var scheduler3=new ActiveChunkScheduler(t->new Capture(){
+                public Entry column(int i){return leaf;}
+                public boolean valid(){return true;}
+            },1000,10,8);
+            scheduler3.loaded(4000,-4000,true);
+            int[] submitted={0};
+            var pump3=new CapturePump(scheduler3,(x,z,data)->{
+                submitted[0]++;
+                return CompletableFuture.completedFuture(GeographicWorker.WriteResult.COMMITTED);
+            },1);
+            check(pump3.tick(1_000_000_000L,64,1)==64&&pump3.metrics().active()==1,"remote partial capture");
+            if(unload){
+                scheduler3.unloaded(4000,-4000);
+                pump3.chunkUnloaded(4000,-4000);
+                check(pump3.metrics().active()==0&&scheduler3.metrics().inactivePending()==1,"immediate release and saved handoff");
+            }else scheduler3.surfaceChanged(4000,-4000);
+            for(int i=0;i<1000;i++)check(pump3.tick(1_000_000_000L,0,0)==0,"no sampling during pressure");
+            check(pump3.metrics().active()==0&&submitted[0]==0&&pump3.metrics().sampledColumns()==64,"no stale partial or IO submission");
+            if(unload)scheduler3.loaded(4000,-4000,false);
+            scheduler3.advance(10);
+            check(pump3.tick(1_000_000_000L,256,1)==256,"fresh capture after pressure");
+            pump3.tick(1_000_000_000L,0,0);
+            check(submitted[0]==1&&scheduler3.metrics().queuedDirty()==0&&scheduler3.metrics().inactivePending()==0,"fresh receipt converges");
+        }
         // First-open priority is independent of viewport, and cannot starve remote active work.
         var focused=new ActiveChunkScheduler(t->null,1000,10,8);
         for(int i=0;i<20;i++)focused.loaded(-100+i,0,true);
