@@ -287,6 +287,24 @@ final class ArchiveReconciler implements AutoCloseable {
             batch.release();
         }
     }
+    /** Publish a private cold-shard build through the same owner/index instances
+     * as ordinary reconciliation. The discovery cursor remains untouched. */
+    int publishBootstrap(WorldGeography world,LiveShardBootstrap bootstrap)throws IOException{
+        if(!bootstrap.publish(world))return 0;
+        int count=0;
+        for(var fact:bootstrap.facts()){
+            var p=fact.position();
+            // A chunk may become active after atomic terrain promotion. Do not
+            // certify its saved structure/fingerprint as authoritative then.
+            // Normal discovery remains untouched and can reverify it later.
+            count++;
+            if(!bootstrap.valid(fact))continue;
+            if(structures!=null&&structures.replace(p.x(),p.z(),fact.starts()))structureChanged.run();
+            if(bootstrap.valid(fact))fingerprints.record(p.x(),p.z(),world.chunkPageRevision(p.x(),p.z()),fact.hash());
+        }
+        fingerprints.flush();committed+=count;decoded+=count;
+        return count;
+    }
     @Override public void close()throws IOException{
         if(pending!=null){pending.release();pending.jobs.forEach(f->f.cancel(false));pending=null;}
         try{if(cursor!=null)cursor.close();}finally{fingerprints.flush();}

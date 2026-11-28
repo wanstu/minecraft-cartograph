@@ -16,7 +16,8 @@ public final class WorldIoService {
     private final Path root;
     private final int dimensionLimit;
     private final Map<String,Dimension> dimensions=new LinkedHashMap<>(16,.75f,true);
-    private final ThreadPoolExecutor io,archiveDecode;
+    private final ThreadPoolExecutor io,archiveDecode,bootstrapWorker;
+    private final java.util.concurrent.atomic.AtomicReference<String> bootstrapDimension=new java.util.concurrent.atomic.AtomicReference<>();
     private final Map<String,CompletableFuture<ArchiveProgress>> archiveBursts=new HashMap<>();
     private volatile boolean closing;
     private record ArchiveTurn(ArchiveProgress progress,boolean decoding,CompletableFuture<Void> ready){}
@@ -33,6 +34,9 @@ public final class WorldIoService {
         this.root=Objects.requireNonNull(root);
         if(dimensionLimit<1||queueLimit<1)throw new IllegalArgumentException("IO limits");
         this.dimensionLimit=dimensionLimit;
+        bootstrapWorker=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(1),r->{
+            Thread t=new Thread(r,"cartograph-v4-shard-bootstrap");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;
+        });
         archiveDecode=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(Math.max(2,dimensionLimit*2)),r->{
             Thread t=new Thread(r,"cartograph-v4-archive-decode");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;
         });
@@ -40,7 +44,7 @@ public final class WorldIoService {
             Thread t=new Thread(()->{try{r.run();}finally{
                 finishGracefulIo(()->{
                     for(Dimension d:dimensions.values())try{d.close();}catch(IOException e){recordFailure(e);}
-                    dimensions.clear();archiveDecode.shutdown();
+                    dimensions.clear();archiveDecode.shutdown();bootstrapWorker.shutdown();
                 });
             }},"cartograph-v4-world-io");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);ownerThread=t;return t;
         });
@@ -122,6 +126,7 @@ public final class WorldIoService {
         return submit(()->{
             var d=open(dimension);
             if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
+            if(dimension.equals(bootstrapDimension.get()))throw new RejectedExecutionException("Cold shard bootstrap active");
             var p=d.archive.stepAsync(d.world,d.dirty,gate(dimension),max,archiveDecode);
             var result=new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict());
             return new ArchiveTurn(result,d.archive.decodePending(),d.archive.decodeReady());
@@ -170,6 +175,41 @@ public final class WorldIoService {
             // at the FIFO tail, allowing live captures and map reads between turns.
             turn.ready().whenComplete((v,ignored)->continueArchive(dimension,regions,minY,height,mapper,max,remaining-1,deadline,p,result));
         });
+    }
+    /** Explicit cold-shard fast path. One builder per world service; the worker
+     * receives only disk paths, immutable bounds, a thread-safe mapper and gate.
+     * Normal archive discovery remains the fallback, including after a conflict. */
+    public CompletableFuture<Integer> bootstrapShard(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,RegionShard.Id id){
+        directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);Objects.requireNonNull(id);
+        if(closing||!bootstrapDimension.compareAndSet(null,dimension))return CompletableFuture.completedFuture(0);
+        var result=new CompletableFuture<Integer>();
+        submit(()->{
+            var d=open(dimension);
+            if(d.world.hasShard(id)||(d.archive!=null&&d.archive.decodePending()))return null;
+            if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
+            return d;
+        }).whenComplete((d,admissionError)->{
+            if(admissionError!=null){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(admissionError);return;}
+            if(d==null||closing){bootstrapDimension.compareAndSet(dimension,null);result.complete(0);return;}
+            try{
+                bootstrapWorker.execute(()->{
+                    LiveShardBootstrap stage;
+                    try{stage=LiveShardBootstrap.build(regions,root.resolve(directory(dimension)),id,minY,height,mapper,gate(dimension));}
+                    catch(IOException|RuntimeException|Error ex){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(ex);return;}
+                    submit(()->{
+                        if(closing||dimensions.get(dimension)!=d)return 0;
+                        return d.archive.publishBootstrap(d.world,stage);
+                    }).whenComplete((count,error)->{
+                        Throwable failure=error;
+                        try{stage.close();}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}
+                        bootstrapDimension.compareAndSet(dimension,null);
+                        if(failure!=null)result.completeExceptionally(failure);else result.complete(count);
+                    });
+                });
+            }catch(RejectedExecutionException ex){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(ex);}
+        });
+        return result;
     }
     public CompletableFuture<Integer> pendingDirty(String dimension){
         directory(dimension);return submit(()->open(dimension).dirty.size());
@@ -229,9 +269,11 @@ public final class WorldIoService {
             long left=end-System.nanoTime();if(left<=0)return false;
             TimeUnit.NANOSECONDS.timedJoin(t,left);
         }
-        archiveDecode.shutdown();
+        archiveDecode.shutdown();bootstrapWorker.shutdown();
         long remaining=end-System.nanoTime();
         if(remaining<=0||!archiveDecode.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
+        remaining=end-System.nanoTime();
+        if(remaining<=0||!bootstrapWorker.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
         return (t==null||!t.isAlive())&&!failed();
     }
 }

@@ -1,0 +1,84 @@
+package com.wanstu.cartograph.v4;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import static com.wanstu.cartograph.v4.ActiveChunkScheduler.Position;
+
+/** Verified live-source whole-shard preparation. Workers own private files only.
+ * The normal archive cursor remains the fallback for every skipped/rejected chunk. */
+final class LiveShardBootstrap implements AutoCloseable{
+    record Fact(Position position,byte[] hash,List<StructureIndex.Start> starts){
+        Fact{hash=hash.clone();starts=List.copyOf(starts);}
+        @Override public byte[] hash(){return hash.clone();}
+    }
+    private final FreshRegionBuilder.Staged stage;
+    private final LiveArchiveGate gate;
+    private final List<Position> reservations;
+    private final List<Fact> facts;
+    private boolean closed;
+    private LiveShardBootstrap(FreshRegionBuilder.Staged stage,LiveArchiveGate gate,List<Position> reservations,List<Fact> facts){
+        this.stage=stage;this.gate=gate;this.reservations=List.copyOf(reservations);this.facts=List.copyOf(facts);
+    }
+    static LiveShardBootstrap build(Path regions,Path world,RegionShard.Id id,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,LiveArchiveGate gate)throws IOException{
+        Objects.requireNonNull(mapper);Objects.requireNonNull(gate);
+        var readers=new HashMap<Long,AnvilRegionReader>();
+        var candidates=new HashMap<Long,AnvilRegionReader.SavedChunk>();
+        var reservations=new ArrayList<Position>();
+        var facts=new ArrayList<Fact>();
+        FreshRegionBuilder.Staged stage=null;
+        try{
+            int rx0=Math.multiplyExact(id.x(),2),rz0=Math.multiplyExact(id.z(),2);
+            for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
+                int rx=rx0+dx,rz=rz0+dz;
+                Path path=regions.resolve("r."+rx+"."+rz+".mca");
+                if(Files.notExists(path))continue;
+                var reader=new AnvilRegionReader(path,rx,rz);
+                readers.put(key(rx,rz),reader);
+                for(var c:reader.discover())candidates.put(key(c.x(),c.z()),c);
+            }
+            stage=FreshRegionBuilder.stagePacked(world,id,(x,z)->{
+                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Bootstrap cancelled");
+                var candidate=candidates.get(key(x,z));
+                if(candidate==null||!gate.beginCold(x,z))return null;
+                var position=new Position(x,z);reservations.add(position);
+                var reader=readers.get(key(Math.floorDiv(x,32),Math.floorDiv(z,32)));
+                var encoded=reader.encoded(candidate);
+                SavedChunkSurface.Snapshot snapshot;
+                try{snapshot=SavedChunkSurface.decode(reader.decode(encoded).nbt(),x,z,minY,height);}
+                catch(SavedChunkSurface.NotFullyGeneratedException ex){
+                    gate.end(x,z);reservations.removeLast();return null;
+                }
+                var mapped=mapper.map(snapshot);
+                if(mapped==null)throw new IOException("Unmapped saved chunk "+position);
+                facts.add(new Fact(position,encoded.fingerprint(),snapshot.starts()));
+                return mapped;
+            });
+            if(stage.result().chunks()!=facts.size())throw new IOException("Bootstrap facts mismatch");
+            // Reader failures precede handoff of the completed stage.
+            for(var reader:readers.values())reader.close();
+            readers.clear();
+            var result=new LiveShardBootstrap(stage,gate,reservations,facts);
+            stage=null;reservations.clear();return result;
+        }finally{
+            try{
+                for(var reader:readers.values())try{reader.close();}catch(IOException ignored){}
+                if(stage!=null)stage.close();
+            }finally{for(var p:reservations)gate.end(p.x(),p.z());}
+        }
+    }
+    List<Fact> facts(){return facts;}
+    boolean valid(){return !closed&&gate.validCold(reservations);}
+    boolean valid(Fact fact){return !closed&&gate.validCold(List.of(fact.position()));}
+    /** IO owner only. Empty stages must not prevent future live/fresh publication. */
+    boolean publish(WorldGeography world)throws IOException{
+        if(closed||facts.isEmpty())return false;
+        return world.publishStaged(stage,this::valid);
+    }
+    @Override public void close()throws IOException{
+        if(closed)return;closed=true;
+        try{stage.close();}finally{for(var p:reservations)gate.end(p.x(),p.z());}
+    }
+    private static long key(int x,int z){return ((long)x<<32)|Integer.toUnsignedLong(z);}
+}

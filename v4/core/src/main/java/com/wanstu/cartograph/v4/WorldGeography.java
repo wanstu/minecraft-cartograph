@@ -144,6 +144,7 @@ public final class WorldGeography {
         }
         buildFresh(id,(x,z)->packed.get(((long)x<<32)|Integer.toUnsignedLong(z)));
     }
+    boolean hasShard(RegionShard.Id id)throws IOException{available();return published.contains(id);}
     /** Create a new empty shard without forcing any Minecraft chunk generation. */
     public void ensureShard(RegionShard.Id id)throws IOException{
         available();
