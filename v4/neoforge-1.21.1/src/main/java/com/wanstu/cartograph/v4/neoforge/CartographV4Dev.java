@@ -169,9 +169,9 @@ public final class CartographV4Dev {
                 return io.write(key,x,z,columns,starts);
             },2);
         }
-        void archive(WorldIoService io,long tick,int max){
+        boolean archive(WorldIoService io,long tick,int max){
             if(archive!=null){
-                if(!archive.isDone())return;
+                if(!archive.isDone())return false;
                 try{
                     var next=archive.join();
                     boolean madeProgress=progress==null||next.committed()>progress.committed()||next.unchanged()>progress.unchanged();
@@ -180,9 +180,10 @@ public final class CartographV4Dev {
                 }catch(CompletionException e){archiveBackoff.failed(tick);}
                 archive=null;
             }
-            if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return;
+            if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return false;
             archiveBackoff.submitted(tick);
             archive=io.archiveStep(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
+            return true;
         }
         void transfer(WorldIoService io){
             scheduler.drainInactiveAsync(16,dirty);
@@ -233,8 +234,10 @@ public final class CartographV4Dev {
             // ticks. A permanently full live queue must not consume every time
             // slice before the independent saved-world path can submit work.
             if(work.archiveDue(tick,io.queued())&&!io.failed()){
-                Dimension d=all.get(Math.floorMod(archiveCursor++,all.size()));
-                d.archive(io,tick,work.archiveBatch());
+                for(int i=0;i<Math.min(all.size(),4);i++){
+                    Dimension d=all.get(Math.floorMod(archiveCursor++,all.size()));
+                    if(d.archive(io,tick,work.archiveBatch()))break;
+                }
             }
             int columns=work.columns(),visited=0;
             while(visited<all.size()&&visited<4&&columns>0&&System.nanoTime()-start<budget){
