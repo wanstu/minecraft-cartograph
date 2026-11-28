@@ -71,7 +71,62 @@ public final class PageCompactionTest {
             check(Arrays.equals(original,Files.readAllBytes(log)),"failed verification preserves authoritative log");
             verify(new RegionPageStore(root,4),a,b);
             try(var list=Files.list(root)){check(list.noneMatch(p->p.getFileName().toString().startsWith(".compact-")),"no temp leak");}
-            System.out.println("PASS: compaction history reclaim, unchanged revisions/tombstones, repeat generation isolation, old checkpoint recovery, torn append, validation failure and bounded work");
+            // Incremental compaction: read between slices, cancel on writes, recover an
+            // interrupted private stage, and publish only after all latest pages verify.
+            var sliced=new RegionPageStore(root,4);
+            var c=new Page(C,1,Map.of());sliced.writeBatch(List.of(c));
+            long slicedBefore=Files.size(log);
+            Path stage=root.resolve(".compact-sliced.tmp");
+            check(!sliced.compactSlice(1,1024*1024,1,1).compacted()&&Files.exists(stage),"first bounded slice");
+            check(Files.size(log)==slicedBefore,"original log authoritative between slices");
+            verify(sliced,a,b);
+            a=page(A,261,321);sliced.writeBatch(List.of(a));
+            check(!Files.exists(stage),"append cancels stage");verify(sliced,a,b);
+            check(!sliced.compactSlice(1,1024*1024,1,1).compacted(),"restart slice");
+            sliced=new RegionPageStore(root,4);
+            check(!Files.exists(stage),"interrupted stage removed on reopen");verify(sliced,a,b);
+            check(!sliced.compactSlice(1,1024*1024,1,1).compacted(),"slice 1");
+            check(!sliced.compactSlice(1,1024*1024,1,1).compacted(),"slice 2");
+            verify(sliced,a,b);
+            var finalSlice=sliced.compactSlice(1,1024*1024,1,1);
+            check(finalSlice.compacted()&&finalSlice.afterBytes()<finalSlice.beforeBytes()/10&&!Files.exists(stage),"final atomic publication");
+            verify(sliced,a,b);check(sliced.revision(C)==1,"empty tombstone retained");
+            sliced=new RegionPageStore(root,4);verify(sliced,a,b);
+            check(sliced.revision(C)==1&&sliced.startupScanBytes()==0,"sliced checkpoint and tombstone reopen");
+            for(int i=262;i<=300;i++){a=page(A,i,60+i);sliced.writeBatch(List.of(a));}
+            var slicedRaw=new PageTransactionLog(root);byte[] beforeFailure=Files.readAllBytes(log);
+            slicedRaw.compactSlice(1,1024*1024,1,1,(k,r,d)->{});
+            try{slicedRaw.compactSlice(1,1024*1024,1,1,(k,r,d)->{throw new IOException("slice verification");});throw new AssertionError("failed slice published");}
+            catch(IOException expected){}
+            check(!Files.exists(stage)&&Arrays.equals(beforeFailure,Files.readAllBytes(log)),"failed later slice preserves original");
+            verify(new RegionPageStore(root,4),a,b);
+            // Large raw-frame fixture: exceed the former 8 MiB total-live cap, while
+            // exercising the same transaction log, checksum, pointer and slice logic.
+            // These opaque synthetic payloads are not actual Minecraft page encodings.
+            Path large=Files.createDirectory(root.resolve("large"));
+            var largeLog=new PageTransactionLog(large);
+            byte[] payload=new byte[1024*1024];
+            var random=new Random(81);random.nextBytes(payload);
+            for(int rev=1;rev<=3;rev++){
+                List<PageTransactionLog.Encoded> frames=new ArrayList<>();
+                for(int i=0;i<12;i++)frames.add(new PageTransactionLog.Encoded(new Key(0,i,0),rev,payload));
+                largeLog.appendEncoded(frames);
+            }
+            long largeBefore=Files.size(large.resolve("pages.cv4log"));
+            check(!largeLog.compact(8L*1024*1024,8L*1024*1024,(k,r,d)->{}).compacted(),"former total-live cap skips large log");
+            int[] verified={0};
+            for(int i=0;i<12;i++){
+                var largeResult=largeLog.compactSlice(8L*1024*1024,256L*1024*1024,1024*1024,32,(k,r,d)->{
+                    check(r==3&&Arrays.equals(d,payload),"large latest frame intact");verified[0]++;
+                });
+                check(verified[0]==i+1,"one large page per slice");
+                check(largeResult.compacted()==(i==11),"publication only on final slice");
+                if(i<11)check(Files.size(large.resolve("pages.cv4log"))==largeBefore,"original large log still authoritative");
+                else System.out.println("Large raw-frame compaction: "+largeResult.before()+" -> "+largeResult.after()+" bytes, 12 slices");
+            }
+            largeLog=new PageTransactionLog(large);
+            for(int i=0;i<12;i++){var key=new Key(0,i,0);check(largeLog.revision(key)==3&&Arrays.equals(largeLog.read(key),payload),"large reopen exact");}
+            System.out.println("PASS: compaction history reclaim, unchanged revisions/tombstones, repeat generation isolation, old checkpoint recovery, torn append, validation failure, bounded sliced work and interrupted stage recovery");
         }finally{ScaleTest.delete(root);}
     }
 }

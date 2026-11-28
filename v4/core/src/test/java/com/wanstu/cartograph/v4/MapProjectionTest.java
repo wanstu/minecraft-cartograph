@@ -18,6 +18,18 @@ public final class MapProjectionTest{
             var key=new RegionPageStore.Key(plan.lod(),(int)Math.floor(w.x()/size),(int)Math.floor(w.z()/size));
             check(plan.keys().size()<=64&&plan.keys().contains(key),"bounded actual visibility");
         }
-        System.out.println("PASS: flat viewport parity, 2000 rotated/tilted projection and conservative visibility cases");
+        int count=0;
+        for(int[] size:new int[][]{{480,248},{1920,991},{3840,2160},{7680,2160},{320,1600}})
+            for(int pitch:new int[]{30,45,60,90})for(int yaw=0;yaw<360;yaw+=5)
+                for(int pos:new int[]{-29999999,-1869,0,32767,29999999}){
+                    var c=new MapCamera(pos,70,10781,3.0/1024,yaw,pitch);
+                    int max=pitch==90?384:64;
+                    double limit=new MapProjection(c).minimumScale(size[0],size[1],-64,320,max);
+                    var safe=new MapCamera(c.x(),c.y(),c.z(),Math.max(c.pixelsPerBlock(),limit),yaw,pitch);
+                    var plan=new MapProjection(safe).plan(size[0],size[1],-64,320,max);
+                    check(plan.keys().size()<=max,"extreme zoom, rotation, tilt and resize");
+                    count++;
+                }
+        System.out.println("PASS: flat viewport parity, 2000 rotated/tilted projection cases and "+count+" extreme zoom cases");
     }
 }

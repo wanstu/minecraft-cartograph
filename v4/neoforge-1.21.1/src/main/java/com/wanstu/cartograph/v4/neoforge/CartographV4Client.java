@@ -35,7 +35,10 @@ public final class CartographV4Client {
         session.close();session=null;
     }
     private static void shutdown(GameShuttingDownEvent event){
-        if(session!=null)preferences.update(session.preferences());
+        Minecraft mc=Minecraft.getInstance();
+        // Detach any screen that can still draw from the session before closing its GPU resources.
+        if(mc.screen instanceof V4MapScreen||mc.screen instanceof V4ScaledScreen)mc.setScreen(null);
+        releaseSession();
         preferences.close();
     }
     private static void tick(ClientTickEvent.Post event){
@@ -54,6 +57,10 @@ public final class CartographV4Client {
             if(mc.player==null||io==null||dimension==null)continue;
             if(mc.screen instanceof V4MapScreen){mc.setScreen(null);continue;}
             if(mc.screen!=null)continue;
+            if(!CartographV4Dev.supportsSurface(mc.level)){
+                mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("cartograph_v4.map.cave_unavailable"),true);
+                continue;
+            }
             if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
             mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));
         }

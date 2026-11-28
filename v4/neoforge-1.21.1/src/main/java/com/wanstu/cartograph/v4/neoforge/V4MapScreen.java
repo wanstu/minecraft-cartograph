@@ -52,7 +52,10 @@ final class V4MapScreen extends Screen {
         return hud;
     }
     private static double clamp(double v){return Math.max(-29_999_999,Math.min(29_999_999,v));}
-    private double minScale(){return Math.max(3.0/1024,Math.max(width,height)/(1024.0*32*12));}
+    private double minScale(){
+        double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
+        return Math.max(3.0/1024,new MapProjection(camera).minimumScale(Math.max(1,width),Math.max(1,height),minY,maxY,camera.elevationDegrees()==90?384:64));
+    }
     private void setCamera(MapCamera c){
         camera=new MapCamera(clamp(c.x()),c.y(),clamp(c.z()),c.pixelsPerBlock(),c.yawDegrees(),c.elevationDegrees());
         session.camera=camera;
@@ -81,9 +84,25 @@ final class V4MapScreen extends Screen {
             var position=player.getPosition(partialTick);
             var p=projection.project(position.x,position.y,position.z);
             double px=width/2.0+p.x(),py=height/2.0+p.y();
-            if(px>=0&&px<width&&py>=0&&py<height&&
-                labelLayout.reserve((int)Math.round(px),(int)Math.round(py),PlayerHeading.RESERVE,PlayerHeading.RESERVE)){
-                session.icons.player(px,py,PlayerHeading.direction(camera,player.getViewYRot(partialTick)));
+            if(px>=0&&px<width&&py>=0&&py<height){
+                var heading=PlayerHeading.direction(camera,player.getViewYRot(partialTick));
+                int x=(int)Math.round(px),y=(int)Math.round(py);
+                if(plan.lod()>=7){
+                    int radius=PlayerHeading.OVERVIEW_RADIUS;
+                    if(labelLayout.reserve(x,y,radius,radius)){
+                        // Hollow location brackets leave the actual observed cells visible.
+                        int color=0xffffd566;
+                        for(int sx=-1;sx<=1;sx+=2)for(int sy=-1;sy<=1;sy+=2){
+                            int a=x+sx*radius,b=y+sy*radius;
+                            graphics.fill(Math.min(a,a-sx*3),b,Math.max(a,a-sx*3)+1,b+1,color);
+                            graphics.fill(a,Math.min(b,b-sy*3),a+1,Math.max(b,b-sy*3)+1,color);
+                        }
+                        double ax=px+heading.x()*PlayerHeading.OVERVIEW_ARROW_OFFSET,ay=py+heading.y()*PlayerHeading.OVERVIEW_ARROW_OFFSET;
+                        int ar=PlayerHeading.OVERVIEW_ARROW_RESERVE;
+                        if(labelLayout.reserve((int)Math.round(ax),(int)Math.round(ay),ar,ar))
+                            session.icons.player(ax,ay,heading,PlayerHeading.OVERVIEW_ARROW_SIZE);
+                    }
+                }else if(labelLayout.reserve(x,y,PlayerHeading.RESERVE,PlayerHeading.RESERVE))session.icons.player(px,py,heading);
             }
         }
         drawMarkers(graphics);
@@ -146,7 +165,7 @@ final class V4MapScreen extends Screen {
         g.drawString(font,font.plainSubstrByWidth(coords+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"°",available),8,18,0xffbacbd4);
         String status=selectingRegion?tr(regionCorner==null?"first_corner":"second_corner"):
             session.markers.error!=null?session.markers.error:session.regions.error!=null?session.regions.error:
-            session.markers.busy()||session.regions.busy()?tr("loading"):tr("hint");
+            session.markers.busy()||session.regions.busy()?tr("loading"):plan.lod()>=7?tr("overview_hint"):tr("hint");
         if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,0xffc7d6df);
         var d=layout.debug();
         if(d.w()>0){

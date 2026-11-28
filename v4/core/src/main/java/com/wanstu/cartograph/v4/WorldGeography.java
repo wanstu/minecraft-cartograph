@@ -58,7 +58,7 @@ public final class WorldGeography {
     private RegionShard open(RegionShard.Id id)throws IOException{
         RegionShard s=shards.get(id);if(s!=null)return s;
         if(!Files.isRegularFile(id.directory(root).resolve("pages.cv4log")))throw new IOException("Missing published shard");
-        while(shards.size()>=shardLimit){var it=shards.keySet().iterator();it.next();it.remove();}
+        while(shards.size()>=shardLimit){var it=shards.values().iterator();it.next().cancelCompaction();it.remove();}
         s=new RegionShard(root,id,8,perShardBudget);scanBytes+=s.scanBytes();shards.put(id,s);return s;
     }
     /** Read one world page, including cross-shard coarse pages, without reading descendants. */
@@ -129,6 +129,22 @@ public final class WorldGeography {
         for(int i=0;i<256;i++)if(!Objects.equals(columns[i],p.entryAt((oz+i/16)*32+ox+i%16)))return false;
         return true;
     }
+    /** Initial batch uses the bottom-up packed builder directly. Existing shards
+     * still use incremental updates; no overwrite or concurrent publication. */
+    public void publishArchiveBatch(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> chunks)throws IOException{
+        available();
+        if(chunks.isEmpty())return;
+        if(published.contains(id)){updateChunks(id,chunks);return;}
+        Map<Long,FreshRegionBuilder.Columns> packed=new HashMap<>();
+        for(var c:chunks){
+            if(!id.equals(RegionShard.Id.ofChunk(c.x(),c.z())))throw new IllegalArgumentException("Chunk outside shard");
+            long key=((long)c.x()<<32)|Integer.toUnsignedLong(c.z());
+            if(packed.put(key,FreshRegionBuilder.Columns.fromEntries(c.columns()))!=null)
+                throw new IllegalArgumentException("Duplicate chunk");
+        }
+        buildFresh(id,(x,z)->packed.get(((long)x<<32)|Integer.toUnsignedLong(z)));
+    }
+    boolean hasShard(RegionShard.Id id)throws IOException{available();return published.contains(id);}
     /** Create a new empty shard without forcing any Minecraft chunk generation. */
     public void ensureShard(RegionShard.Id id)throws IOException{
         available();
@@ -138,12 +154,33 @@ public final class WorldGeography {
     public FreshRegionBuilder.Result buildFresh(RegionShard.Id id,FreshRegionBuilder.PackedSource source)throws IOException{
         available();
         if(published.contains(id))throw new IOException("Shard already published");
-        // Even a previously missing shard can change a persisted overview. Invalidate before publication.
+        invalidateFreshOverview(id);
+        var result=FreshRegionBuilder.buildPacked(root,id,source);
+        registerFresh(id,result);
+        return result;
+    }
+    /** Owner-only publication of a completed worker build. A live shard created
+     * meanwhile wins. The supplied guard must validate the source reservations
+     * on the owner before promotion. No geography writes occur on the worker. */
+    boolean publishStaged(FreshRegionBuilder.Staged stage,java.util.function.BooleanSupplier valid)throws IOException{
+        available();Objects.requireNonNull(stage);Objects.requireNonNull(valid);
+        if(!root.toRealPath().equals(stage.world()))throw new IOException("Staged shard belongs to another world");
+        var id=stage.id();
+        if(published.contains(id)||Files.exists(id.directory(root))||!valid.getAsBoolean())return false;
+        invalidateFreshOverview(id);
+        if(!valid.getAsBoolean())return false;
+        stage.promote(id.directory(stage.world()));
+        registerFresh(id,stage.result());
+        return true;
+    }
+    private void invalidateFreshOverview(RegionShard.Id id)throws IOException{
+        // Even a previously missing shard can change a persisted overview.
         for(int lod=WorldOverviewStore.MIN_LOD;lod<=10;lod++){
             int divisor=1<<(lod-5);
             overview.invalidate(new Key(lod,Math.floorDiv(id.x(),divisor),Math.floorDiv(id.z(),divisor)));
         }
-        var result=FreshRegionBuilder.buildPacked(root,id,source);
+    }
+    private void registerFresh(RegionShard.Id id,FreshRegionBuilder.Result result){
         published.add(id);
         if(result.chunks()>0)changes.reset();
         // Invalidate only resident pages intersecting the new shard.
@@ -155,7 +192,6 @@ public final class WorldGeography {
                 bytes-=item.getValue().weight;it.remove();invalidations++;
             }
         }
-        return result;
     }
     /** An existing shard update. Same-snapshot writes are true no-ops. */
     public int updateChunks(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> chunks)throws IOException{
@@ -183,7 +219,8 @@ public final class WorldGeography {
     public RegionPageStore.Compaction compactResident(long minReclaim,long maxLiveBytes)throws IOException{
         available();if(shards.isEmpty())return new RegionPageStore.Compaction(0,0,0,false);
         var candidates=new ArrayList<>(shards.values());
-        return candidates.get(Math.floorMod(maintenanceCursor++,candidates.size())).compact(minReclaim,maxLiveBytes);
+        return candidates.get(Math.floorMod(maintenanceCursor++,candidates.size())).compactSlice(minReclaim,maxLiveBytes,1024*1024,32);
     }
+    public void cancelCompactions(){owner();for(var shard:shards.values())shard.cancelCompaction();}
     public void clearPresentationCache(){owner();pages.clear();bytes=0;}
 }

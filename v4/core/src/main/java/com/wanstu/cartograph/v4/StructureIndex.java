@@ -56,6 +56,9 @@ public final class StructureIndex {
     private record Region(int x,int z){}
     private record Chunk(int x,int z){}
     private final Path root;
+    // IO-owner mutation epoch; negative archive comparisons must be rechecked after a change.
+    private long revision;
+    long revision(){return revision;}
     // Shared IO owner only. Bound decoded regional lists, including empty ones.
     private final LinkedHashMap<Region,List<Start>> cache=new LinkedHashMap<>(16,.75f,true);
     private long writes;
@@ -84,11 +87,31 @@ public final class StructureIndex {
     private void remember(Region r,List<Start> data){
         cache.put(r,data);while(cache.size()>8){var it=cache.keySet().iterator();it.next();it.remove();}
     }
+    private static int lowerBound(List<Start> list,int x,int z){
+        int lo=0,hi=list.size();
+        while(lo<hi){
+            int mid=(lo+hi)>>>1;Start s=list.get(mid);
+            if(s.chunkX<x||(s.chunkX==x&&s.chunkZ<z))lo=mid+1;else hi=mid;
+        }
+        return lo;
+    }
+    private static int endOfChunk(List<Start> list,int from,int x,int z){
+        int end=from;
+        while(end<list.size()&&list.get(end).chunkX==x&&list.get(end).chunkZ==z)end++;
+        return end;
+    }
+    private static List<Start> canonical(List<Start> starts){
+        if(starts.size()<2)return starts;
+        var sorted=new TreeSet<>(ORDER);sorted.addAll(starts);return List.copyOf(sorted);
+    }
+    private static boolean sameRange(List<Start> old,int from,int to,List<Start> expected){
+        if(to-from!=expected.size())return false;
+        for(int i=0;i<expected.size();i++)if(!old.get(from+i).equals(expected.get(i)))return false;
+        return true;
+    }
     public boolean matches(int x,int z,List<Start> starts)throws IOException{
-        var actual=new TreeSet<>(ORDER);
-        for(var s:read(region(x,z)))if(s.chunkX==x&&s.chunkZ==z)actual.add(s);
-        var expected=new TreeSet<>(ORDER);expected.addAll(starts);
-        return List.copyOf(actual).equals(List.copyOf(expected));
+        var old=read(region(x,z));int from=lowerBound(old,x,z),to=endOfChunk(old,from,x,z);
+        return sameRange(old,from,to,canonical(starts));
     }
     public boolean replace(int x,int z,List<Start> starts)throws IOException{
         return replaceBatch(List.of(new ChunkStarts(x,z,starts)))!=0;
@@ -109,12 +132,17 @@ public final class StructureIndex {
         int changed=0;
         for(var group:groups.entrySet()){
             Region r=group.getKey();var replacements=group.getValue();var old=read(r);
+            replacements.entrySet().removeIf(e->{
+                int x=e.getKey().x(),z=e.getKey().z(),from=lowerBound(old,x,z);
+                return sameRange(old,from,endOfChunk(old,from,x,z),canonical(e.getValue()));
+            });
+            if(replacements.isEmpty())continue;
             var next=new TreeSet<>(ORDER);
             for(var start:old)if(!replacements.containsKey(new Chunk(start.chunkX(),start.chunkZ())))next.add(start);
             for(var starts:replacements.values())next.addAll(starts);
             var result=List.copyOf(next);if(result.equals(old))continue;
             if(result.size()>MAX)throw new IOException("Structure region limit");
-            persist(r,result);remember(r,result);changed++;
+            persist(r,result);remember(r,result);revision++;changed++;
         }
         return changed;
     }

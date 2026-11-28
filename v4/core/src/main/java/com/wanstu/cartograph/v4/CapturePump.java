@@ -11,7 +11,7 @@ import static com.wanstu.cartograph.v4.RegionPageStore.Entry;
  */
 public final class CapturePump {
     public record Ticket(int chunkX,int chunkZ,long revision) {}
-    public enum Outcome { COMMITTED, RETRY }
+    public enum Outcome { COMMITTED, RETRY, UNAVAILABLE }
     public interface Source {
         /** Return a bounded amount of work; reserve the ticket until finish. */
         Ticket poll();
@@ -30,7 +30,7 @@ public final class CapturePump {
     @FunctionalInterface public interface Sink {
         CompletableFuture<GeographicWorker.WriteResult> submit(int x,int z,Entry[] columns);
     }
-    public record Metrics(long sampledColumns,long committed,long retries,int active,int outstanding) {}
+    public record Metrics(long sampledColumns,long committed,long retries,int active,int outstanding,long unavailableStarts) {}
     private static final class Task {
         final Ticket ticket;
         Capture capture;
@@ -45,7 +45,7 @@ public final class CapturePump {
     private final ArrayDeque<Task> outstanding=new ArrayDeque<>();
     private final Thread owner=Thread.currentThread();
     private Task active;
-    private long sampled,committed,retries;
+    private long sampled,committed,retries,unavailableStarts;
 
     public CapturePump(Source source,Sink sink,int maxOutstanding){
         this.source=Objects.requireNonNull(source);this.sink=Objects.requireNonNull(sink);
@@ -53,16 +53,19 @@ public final class CapturePump {
         this.maxOutstanding=maxOutstanding;
     }
     private void checkOwner(){if(Thread.currentThread()!=owner)throw new IllegalStateException("capture owner thread");}
-    public Metrics metrics(){checkOwner();return new Metrics(sampled,committed,retries,active==null?0:1,outstanding.size());}
+    public Metrics metrics(){checkOwner();return new Metrics(sampled,committed,retries,active==null?0:1,outstanding.size(),unavailableStarts);}
     private void finish(Ticket ticket,Outcome outcome){
         source.finish(ticket,outcome);
-        if(outcome==Outcome.COMMITTED)committed++;else retries++;
+        if(outcome==Outcome.COMMITTED)committed++;else{retries++;if(outcome==Outcome.UNAVAILABLE)unavailableStarts++;}
     }
     /** Hard work-count cap and cooperative time cap (one source operation may overrun). */
     public int tick(long budgetNanos,int maxColumns,int maxStarts){
         checkOwner();
         if(budgetNanos<=0||maxColumns<0||maxStarts<0)throw new IllegalArgumentException("tick budget");
         long started=System.nanoTime();
+        // A receipt-only tick must also release obsolete partial captures.
+        // current() checks the reservation without loading or reading a chunk.
+        if(active!=null&&!source.current(active.ticket))abandonPartial();
         int columns=0,starts=0;
         // Poll only bounded in-flight receipts; no blocking wait on the server thread.
         var it=outstanding.iterator();
@@ -93,7 +96,7 @@ public final class CapturePump {
                 starts++;
                 Capture capture;
                 try{capture=source.begin(ticket);}catch(RuntimeException e){finish(ticket,Outcome.RETRY);continue;}
-                if(capture==null){finish(ticket,Outcome.RETRY);continue;}
+                if(capture==null){finish(ticket,Outcome.UNAVAILABLE);continue;}
                 active=new Task(ticket,capture);
             }
             Task t=active;
@@ -114,6 +117,15 @@ public final class CapturePump {
             }catch(RuntimeException e){active=null;finish(t.ticket,Outcome.RETRY);}
         }
         return columns;
+    }
+    /** Release the chunk reference immediately on an observed unload, even under IO pressure.
+     * The scheduler must process the unload first, preserving its durable handoff.
+     */
+    public void chunkUnloaded(int x,int z){chunkUnavailable(x,z);}
+    /** Drop partial work after the scheduler invalidates a demoted reservation. */
+    public void chunkUnavailable(int x,int z){
+        checkOwner();
+        if(active!=null&&active.ticket.chunkX()==x&&active.ticket.chunkZ()==z)abandonPartial();
     }
     /** Stop sampling on unload; completed captures already submitted stay with the worker. */
     public void abandonPartial(){

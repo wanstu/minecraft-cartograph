@@ -34,6 +34,16 @@ public final class LiveArchiveGate {
         if(active.contains(p))return false;
         if(reading.putIfAbsent(p,Boolean.TRUE)!=null)throw new IllegalStateException("Duplicate archive read");return true;
     }
+    /** Reserve a cold saved candidate without blocking the server thread on IO. */
+    synchronized boolean beginCold(int x,int z){
+        var p=new ActiveChunkScheduler.Position(x,z);
+        if(active.contains(p)||protectedLive(x,z)||reading.containsKey(p))return false;
+        reading.put(p,Boolean.TRUE);return true;
+    }
+    synchronized boolean validCold(Collection<ActiveChunkScheduler.Position> positions){
+        for(var p:positions)if(!valid(p.x(),p.z())||protectedLive(p.x(),p.z()))return false;
+        return true;
+    }
     synchronized boolean valid(int x,int z){return Boolean.TRUE.equals(reading.get(new ActiveChunkScheduler.Position(x,z)));}
     synchronized void end(int x,int z){reading.remove(new ActiveChunkScheduler.Position(x,z));}
     synchronized void committed(int x,int z){

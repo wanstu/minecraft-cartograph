@@ -31,12 +31,13 @@ final class V4IconAtlas implements AutoCloseable {
     void draw(MapIcons.Icon icon,int cx,int cy,int size,int argb){
         if(size>0&&pending.size()<512)pending.add(new Draw(icon,cx,cy,size,argb,1,0));
     }
-    void player(double cx,double cy,PlayerHeading.Direction direction){
+    void player(double cx,double cy,PlayerHeading.Direction direction){player(cx,cy,direction,PlayerHeading.SIZE);}
+    void player(double cx,double cy,PlayerHeading.Direction direction,int size){
         if(pending.size()>510)return;
         // The masks point up in texture space. Rotate their tip to the projected heading.
         double cos=-direction.y(),sin=direction.x();
-        pending.add(new Draw(MapIcons.Icon.PLAYER_BORDER,cx,cy,PlayerHeading.SIZE,0xff20262d,cos,sin));
-        pending.add(new Draw(MapIcons.Icon.PLAYER_FILL,cx,cy,PlayerHeading.SIZE,0xffffd566,cos,sin));
+        pending.add(new Draw(MapIcons.Icon.PLAYER_BORDER,cx,cy,size,0xff20262d,cos,sin));
+        pending.add(new Draw(MapIcons.Icon.PLAYER_FILL,cx,cy,size,0xffffd566,cos,sin));
     }
     private static void vertex(BufferBuilder b,org.joml.Matrix4f pose,Draw d,double x,double y,float u,float v){
         b.addVertex(pose,(float)(d.cx+x*d.cos-y*d.sin),(float)(d.cy+x*d.sin+y*d.cos),0)

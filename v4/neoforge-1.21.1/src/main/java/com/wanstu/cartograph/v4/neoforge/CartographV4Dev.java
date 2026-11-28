@@ -31,6 +31,7 @@ public final class CartographV4Dev {
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::starting);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::loaded);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::unloaded);
+        NeoForge.EVENT_BUS.addListener(CartographV4Dev::ticketLevelChanged);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::saved);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::beforeTick);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::tick);
@@ -41,7 +42,13 @@ public final class CartographV4Dev {
         Runtime current=runtime;return current!=null&&current.server==server?current.io:null;
     }
     private static void starting(ServerAboutToStartEvent e){runtime=new Runtime(e.getServer());}
+    // Ceiling-covered dimensions need a separate layered cave model. Never
+    // collect or present their roof as a navigable surface in the preview.
+    static boolean supportsSurface(net.minecraft.world.level.Level level){
+        return !level.dimensionType().hasCeiling()&&!net.minecraft.world.level.Level.NETHER.equals(level.dimension());
+    }
     private static void onServer(ServerLevel level,java.util.function.Consumer<Runtime> task){
+        if(!supportsSurface(level))return;
         MinecraftServer server=level.getServer();
         Runnable run=()->{
             Runtime current=runtime;
@@ -56,8 +63,24 @@ public final class CartographV4Dev {
     }
     private static void unloaded(ChunkEvent.Unload e){
         if(e.getLevel() instanceof ServerLevel level){
-            ChunkPos p=e.getChunk().getPos();onServer(level,r->{var d=r.dimension(level);d.scheduler.unloaded(p.x,p.z);d.gate.unloaded(p.x,p.z);});
+            ChunkPos p=e.getChunk().getPos();onServer(level,r->{var d=r.dimension(level);d.scheduler.unloaded(p.x,p.z);d.pump.chunkUnloaded(p.x,p.z);d.gate.unloaded(p.x,p.z);});
         }
+    }
+    private static void ticketLevelChanged(net.neoforged.neoforge.event.level.ChunkTicketLevelUpdatedEvent e){
+        // isLoaded includes generation-only ticket levels (above FULL).
+        // Surface capture requires a FULL LevelChunk, not a proto chunk.
+        int full=net.minecraft.server.level.ChunkLevel.byStatus(net.minecraft.server.level.FullChunkStatus.FULL);
+        boolean before=e.getOldTicketLevel()<=full;
+        boolean after=e.getNewTicketLevel()<=full;
+        if(before==after)return;
+        ServerLevel level=e.getLevel();long key=e.getChunkPos();
+        int x=ChunkPos.getX(key),z=ChunkPos.getZ(key);
+        onServer(level,r->{
+            Dimension d=r.dimensions.get(level);if(d==null)return;
+            if(after)d.scheduler.resume(x,z);
+            else{d.scheduler.pause(x,z);d.pump.chunkUnavailable(x,z);}
+            // Keep the live/archive gate active until the actual ChunkEvent.Unload.
+        });
     }
     private static void saved(ChunkDataEvent.Save e){
         if(e.getLevel() instanceof ServerLevel level&&e.getChunk() instanceof LevelChunk){
@@ -65,7 +88,7 @@ public final class CartographV4Dev {
         }
     }
     public static void changed(LevelChunk chunk,BlockPos pos){
-        if(runtime==null||!(chunk.getLevel() instanceof ServerLevel level))return;
+        if(runtime==null||!(chunk.getLevel() instanceof ServerLevel level)||!supportsSurface(level))return;
         if(level.getServer().isSameThread()){
             if(level.getChunkSource().getChunkNow(chunk.getPos().x,chunk.getPos().z)!=chunk)return;
             int x=pos.getX()&15,z=pos.getZ()&15;
@@ -146,9 +169,9 @@ public final class CartographV4Dev {
                 return io.write(key,x,z,columns,starts);
             },2);
         }
-        void archive(WorldIoService io,long tick,int max){
+        boolean archive(WorldIoService io,long tick,int max){
             if(archive!=null){
-                if(!archive.isDone())return;
+                if(!archive.isDone())return false;
                 try{
                     var next=archive.join();
                     boolean madeProgress=progress==null||next.committed()>progress.committed()||next.unchanged()>progress.unchanged();
@@ -157,9 +180,10 @@ public final class CartographV4Dev {
                 }catch(CompletionException e){archiveBackoff.failed(tick);}
                 archive=null;
             }
-            if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return;
+            if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return false;
             archiveBackoff.submitted(tick);
-            archive=io.archiveStep(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
+            archive=io.archiveAutoBurst(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
+            return true;
         }
         void transfer(WorldIoService io){
             scheduler.drainInactiveAsync(16,dirty);
@@ -186,17 +210,36 @@ public final class CartographV4Dev {
         }
         Dimension dimension(ServerLevel level){return dimensions.computeIfAbsent(level,l->new Dimension(l,io));}
         void tick(){
+            long started=tickStarted;
+            tickStarted=0;
+            try{tickWork();}
+            finally{
+                // Feed the full measured tick, including our post-tick collection
+                // and submission overhead, into the next tick's budget.
+                if(started!=0)work.sample(Math.max(0,System.nanoTime()-started),io.queued());
+                io.archivePressure(work.level());
+            }
+        }
+        private void tickWork(){
             tick++;
             if(io.failed()&&!ioFailureLogged){ioFailureLogged=true;LOG.error("V4 geographic IO failed; writes suspended",io.failureCause());}
-            if(tickStarted!=0){work.sample(Math.max(0,System.nanoTime()-tickStarted),io.queued());tickStarted=0;}
             if(tick%200==0)LOG.info("V4 collection pressure {} | columns {} | archive batch {} | queued {}",work.level(),work.columns(),work.archiveBatch(),io.queued());
             if(tick%200==0)for(Dimension d:dimensions.values())LOG.info("V4 capture {}: {} / {}",d.key,d.scheduler.metrics(),d.pump.metrics());
             if(tick%200==0)for(Dimension d:dimensions.values())if(d.progress!=null)LOG.info("V4 archive {}: {}",d.key,d.progress);
-            if(tick==1||tick%200==0)for(ServerLevel level:server.getAllLevels())dimension(level);
+            if(tick==1||tick%200==0)for(ServerLevel level:server.getAllLevels())if(supportsSurface(level))dimension(level);
             List<Dimension> all=new ArrayList<>(dimensions.values());
             if(all.isEmpty())return;
             for(Dimension d:all)d.scheduler.advance(tick);
             long start=System.nanoTime(),budget=work.nanos();
+            // Schedule one bounded archive turn before live sampling on eligible
+            // ticks. A permanently full live queue must not consume every time
+            // slice before the independent saved-world path can submit work.
+            if(work.archiveDue(tick,io.queued())&&!io.failed()){
+                for(int i=0;i<Math.min(all.size(),4);i++){
+                    Dimension d=all.get(Math.floorMod(archiveCursor++,all.size()));
+                    if(d.archive(io,tick,work.archiveBatch()))break;
+                }
+            }
             int columns=work.columns(),visited=0;
             while(visited<all.size()&&visited<4&&columns>0&&System.nanoTime()-start<budget){
                 Dimension d=all.get(Math.floorMod(cursor++,all.size()));visited++;
@@ -215,12 +258,9 @@ public final class CartographV4Dev {
                 }catch(CompletionException ex){LOG.warn("V4 geographic maintenance deferred",ex.getCause());}
                 maintenance=null;
             }
-            if(tick%1200==0&&work.maintenanceAllowed()&&maintenance==null&&!io.failed()&&io.queued()==0&&System.nanoTime()-start<budget){
+            if(tick%200==0&&work.maintenanceAllowed()&&maintenance==null&&!io.failed()&&io.queued()==0&&System.nanoTime()-start<budget){
                 Dimension d=all.get(Math.floorMod(maintenanceCursor++,all.size()));
                 maintenance=io.compactResident(d.key);
-            }
-            if(work.archiveDue(tick,io.queued())&&!io.failed()&&System.nanoTime()-start<budget){
-                Dimension d=all.get(Math.floorMod(archiveCursor++,all.size()));d.archive(io,tick,work.archiveBatch());
             }
         }
         void stop(){

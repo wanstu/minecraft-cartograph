@@ -21,11 +21,12 @@ public final class ActiveChunkScheduler implements Source {
         boolean offer(InactiveDirty dirty);
     }
     public record Metrics(int active,int queuedDirty,int queuedReview,int reserved,int inactivePending,
-                          long dirtyStarts,long reviewStarts,long staleReceipts){}
+                          long dirtyStarts,long reviewStarts,long staleReceipts,int paused){}
     private static final class State {
         final Position pos;
         long revision,due,eligible;
-        boolean dirty,mutation;
+        boolean dirty,mutation,paused;
+        int unavailableFailures;
         Ticket ticket;
         long reservedRevision;
         State(Position pos,long revision){this.pos=pos;this.revision=revision;}
@@ -44,7 +45,7 @@ public final class ActiveChunkScheduler implements Source {
     private final long reviewInterval,retryInterval;
     private final int dirtyBurst;
     private long now,sequence,dirtyStarts,reviewStarts,staleReceipts;
-    private int consecutiveDirty,reserved;
+    private int consecutiveDirty,reserved,paused;
     private Position focus;
     private boolean preferLocal=true,preferMutation=true;
     private static final List<Position> LOCAL_OFFSETS=localOffsets();
@@ -62,7 +63,7 @@ public final class ActiveChunkScheduler implements Source {
             long x=(long)focus.x+offset.x,z=(long)focus.z+offset.z;
             if(x<Integer.MIN_VALUE||x>Integer.MAX_VALUE||z<Integer.MIN_VALUE||z>Integer.MAX_VALUE)continue;
             State s=active.get(new Position((int)x,(int)z));
-            if(s!=null&&s.dirty&&s.ticket==null&&s.due<=now)return s;
+            if(s!=null&&!s.paused&&s.dirty&&s.ticket==null&&s.due<=now)return s;
         }
         return null;
     }
@@ -78,6 +79,7 @@ public final class ActiveChunkScheduler implements Source {
     private void removeQueued(State s){if(s.dirty){dirtyQueue.remove(s);mutationQueue.remove(s);}else reviewQueue.remove(s);}
     private void schedule(State s,long due){
         if(s.ticket!=null)throw new IllegalStateException("Reserved");
+        if(s.paused)return;
         s.due=due;(s.dirty?dirtyQueue:reviewQueue).add(s);
         if(s.dirty&&s.mutation)mutationQueue.add(s);
     }
@@ -99,27 +101,62 @@ public final class ActiveChunkScheduler implements Source {
         schedule(s,s.dirty?now:plus(now,plus(1,jitter)));
     }
     /** Relevant mutation, or conservative save/biome/mod fallback. No duplicate queued nodes. */
-    public void changed(int x,int z){
-        owner();Position p=new Position(x,z);State s=active.get(p);
-        cleanUnloaded.remove(p);
-        if(s==null){inactive.put(p,next());return;}
-        if(s.ticket==null)removeQueued(s);
-        s.revision=next();s.dirty=true;
-        if(s.ticket==null)schedule(s,Math.max(now,s.eligible));
-    }
+    public void changed(int x,int z){markChanged(x,z,false);}
     /** Observed relevant block mutation, unlike conservative periodic save notifications.
      * Give actual changes bounded priority even in a dimension with no players.
      */
-    public void surfaceChanged(int x,int z){
-        changed(x,z);
-        State s=active.get(new Position(x,z));
-        if(s==null)return;
-        s.mutation=true;
-        if(s.ticket==null)mutationQueue.add(s);
+    public void surfaceChanged(int x,int z){markChanged(x,z,true);}
+    private void markChanged(int x,int z,boolean mutation){
+        owner();Position p=new Position(x,z);State s=active.get(p);
+        if(s==null){
+            cleanUnloaded.remove(p);
+            // An inactive handoff may already be in flight. Keep its revision
+            // semantics: a later event must not be acknowledged by an older receipt.
+            inactive.put(p,next());return;
+        }
+        if(s.ticket!=null){
+            // Invalidate this reservation exactly once; future reservations get
+            // a fresh token. No tree surgery while the capture is in flight.
+            if(s.revision==s.reservedRevision)s.revision=next();
+            s.dirty=true;s.mutation|=mutation;return;
+        }
+        if(s.paused){
+            if(!s.dirty)s.revision=next();
+            s.dirty=true;s.mutation|=mutation;return;
+        }
+        if(s.dirty&&mutation&&s.unavailableFailures>0){
+            // A verified live block mutation is evidence the chunk is accessible again.
+            // Wake only once; repeated queued changes still coalesce.
+            removeQueued(s);s.unavailableFailures=0;s.eligible=now;s.mutation=true;schedule(s,now);return;
+        }
+        if(s.dirty){
+            // Already queued and no snapshot in flight: keep the original
+            // eligibility/age instead of repeatedly removing and reinserting it.
+            if(mutation&&!s.mutation){s.mutation=true;mutationQueue.add(s);}
+            return;
+        }
+        removeQueued(s);
+        s.revision=next();s.dirty=true;s.mutation|=mutation;
+        schedule(s,Math.max(now,s.eligible));
+    }
+    /** Ticket demotion is not an actual unload: keep archive protection and
+     * pending revisions, but do not spend capture budget on a known unavailable chunk. */
+    public void pause(int x,int z){
+        owner();State s=active.get(new Position(x,z));if(s==null||s.paused)return;
+        if(s.ticket==null)removeQueued(s);
+        else{if(s.revision==s.reservedRevision)s.revision=next();s.dirty=true;}
+        s.paused=true;paused++;
+    }
+    /** Promotion may precede full readiness; the existing bounded retry is the fallback. */
+    public void resume(int x,int z){
+        owner();State s=active.get(new Position(x,z));if(s==null||!s.paused)return;
+        s.paused=false;paused--;s.unavailableFailures=0;s.eligible=now;
+        if(s.ticket==null)schedule(s,now);
     }
     public void unloaded(int x,int z){
         owner();Position p=new Position(x,z);State s=active.remove(p);
         if(s==null)return;
+        if(s.paused)paused--;
         if(s.ticket==null)removeQueued(s);else reserved--;
         // An unfinished periodic review may have found a bypassed modification.
         if(s.dirty||s.ticket!=null)inactive.put(p,next());
@@ -136,7 +173,7 @@ public final class ActiveChunkScheduler implements Source {
     public void prepareShutdown(){
         owner();
         for(State s:active.values())if(s.dirty||s.ticket!=null)inactive.put(s.pos,next());
-        active.clear();dirtyQueue.clear();reviewQueue.clear();mutationQueue.clear();cleanUnloaded.clear();reserved=0;
+        active.clear();dirtyQueue.clear();reviewQueue.clear();mutationQueue.clear();cleanUnloaded.clear();reserved=0;paused=0;
     }
     /** Bounded handoff. The receiver must retain work until the matching saved revision is processed. */
     public int drainInactive(int max,SavedHandoff handoff){
@@ -224,10 +261,19 @@ public final class ActiveChunkScheduler implements Source {
         s.ticket=null;reserved--;
         s.dirty=outcome!=Outcome.COMMITTED||s.revision!=s.reservedRevision;
         if(!s.dirty)s.mutation=false;
-        s.eligible=plus(now,retryInterval);
+        long delay=retryInterval;
+        if(outcome==Outcome.UNAVAILABLE){
+            // Loaded lifecycle notification may outlive getChunkNow availability
+            // during ticket transitions. Preserve dirty work, but back off the
+            // non-loading lookup, up to 16 times the normal retry interval.
+            int shift=Math.min(s.unavailableFailures,4);
+            if(s.unavailableFailures<5)s.unavailableFailures++;
+            for(int i=0;i<shift;i++)delay=plus(delay,delay);
+        }else s.unavailableFailures=0;
+        s.eligible=plus(now,delay);
         schedule(s,s.dirty?s.eligible:plus(now,reviewInterval));
     }
     public Metrics metrics(){
-        owner();return new Metrics(active.size(),dirtyQueue.size(),reviewQueue.size(),reserved,inactive.size(),dirtyStarts,reviewStarts,staleReceipts);
+        owner();return new Metrics(active.size(),dirtyQueue.size(),reviewQueue.size(),reserved,inactive.size(),dirtyStarts,reviewStarts,staleReceipts,paused);
     }
 }

@@ -4,8 +4,8 @@ license="All Rights Reserved"
 [[mods]]
 modId="cartograph_v4_dev"
 version="0.4.0-dev"
-displayName="Cartograph V4 Development Capture"
-description='''Isolated development-only capture adapter; no map frontend.'''
+displayName="Cartograph V4 (Development Preview)"
+description='''Observed-world surface maps with incremental geographic capture, five map styles and a 2.5D camera. Cave and ceiling-dimension maps are not available in this preview.'''
 [[dependencies.cartograph_v4_dev]]
 modId="neoforge"
 type="required"

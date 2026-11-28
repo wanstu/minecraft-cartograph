@@ -204,6 +204,15 @@ public final class RegionPageStore {
         });
         return new Compaction(result.before(),result.after(),result.pages(),result.compacted());
     }
+    public synchronized Compaction compactSlice(long minReclaim,long maxLiveBytes,long sliceBytes,int slicePages)throws IOException{
+        if(recoveryRequired)throw new IOException("Recover pending transaction first");
+        var result=log.compactSlice(minReclaim,maxLiveBytes,sliceBytes,slicePages,(key,revision,data)->{
+            Page page=decode(data,key);
+            if(page.revision()!=revision)throw new IOException("Compaction page revision mismatch");
+        });
+        return new Compaction(result.before(),result.after(),result.pages(),result.compacted());
+    }
+    synchronized void cancelCompaction(){log.cancelSliced();}
     public synchronized long durableFlushes(){return log.flushes();}
     public synchronized long startupScanBytes(){return log.scanBytes();}
     public synchronized long diskReads(){return diskReads;}

@@ -65,7 +65,12 @@ public final class MapRaster {
             int sat=rgb(SRGB[(int)(a.redSum()/known)],SRGB[(int)(a.greenSum()/known)],SRGB[(int)(a.blueSum()/known)]);
             long[] histogram=a.histogram();
             shore[i]=MapShorelines.classify(a,area,histogram);
-            MapStylePalette.color(pixels,i,alpha,sat,a,histogram);
+            // At overview scales sparse but real observations otherwise vanish
+            // into the background (e.g. 256 observed columns in a LOD10 cell).
+            // Keep quantitative coverage and completeness unchanged. Only the
+            // displayed color gets a visibility floor; unknown cells stay clear.
+            int displayAlpha=source.key().lod()>=7?Math.max(96,alpha):alpha;
+            MapStylePalette.color(pixels,i,displayAlpha,sat,a,histogram);
         }
         return new MapRaster(source.key(),page.generation(),pixels,surface,ground,coverage,completeGround,completeSurface,MapShorelines.build(source.key(),shore),MapLandforms.build(source,ground,completeGround,shore));
     }
