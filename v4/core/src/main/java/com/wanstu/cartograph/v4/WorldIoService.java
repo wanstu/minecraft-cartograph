@@ -16,7 +16,7 @@ public final class WorldIoService {
     private final Path root;
     private final int dimensionLimit;
     private final Map<String,Dimension> dimensions=new LinkedHashMap<>(16,.75f,true);
-    private final ThreadPoolExecutor io;
+    private final ThreadPoolExecutor io,archiveDecode;
     private final Map<String,LiveArchiveGate> gates=new ConcurrentHashMap<>();
     private final Map<String,PresentationChanges> presentations=new ConcurrentHashMap<>();
     private final Map<String,java.util.concurrent.atomic.AtomicLong> structureRevisions=new ConcurrentHashMap<>();
@@ -30,11 +30,14 @@ public final class WorldIoService {
         this.root=Objects.requireNonNull(root);
         if(dimensionLimit<1||queueLimit<1)throw new IllegalArgumentException("IO limits");
         this.dimensionLimit=dimensionLimit;
+        archiveDecode=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(Math.max(2,dimensionLimit*2)),r->{
+            Thread t=new Thread(r,"cartograph-v4-archive-decode");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;
+        });
         io=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(queueLimit),r->{
             Thread t=new Thread(()->{try{r.run();}finally{
                 finishGracefulIo(()->{
                     for(Dimension d:dimensions.values())try{d.close();}catch(IOException e){recordFailure(e);}
-                    dimensions.clear();
+                    dimensions.clear();archiveDecode.shutdown();
                 });
             }},"cartograph-v4-world-io");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);ownerThread=t;return t;
         });
@@ -112,7 +115,7 @@ public final class WorldIoService {
         return submit(()->{
             var d=open(dimension);
             if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
-            var p=d.archive.step(d.world,d.dirty,gate(dimension),max);
+            var p=d.archive.stepAsync(d.world,d.dirty,gate(dimension),max,archiveDecode);
             return new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict());
         });
     }
@@ -170,6 +173,9 @@ public final class WorldIoService {
             long left=end-System.nanoTime();if(left<=0)return false;
             TimeUnit.NANOSECONDS.timedJoin(t,left);
         }
+        archiveDecode.shutdown();
+        long remaining=end-System.nanoTime();
+        if(remaining<=0||!archiveDecode.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
         return (t==null||!t.isAlive())&&!failed();
     }
 }

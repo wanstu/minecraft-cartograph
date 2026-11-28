@@ -15,6 +15,7 @@ public final class AnvilRegionReader implements AutoCloseable {
     public record Encoded(SavedChunk identity,int codec,byte[] bytes){
         public Encoded{bytes=bytes.clone();}
         @Override public byte[] bytes(){return bytes.clone();}
+        int byteLength(){return bytes.length;}
         public byte[] fingerprint(){
             try{var digest=java.security.MessageDigest.getInstance("SHA-256");digest.update((byte)codec);return digest.digest(bytes);}
             catch(java.security.NoSuchAlgorithmException e){throw new AssertionError(e);}
@@ -30,8 +31,7 @@ public final class AnvilRegionReader implements AutoCloseable {
     private final int rx,rz;
     private final FileChannel channel;
     // Reader-owned scratch, confined to one archive worker. Never escapes as payload.
-    private Inflater inflater;
-    private byte[] inflateBuffer=new byte[65536];
+    private final Decoder decoder=new Decoder();
     private byte[] sectorBuffer=new byte[SECTOR];
     private boolean closed;
     public AnvilRegionReader(Path path,int rx,int rz)throws IOException{
@@ -100,41 +100,47 @@ public final class AnvilRegionReader implements AutoCloseable {
         int length=data.getInt(),compression=data.get()&255,codec=compression&127;
         if(length<1||length>available-4)throw new IOException("Invalid chunk length");
         if((compression&128)!=0)return decode(encodedFrozen(expected));
-        if(codec==2)return inflate(expected,sectorBuffer,5,length-1);
+        if(codec==2)return decoder.inflate(expected,sectorBuffer,5,length-1);
         if(codec==3){if(length-1>MAX_NBT)throw new IOException("Chunk NBT exceeds limit");return new Payload(expected,Arrays.copyOfRange(sectorBuffer,5,4+length));}
         return decode(encodedFrozen(expected));
     }
-    /** Safe reuse of a native zlib inflater for this reader's sequential work. */
-    Payload decode(Encoded encoded)throws IOException{
-        return encoded.codec==2?inflate(encoded.identity,encoded.bytes,0,encoded.bytes.length):encoded.decode();
-    }
-    private Payload inflate(SavedChunk identity,byte[] input,int offset,int length)throws IOException{
-        if(inflater==null)inflater=new Inflater();
-        inflater.reset();inflater.setInput(input,offset,length);
-        int used=0;
-        try{
-            while(!inflater.finished()){
-                if(used==inflateBuffer.length){
-                    if(used==MAX_NBT){
-                        // The checksum may need consuming even when the output is exactly full.
-                        byte[] extra=new byte[1];
-                        int n=inflater.inflate(extra);
-                        if(n!=0||!inflater.finished())throw new IOException("Chunk NBT exceeds limit");
-                        break;
-                    }
-                    inflateBuffer=Arrays.copyOf(inflateBuffer,Math.min(MAX_NBT,inflateBuffer.length*2));
-                }
-                int n=inflater.inflate(inflateBuffer,used,inflateBuffer.length-used);
-                used+=n;
-                if(n==0&&!inflater.finished())throw new IOException("Incomplete or unsupported zlib stream");
-            }
-            return new Payload(identity,Arrays.copyOf(inflateBuffer,used));
-        }catch(DataFormatException ex){throw new IOException("Invalid zlib stream",ex);}
-        finally{
-            inflater.reset();
-            // Large hostile or unusual chunks must not permanently inflate worker memory.
-            if(inflateBuffer.length>1024*1024)inflateBuffer=new byte[65536];
+    Payload decode(Encoded encoded)throws IOException{return decoder.decode(encoded);}
+    /** Worker-confined reusable decoder. Does not own a region file or access world state. */
+    static final class Decoder implements AutoCloseable{
+        private Inflater inflater;
+        private byte[] inflateBuffer=new byte[65536];
+        Payload decode(Encoded encoded)throws IOException{
+            return encoded.codec==2?inflate(encoded.identity,encoded.bytes,0,encoded.bytes.length):encoded.decode();
         }
+        private Payload inflate(SavedChunk identity,byte[] input,int offset,int length)throws IOException{
+            if(inflater==null)inflater=new Inflater();
+            inflater.reset();inflater.setInput(input,offset,length);
+            int used=0;
+            try{
+                while(!inflater.finished()){
+                    if(used==inflateBuffer.length){
+                        if(used==MAX_NBT){
+                            // The checksum may need consuming even when the output is exactly full.
+                            byte[] extra=new byte[1];
+                            int n=inflater.inflate(extra);
+                            if(n!=0||!inflater.finished())throw new IOException("Chunk NBT exceeds limit");
+                            break;
+                        }
+                        inflateBuffer=Arrays.copyOf(inflateBuffer,Math.min(MAX_NBT,inflateBuffer.length*2));
+                    }
+                    int n=inflater.inflate(inflateBuffer,used,inflateBuffer.length-used);
+                    used+=n;
+                    if(n==0&&!inflater.finished())throw new IOException("Incomplete or unsupported zlib stream");
+                }
+                return new Payload(identity,Arrays.copyOf(inflateBuffer,used));
+            }catch(DataFormatException ex){throw new IOException("Invalid zlib stream",ex);}
+            finally{
+                inflater.reset();
+                // Large hostile or unusual chunks must not permanently inflate worker memory.
+                if(inflateBuffer.length>1024*1024)inflateBuffer=new byte[65536];
+            }
+        }
+        @Override public void close(){if(inflater!=null){inflater.end();inflater=null;}}
     }
     public Encoded encoded(SavedChunk expected)throws IOException{return encoded(expected,true);}
     /** Only for a frozen independent save copy or a stopped server's immutable archive.
@@ -172,5 +178,5 @@ public final class AnvilRegionReader implements AutoCloseable {
         }
         return out.toByteArray();
     }
-    @Override public void close()throws IOException{if(!closed){closed=true;try{channel.close();}finally{if(inflater!=null)inflater.end();}}}
+    @Override public void close()throws IOException{if(!closed){closed=true;try{channel.close();}finally{decoder.close();}}}
 }
