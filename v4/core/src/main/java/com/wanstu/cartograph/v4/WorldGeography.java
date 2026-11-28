@@ -153,12 +153,33 @@ public final class WorldGeography {
     public FreshRegionBuilder.Result buildFresh(RegionShard.Id id,FreshRegionBuilder.PackedSource source)throws IOException{
         available();
         if(published.contains(id))throw new IOException("Shard already published");
-        // Even a previously missing shard can change a persisted overview. Invalidate before publication.
+        invalidateFreshOverview(id);
+        var result=FreshRegionBuilder.buildPacked(root,id,source);
+        registerFresh(id,result);
+        return result;
+    }
+    /** Owner-only publication of a completed worker build. A live shard created
+     * meanwhile wins. The supplied guard must validate the source reservations
+     * on the owner before promotion. No geography writes occur on the worker. */
+    boolean publishStaged(FreshRegionBuilder.Staged stage,java.util.function.BooleanSupplier valid)throws IOException{
+        available();Objects.requireNonNull(stage);Objects.requireNonNull(valid);
+        if(!root.toRealPath().equals(stage.world()))throw new IOException("Staged shard belongs to another world");
+        var id=stage.id();
+        if(published.contains(id)||Files.exists(id.directory(root))||!valid.getAsBoolean())return false;
+        invalidateFreshOverview(id);
+        if(!valid.getAsBoolean())return false;
+        stage.promote(id.directory(stage.world()));
+        registerFresh(id,stage.result());
+        return true;
+    }
+    private void invalidateFreshOverview(RegionShard.Id id)throws IOException{
+        // Even a previously missing shard can change a persisted overview.
         for(int lod=WorldOverviewStore.MIN_LOD;lod<=10;lod++){
             int divisor=1<<(lod-5);
             overview.invalidate(new Key(lod,Math.floorDiv(id.x(),divisor),Math.floorDiv(id.z(),divisor)));
         }
-        var result=FreshRegionBuilder.buildPacked(root,id,source);
+    }
+    private void registerFresh(RegionShard.Id id,FreshRegionBuilder.Result result){
         published.add(id);
         if(result.chunks()>0)changes.reset();
         // Invalidate only resident pages intersecting the new shard.
@@ -170,7 +191,6 @@ public final class WorldGeography {
                 bytes-=item.getValue().weight;it.remove();invalidations++;
             }
         }
-        return result;
     }
     /** An existing shard update. Same-snapshot writes are true no-ops. */
     public int updateChunks(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> chunks)throws IOException{

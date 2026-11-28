@@ -60,7 +60,17 @@ public final class OfflineRegionBackfillTest{
             Path bad=root.resolve("bad-bulk");
             try{OfflineRegionBackfill.buildAll(regions,bad,-16,16,2,s->{throw new IOException("mapping");});throw new AssertionError("bulk failure");}catch(IOException expected){}
             check(!Files.exists(id.directory(bad)),"failed shard never published");
-            System.out.println("PASS: frozen Anvil -> NBT -> mapped fresh shard -> reopen, exact coverage, bounded bulk import, no overwrite and mapper failure");
+            Path stagingGeo=root.resolve("staging-geo");
+            var stagingWorld=new WorldGeography(stagingGeo,2,16,8*1024*1024,8*1024*1024);
+            try(var stage=OfflineRegionBackfill.stageShard(regions,stagingGeo,id,-16,16,mapper)){
+                check(stage.result().chunks()==1,"frozen source staged");
+                check(!Files.exists(id.directory(stagingGeo)),"not published until owner approval");
+                var wrong=new WorldGeography(root.resolve("wrong"),2,16,8*1024*1024,8*1024*1024);
+                try{wrong.publishStaged(stage,()->true);throw new AssertionError("cross-world publication");}catch(IOException expected){}
+                check(stagingWorld.publishStaged(stage,()->true),"owner accepts staged frozen source");
+                check(stagingWorld.read(RegionPageStore.Key.of(new GeographicPyramid.Cell(0,-32,48))).data().entryAt(RegionPageStore.Key.slot(new GeographicPyramid.Cell(0,-32,48))).equals(leaf),"staged actual schema parity");
+            }
+            System.out.println("PASS: frozen Anvil -> NBT -> mapped fresh shard -> reopen, exact coverage, bounded bulk import, staged publication, no overwrite and mapper failure");
         }finally{ScaleTest.delete(root);}
     }
 }

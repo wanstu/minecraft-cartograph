@@ -49,6 +49,11 @@ public final class OfflineRegionBackfill {
             if(failure!=null)throw failure;
         }
     }
+    /** Frozen inputs only; prepares a private shard for owner-side publication. */
+    static FreshRegionBuilder.Staged stageShard(Path regions,Path world,RegionShard.Id id,
+            int minY,int height,Mapper mapper)throws IOException{
+        return FreshRegionBuilder.stage(world,id,privateRoot->buildShard(regions,privateRoot,id,minY,height,mapper));
+    }
     public record BulkResult(int shards,int chunks,long pages,long flushes,long sourceNanos,long mergeNanos,long encodeNanos,long commitNanos){}
     /** Frozen input only. Each worker owns a disjoint shard and its readers,
      * palette buffers and transaction log. The mapper must be thread-safe.

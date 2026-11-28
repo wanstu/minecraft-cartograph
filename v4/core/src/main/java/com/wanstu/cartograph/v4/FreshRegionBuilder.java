@@ -52,6 +52,49 @@ public final class FreshRegionBuilder implements AutoCloseable {
         }
     }
     public record Result(int chunks,long pages,long flushes,long sourceNanos,long mergeNanos,long encodeNanos,long commitNanos){}
+    /** Completed, private build on the same filesystem as its destination.
+     * Only the geography owner may promote it. Close after publication or rejection. */
+    static final class Staged implements AutoCloseable{
+        private final Path world,stage;
+        private final RegionShard.Id id;
+        private final Result result;
+        private boolean closed;
+        private Staged(Path world,Path stage,RegionShard.Id id,Result result){
+            this.world=world;this.stage=stage;this.id=id;this.result=result;
+        }
+        RegionShard.Id id(){return id;}
+        Result result(){return result;}
+        Path world(){return world;}
+        void promote(Path target)throws IOException{
+            if(closed||!target.equals(id.directory(world)))throw new IOException("Invalid staged publication");
+            if(Files.exists(target))throw new FileAlreadyExistsException(target.toString());
+            Files.move(id.directory(stage),target,StandardCopyOption.ATOMIC_MOVE);
+        }
+        @Override public void close()throws IOException{
+            if(!closed){deleteTree(stage);closed=true;}
+        }
+    }
+    @FunctionalInterface interface StageBuild { Result build(Path privateRoot)throws IOException; }
+    static Staged stage(Path world,RegionShard.Id id,StageBuild build)throws IOException{
+        Path canonical=world.toRealPath();
+        Path stage=Files.createTempDirectory(canonical,".archive-stage-");
+        try{
+            Result result=build.build(stage);
+            if(!Files.isRegularFile(id.directory(stage).resolve("pages.cv4log")))throw new IOException("Missing staged log");
+            return new Staged(canonical,stage,id,result);
+        }catch(IOException|RuntimeException|Error ex){
+            try{deleteTree(stage);}catch(IOException cleanup){ex.addSuppressed(cleanup);}
+            throw ex;
+        }
+    }
+    private static void deleteTree(Path root)throws IOException{
+        if(Files.exists(root))try(var files=Files.walk(root)){
+            for(Path file:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(file);
+        }
+    }
+    static Staged stagePacked(Path world,RegionShard.Id id,PackedSource source)throws IOException{
+        return stage(world,id,privateRoot->buildPacked(privateRoot,id,source));
+    }
     private final PackedSource source;
     private final PageTransactionLog log;
     private final List<PageTransactionLog.Encoded> pending=new ArrayList<>();
