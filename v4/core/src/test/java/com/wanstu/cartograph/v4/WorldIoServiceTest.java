@@ -11,13 +11,31 @@ public final class WorldIoServiceTest {
         try{
             var leaf=Entry.leaf(new FeatureDictionary.Feature("minecraft:stone","minecraft:plains",FeatureDictionary.Terrain.ROCK),70,70,0,1,2,3);
             Entry[] columns=new Entry[256];Arrays.fill(columns,leaf);
+            Path dimension=root.resolve(HexFormat.of().formatHex("minecraft:overworld".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            Path abandoned=Files.createDirectories(dimension.resolve(".archive-stage-123/.building-456"));
+            Files.writeString(abandoned.resolve("pages.cv4log"),"unpublished incomplete data");
+            Path building=Files.createDirectories(dimension.resolve(".building-789"));
+            Files.writeString(building.resolve("pages.cv4log"),"private incomplete data");
+            Path unrelated=Files.createDirectories(dimension.resolve(".archive-stage-not-managed"));
+            Files.writeString(unrelated.resolve("keep"),"unrelated");
+            Path outside=Files.createDirectory(root.resolve("outside"));
+            Files.writeString(outside.resolve("keep"),"external");
+            // On platforms permitting symlinks, deleting a private stage must
+            // remove only its link, not the external target.
+            try{Files.createSymbolicLink(abandoned.resolve("outside"),outside);}
+            catch(UnsupportedOperationException|java.io.IOException|SecurityException ignored){}
             var io=new WorldIoService(root,1,16);
             try{
                 check(io.write("minecraft:overworld",-1,0,columns).get(15,TimeUnit.SECONDS)==GeographicWorker.WriteResult.COMMITTED,"live commit");
+                check(Files.notExists(dimension.resolve(".archive-stage-123"))&&Files.notExists(building),"abandoned private stages removed on first open");
+                check(Files.exists(unrelated.resolve("keep"))&&Files.exists(outside.resolve("keep")),"unrelated data preserved");
+                Path active=Files.createDirectory(dimension.resolve(".archive-stage-456"));
+                Files.writeString(active.resolve("keep"),"current session stage");
                 var key=Key.of(new GeographicPyramid.Cell(0,-16,0));
                 var original=io.read("minecraft:overworld",key).get(15,TimeUnit.SECONDS);check(original.data().size()==256,"world read");
                 check(io.read("minecraft:the_nether",key).get(15,TimeUnit.SECONDS).data().size()==0,"dimension separation");
                 var reopened=io.read("minecraft:overworld",key).get(15,TimeUnit.SECONDS);check(reopened.data().size()==256&&reopened.generation()!=original.generation(),"dimension eviction and reopen has distinct upload token");
+                check(Files.exists(active.resolve("keep")),"dimension eviction must not sweep a current-session stage");
                 var feed=io.presentationChanges("minecraft:overworld");
                 long before=feed.sequence();
                 var raster=io.raster("minecraft:overworld",key).get(15,TimeUnit.SECONDS);
@@ -62,6 +80,8 @@ public final class WorldIoServiceTest {
             io=new WorldIoService(root,1,16);
             try{
                 check(io.pendingDirty("minecraft:overworld").get(15,TimeUnit.SECONDS)==1,"durable dirty restart");
+                check(Files.notExists(dimension.resolve(".archive-stage-456")),"new session sweeps stale private stage");
+                check(Files.exists(unrelated.resolve("keep"))&&Files.exists(outside.resolve("keep")),"restart preserves unrelated data");
                 check(io.namedRegions("minecraft:overworld").get(15,TimeUnit.SECONDS).active().equals(List.of(NamedRegionTest.region(1,-10,-20,10,20))),"region restart");
                 check(io.structures("minecraft:overworld",new StructureIndex.Bounds(-2,-2,2,2)).get(15,TimeUnit.SECONDS).starts().equals(List.of(new StructureIndex.Start("minecraft:village_plains",-1,0))),"structure restart");
                 check(io.pendingDirty("minecraft:the_nether").get(15,TimeUnit.SECONDS)==0,"dirty dimension separation");

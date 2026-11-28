@@ -103,6 +103,35 @@ public final class FreshRegionBuilder implements AutoCloseable {
             for(Path file:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(file);
         }
     }
+    /** Only called on the first open of a dimension by its exclusive IO owner.
+     * Private builds have never been published and must never be recovered as terrain.
+     * No symlink traversal, no wildcard deletion of authoritative shard directories.
+     * Cleanup failure is nonfatal: the next session can retry without losing map data. */
+    static void sweepAbandonedStages(Path root){
+        if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))return;
+        try(var children=Files.newDirectoryStream(root)){
+            for(Path child:children){
+                String name=child.getFileName().toString();
+                if(!name.matches("\\.(archive-stage|building)-[0-9]+")||
+                    !Files.isDirectory(child,LinkOption.NOFOLLOW_LINKS))continue;
+                try{
+                    Files.walkFileTree(child,new SimpleFileVisitor<Path>(){
+                        @Override public FileVisitResult visitFile(Path file,java.nio.file.attribute.BasicFileAttributes attrs)throws IOException{
+                            Files.delete(file);return FileVisitResult.CONTINUE;
+                        }
+                        @Override public FileVisitResult postVisitDirectory(Path dir,IOException error)throws IOException{
+                            if(error!=null)throw error;
+                            Files.delete(dir);return FileVisitResult.CONTINUE;
+                        }
+                    });
+                }catch(IOException ex){
+                    System.getLogger(FreshRegionBuilder.class.getName()).log(System.Logger.Level.WARNING,"Cannot clean abandoned archive stage "+child,ex);
+                }
+            }
+        }catch(IOException|DirectoryIteratorException ex){
+            System.getLogger(FreshRegionBuilder.class.getName()).log(System.Logger.Level.WARNING,"Cannot scan abandoned archive stages "+root,ex);
+        }
+    }
     static Staged stagePacked(Path world,RegionShard.Id id,PackedSource source)throws IOException{
         return stage(world,id,privateRoot->buildPacked(privateRoot,id,source));
     }

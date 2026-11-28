@@ -18,6 +18,7 @@ neoForge {
             server()
             programArgument '--nogui'
             gameDirectory = layout.buildDirectory.dir('profile-server')
+            systemProperty 'cartograph.v4.profileServer', 'true'
         }
         client { client() }
     }

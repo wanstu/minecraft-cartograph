@@ -18,6 +18,9 @@ public final class WorldIoService {
     private final int dimensionLimit;
     private final long archiveBurstNanos;
     private final Map<String,Dimension> dimensions=new LinkedHashMap<>(16,.75f,true);
+    // Owner-confined session history: do not sweep a dimension again after eviction,
+    // because a private bootstrap worker may still be finishing its cancelled stage.
+    private final Set<String> stageSwept=new HashSet<>();
     private final ThreadPoolExecutor io,archiveDecode,bootstrapWorker;
     private final java.util.concurrent.atomic.AtomicReference<String> bootstrapDimension=new java.util.concurrent.atomic.AtomicReference<>();
     private final Map<String,CompletableFuture<ArchiveProgress>> archiveBursts=new HashMap<>();
@@ -79,6 +82,7 @@ public final class WorldIoService {
             var it=dimensions.values().iterator();it.next().close();it.remove();
         }
         Path path=root.resolve(directory(key));
+        if(stageSwept.add(key))FreshRegionBuilder.sweepAbandonedStages(path);
         d=new Dimension(new WorldGeography(path,4,32,8L*1024*1024,8L*1024*1024,presentationChanges(key)),new SavedDirtyIndex(path),new StructureIndex(path.resolve("structures-v2")));
         dimensions.put(key,d);return d;
     }

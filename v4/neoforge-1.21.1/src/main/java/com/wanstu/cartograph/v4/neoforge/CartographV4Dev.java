@@ -123,20 +123,40 @@ public final class CartographV4Dev {
     /** Opt-in frozen-save mapping profiler. It only reads the supplied QA copy,
      * writes to a separate output root, then shuts down this disposable server. */
     private static void profileSavedMapping(ServerStartedEvent e){
-        String source=System.getenv("CARTOGRAPH_V4_PROFILE_SOURCE");
-        if(source==null||source.isBlank())return;
-        String target=System.getenv("CARTOGRAPH_V4_PROFILE_TARGET");
-        if(target==null||target.isBlank())throw new IllegalStateException("Missing profile target");
-        int workers=Integer.parseInt(System.getenv().getOrDefault("CARTOGRAPH_V4_PROFILE_WORKERS","2"));
-        if(workers<1||workers>4)throw new IllegalArgumentException("Profile worker limit");
+        // Never permit environment variables alone to stop a normal game/server.
+        if(net.neoforged.fml.loading.FMLLoader.isProduction()||!e.getServer().isDedicatedServer()||
+            !Boolean.getBoolean("cartograph.v4.profileServer"))return;
         MinecraftServer server=e.getServer();
         Thread.ofPlatform().name("cartograph-v4-saved-mapping-profile").start(()->{
             long started=System.nanoTime();
             try{
-                var result=FrozenSaveCapture.buildAll(Path.of(source),Path.of(target),-64,384,workers);
-                LOG.info("V4 saved mapping profile complete: workers={} shards={} chunks={} pages={} flushes={} wallMs={} sourceMs={} mergeMs={} encodeMs={} commitMs={}",
+                String source=System.getenv("CARTOGRAPH_V4_PROFILE_SOURCE");
+                String target=System.getenv("CARTOGRAPH_V4_PROFILE_TARGET");
+                if(source==null||source.isBlank()||target==null||target.isBlank())
+                    throw new IllegalArgumentException("Missing profile source or target");
+                int workers=Integer.parseInt(System.getenv().getOrDefault("CARTOGRAPH_V4_PROFILE_WORKERS","2"));
+                if(workers<1||workers>4)throw new IllegalArgumentException("Profile worker limit");
+                Path input=Path.of(source).toRealPath();
+                Path output=Path.of(target).toAbsolutePath().normalize();
+                Path outputParent=output.getParent();
+                if(outputParent==null)throw new java.io.IOException("Missing profile output parent");
+                output=outputParent.toRealPath().resolve(output.getFileName());
+                Path live=server.getWorldPath(LevelResource.ROOT).toRealPath();
+                if(input.startsWith(live)||live.startsWith(input)||output.startsWith(live)||live.startsWith(output))
+                    throw new java.io.IOException("Profile path overlaps running world");
+                var mappingNanos=new java.util.concurrent.atomic.LongAdder();
+                var mappedChunks=new java.util.concurrent.atomic.LongAdder();
+                var mapper=MinecraftSurfaceFacts.savedMapper();
+                var result=OfflineRegionBackfill.buildAll(input,output,-64,384,workers,snapshot->{
+                    long t=System.nanoTime();
+                    var columns=mapper.map(snapshot);
+                    mappingNanos.add(System.nanoTime()-t);mappedChunks.increment();
+                    return columns;
+                });
+                if(result.chunks()==0||mappedChunks.sum()!=result.chunks())throw new java.io.IOException("Incomplete mapping profile");
+                LOG.info("V4 saved mapping profile complete: workers={} shards={} chunks={} pages={} flushes={} wallMs={} sourceMs={} mappingMs={} mergeMs={} encodeMs={} commitMs={}",
                     workers,result.shards(),result.chunks(),result.pages(),result.flushes(),
-                    (System.nanoTime()-started)/1_000_000,result.sourceNanos()/1_000_000,
+                    (System.nanoTime()-started)/1_000_000,result.sourceNanos()/1_000_000,mappingNanos.sum()/1_000_000,
                     result.mergeNanos()/1_000_000,result.encodeNanos()/1_000_000,result.commitNanos()/1_000_000);
             }catch(Throwable failure){
                 LOG.error("V4 saved mapping profile failed",failure);
