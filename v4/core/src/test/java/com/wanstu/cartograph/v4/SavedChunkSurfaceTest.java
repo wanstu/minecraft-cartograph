@@ -17,11 +17,12 @@ public final class SavedChunkSurfaceTest{
     }
     static void end(DataOutputStream out)throws IOException{out.writeByte(0);}
     static byte[] fixture()throws IOException{return fixture("minecraft:full");}
-    static byte[] fixture(String status)throws IOException{
+    static byte[] fixture(String status)throws IOException{return fixture(status,-2,3);}
+    static byte[] fixture(String status,int x,int z)throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(bytes)){
             tag(out,10,"");
-            integer(out,"DataVersion",3955);integer(out,"xPos",-2);integer(out,"zPos",3);str(out,"Status",status);
+            integer(out,"DataVersion",3955);integer(out,"xPos",x);integer(out,"zPos",z);str(out,"Status",status);
             // Unknown fields and nested structures must be safely skipped.
             tag(out,10,"Ignored");tag(out,9,"list");out.writeByte(10);out.writeInt(1);str(out,"dummy","test");end(out);end(out);
             tag(out,10,"Heightmaps");

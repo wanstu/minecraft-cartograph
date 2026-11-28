@@ -69,16 +69,21 @@ final class MinecraftSurfaceFacts {
      * Uses the same raw top-block facts, base MapColor and height semantics as live capture.
      */
     static FreshRegionBuilder.Columns fromSaved(SavedChunkSurface.Snapshot snapshot)throws IOException{
+        return fromSaved(snapshot,new HashMap<>());
+    }
+    /** Per-worker bounded cache, scoped to one frozen import and stable registries.
+     * MapColor is still evaluated at every observed position. */
+    static FreshRegionBuilder.Columns fromSaved(SavedChunkSurface.Snapshot snapshot,Map<String,BlockState> states)throws IOException{
         var features=new FeatureDictionary.Feature[256];
         int[] surface=new int[256],ground=new int[256];
         char[] depth=new char[256],red=new char[256],green=new char[256],blue=new char[256];
-        var states=new HashMap<String,BlockState>();
+
         var pos=new BlockPos.MutableBlockPos();
         var columns=snapshot.columns();
         for(int i=0;i<256;i++){
             var c=columns[i];if(c==null)continue;
             BlockState state=states.get(c.material());
-            if(state==null){state=resolve(c.material());states.put(c.material(),state);}
+            if(state==null){state=resolve(c.material());if(states.size()>=4096)states.clear();states.put(c.material(),state);}
             pos.set(snapshot.x()*16+(i&15),c.surfaceY(),snapshot.z()*16+(i>>>4));
             final MapColor color;
             try{color=state.getMapColor(EmptyBlockGetter.INSTANCE,pos);}

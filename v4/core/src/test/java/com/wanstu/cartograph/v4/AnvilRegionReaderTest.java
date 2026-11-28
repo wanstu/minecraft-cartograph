@@ -61,6 +61,12 @@ public final class AnvilRegionReaderTest {
                 reject(region::discover); // length exceeds allocation
             }
             Files.delete(tail);
+            Path empty=Files.createFile(dir.resolve("r.5.5.mca"));
+            try(var region=new AnvilRegionReader(empty,5,5)){check(region.discover().isEmpty(),"zero-length placeholder");}
+            try(var cursor=new SavedArchiveCursor(List.of(empty))){
+                var step=cursor.step(2,4);
+                check(step.exhausted()&&step.candidates().isEmpty()&&step.failedRegions().isEmpty(),"empty placeholder does not block discovery");
+            }
             // A broken region must not prevent traversal of unrelated valid files.
             Files.write(dir.resolve("r.1.1.mca"),new byte[]{1,2,3});
             try(var cursor=new SavedArchiveCursor(dir)){

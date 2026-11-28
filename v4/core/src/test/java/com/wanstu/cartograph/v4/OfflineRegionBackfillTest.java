@@ -40,7 +40,27 @@ public final class OfflineRegionBackfillTest{
             Path failureTarget=root.resolve("failure");
             try{OfflineRegionBackfill.buildShard(regions,failureTarget,id,-16,16,s->{throw new IOException("unmapped state");});throw new AssertionError("mapper failure");}catch(IOException expected){}
             check(!Files.exists(id.directory(failureTarget)),"no partial publication");
-            System.out.println("PASS: frozen Anvil -> NBT -> mapped fresh shard -> reopen, exact coverage, no overwrite and mapper failure");
+            Files.createFile(regions.resolve("r.6.6.mca"));
+            byte[] second=SavedChunkSurfaceTest.fixture("minecraft:full",64,0);
+            int secondSectors=(second.length+5+4095)/4096;
+            try(var out=new RandomAccessFile(regions.resolve("r.2.0.mca").toFile(),"rw")){
+                out.setLength((2L+secondSectors)*4096);out.writeInt((2<<8)|secondSectors);
+                out.seek(8192);out.writeInt(second.length+1);out.writeByte(3);out.write(second);
+            }
+            Path bulk=root.resolve("bulk");
+            var all=OfflineRegionBackfill.buildAll(regions,bulk,-16,16,4,mapper);
+            check(all.shards()==2&&all.chunks()==2,"parallel shards, excludes frozen empty placeholders");
+            var reopened=new RegionShard(bulk,id,8,1024*1024);
+            check(reopened.get(new GeographicPyramid.Cell(0,-32,48)).equals(leaf),"bulk reopen equality");
+            var secondShard=new RegionShard(bulk,new RegionShard.Id(1,0),8,1024*1024);
+            check(secondShard.get(new GeographicPyramid.Cell(0,1024,0)).equals(leaf),"parallel second shard equality");
+            try{OfflineRegionBackfill.buildAll(regions,regions.resolve("forbidden"),-16,16,2,mapper);throw new AssertionError("source overlap");}catch(IOException expected){}
+            check(!Files.exists(regions.resolve("forbidden")),"source not changed");
+            try{OfflineRegionBackfill.buildAll(regions,bulk,-16,16,2,mapper);throw new AssertionError("bulk overwrite");}catch(IOException expected){}
+            Path bad=root.resolve("bad-bulk");
+            try{OfflineRegionBackfill.buildAll(regions,bad,-16,16,2,s->{throw new IOException("mapping");});throw new AssertionError("bulk failure");}catch(IOException expected){}
+            check(!Files.exists(id.directory(bad)),"failed shard never published");
+            System.out.println("PASS: frozen Anvil -> NBT -> mapped fresh shard -> reopen, exact coverage, bounded bulk import, no overwrite and mapper failure");
         }finally{ScaleTest.delete(root);}
     }
 }

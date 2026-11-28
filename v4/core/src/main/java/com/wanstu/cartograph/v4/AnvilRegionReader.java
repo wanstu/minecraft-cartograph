@@ -60,6 +60,9 @@ public final class AnvilRegionReader implements AutoCloseable {
         return new SavedChunk(rx*32+slot%32,rz*32+slot/32,sector,sectors,Integer.toUnsignedLong(timestamp));
     }
     public List<SavedChunk> discover()throws IOException{
+        // Minecraft can leave empty region placeholders. No allocated chunks
+        // exist at this observation; nonempty truncated headers still fail.
+        if(channel.size()==0)return List.of();
         ByteBuffer header=ByteBuffer.allocate(8192);read(header,0);
         List<SavedChunk> result=new ArrayList<>();
         BitSet occupied=new BitSet();
