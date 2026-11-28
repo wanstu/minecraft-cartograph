@@ -99,23 +99,34 @@ public final class ActiveChunkScheduler implements Source {
         schedule(s,s.dirty?now:plus(now,plus(1,jitter)));
     }
     /** Relevant mutation, or conservative save/biome/mod fallback. No duplicate queued nodes. */
-    public void changed(int x,int z){
-        owner();Position p=new Position(x,z);State s=active.get(p);
-        cleanUnloaded.remove(p);
-        if(s==null){inactive.put(p,next());return;}
-        if(s.ticket==null)removeQueued(s);
-        s.revision=next();s.dirty=true;
-        if(s.ticket==null)schedule(s,Math.max(now,s.eligible));
-    }
+    public void changed(int x,int z){markChanged(x,z,false);}
     /** Observed relevant block mutation, unlike conservative periodic save notifications.
      * Give actual changes bounded priority even in a dimension with no players.
      */
-    public void surfaceChanged(int x,int z){
-        changed(x,z);
-        State s=active.get(new Position(x,z));
-        if(s==null)return;
-        s.mutation=true;
-        if(s.ticket==null)mutationQueue.add(s);
+    public void surfaceChanged(int x,int z){markChanged(x,z,true);}
+    private void markChanged(int x,int z,boolean mutation){
+        owner();Position p=new Position(x,z);State s=active.get(p);
+        if(s==null){
+            cleanUnloaded.remove(p);
+            // An inactive handoff may already be in flight. Keep its revision
+            // semantics: a later event must not be acknowledged by an older receipt.
+            inactive.put(p,next());return;
+        }
+        if(s.ticket!=null){
+            // Invalidate this reservation exactly once; future reservations get
+            // a fresh token. No tree surgery while the capture is in flight.
+            if(s.revision==s.reservedRevision)s.revision=next();
+            s.dirty=true;s.mutation|=mutation;return;
+        }
+        if(s.dirty){
+            // Already queued and no snapshot in flight: keep the original
+            // eligibility/age instead of repeatedly removing and reinserting it.
+            if(mutation&&!s.mutation){s.mutation=true;mutationQueue.add(s);}
+            return;
+        }
+        removeQueued(s);
+        s.revision=next();s.dirty=true;s.mutation|=mutation;
+        schedule(s,Math.max(now,s.eligible));
     }
     public void unloaded(int x,int z){
         owner();Position p=new Position(x,z);State s=active.remove(p);

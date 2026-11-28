@@ -126,6 +126,25 @@ public final class ActiveChunkSchedulerTest {
             pump3.tick(1_000_000_000L,0,0);
             check(submitted[0]==1&&scheduler3.metrics().queuedDirty()==0&&scheduler3.metrics().inactivePending()==0,"fresh receipt converges");
         }
+        // Repeated saves/mutations of a queued chunk must preserve its original
+        // age; otherwise constantly edited areas can starve behind new discovery.
+        var coalesced=new ActiveChunkScheduler(t->null,1000,10,8);
+        coalesced.loaded(40,40,true);
+        coalesced.advance(1);coalesced.loaded(-40,-40,true);
+        for(int i=2;i<100002;i++){coalesced.advance(i);coalesced.changed(40,40);coalesced.surfaceChanged(40,40);}
+        var oldestTicket=coalesced.poll();
+        check(oldestTicket.chunkX()==40,"queued mutation preserves age");
+        check(coalesced.current(oldestTicket),"reservation starts current");
+        for(int i=0;i<100000;i++)coalesced.surfaceChanged(40,40);
+        check(!coalesced.current(oldestTicket),"repeated mutation invalidates in-flight snapshot");
+        coalesced.finish(oldestTicket,Outcome.COMMITTED);
+        check(coalesced.metrics().queuedDirty()==2,"stale commit leaves dirty");
+        coalesced.advance(100012);
+        var otherTicket=coalesced.poll();check(otherTicket.chunkX()==-40,"global discovery remains fair");
+        coalesced.finish(otherTicket,Outcome.COMMITTED);
+        var freshTicket=coalesced.poll();check(freshTicket.chunkX()==40&&coalesced.current(freshTicket),"fresh revision");
+        coalesced.finish(freshTicket,Outcome.COMMITTED);
+        check(coalesced.metrics().queuedDirty()==0,"coalesced work converges");
         // First-open priority is independent of viewport, and cannot starve remote active work.
         var focused=new ActiveChunkScheduler(t->null,1000,10,8);
         for(int i=0;i<20;i++)focused.loaded(-100+i,0,true);
