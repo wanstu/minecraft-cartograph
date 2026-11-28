@@ -1,4 +1,5 @@
 {
+  "cartograph_v4.map.cave_unavailable": "此维度需要洞穴地图模式，暂未开放。",
   "cartograph_v4.structure.minecraft.village_plains": "平原村庄",
   "cartograph_v4.structure.minecraft.village_desert": "沙漠村庄",
   "cartograph_v4.structure.minecraft.village_savanna": "热带草原村庄",

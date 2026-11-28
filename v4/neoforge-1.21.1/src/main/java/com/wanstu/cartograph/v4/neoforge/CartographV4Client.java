@@ -57,6 +57,10 @@ public final class CartographV4Client {
             if(mc.player==null||io==null||dimension==null)continue;
             if(mc.screen instanceof V4MapScreen){mc.setScreen(null);continue;}
             if(mc.screen!=null)continue;
+            if(!CartographV4Dev.supportsSurface(mc.level)){
+                mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("cartograph_v4.map.cave_unavailable"),true);
+                continue;
+            }
             if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
             mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));
         }

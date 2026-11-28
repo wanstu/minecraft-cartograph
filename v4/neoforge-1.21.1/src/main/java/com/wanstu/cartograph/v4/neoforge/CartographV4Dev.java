@@ -41,7 +41,13 @@ public final class CartographV4Dev {
         Runtime current=runtime;return current!=null&&current.server==server?current.io:null;
     }
     private static void starting(ServerAboutToStartEvent e){runtime=new Runtime(e.getServer());}
+    // Ceiling-covered dimensions need a separate layered cave model. Never
+    // collect or present their roof as a navigable surface in the preview.
+    static boolean supportsSurface(net.minecraft.world.level.Level level){
+        return !level.dimensionType().hasCeiling()&&!net.minecraft.world.level.Level.NETHER.equals(level.dimension());
+    }
     private static void onServer(ServerLevel level,java.util.function.Consumer<Runtime> task){
+        if(!supportsSurface(level))return;
         MinecraftServer server=level.getServer();
         Runnable run=()->{
             Runtime current=runtime;
@@ -65,7 +71,7 @@ public final class CartographV4Dev {
         }
     }
     public static void changed(LevelChunk chunk,BlockPos pos){
-        if(runtime==null||!(chunk.getLevel() instanceof ServerLevel level))return;
+        if(runtime==null||!(chunk.getLevel() instanceof ServerLevel level)||!supportsSurface(level))return;
         if(level.getServer().isSameThread()){
             if(level.getChunkSource().getChunkNow(chunk.getPos().x,chunk.getPos().z)!=chunk)return;
             int x=pos.getX()&15,z=pos.getZ()&15;
@@ -201,7 +207,7 @@ public final class CartographV4Dev {
             if(tick%200==0)LOG.info("V4 collection pressure {} | columns {} | archive batch {} | queued {}",work.level(),work.columns(),work.archiveBatch(),io.queued());
             if(tick%200==0)for(Dimension d:dimensions.values())LOG.info("V4 capture {}: {} / {}",d.key,d.scheduler.metrics(),d.pump.metrics());
             if(tick%200==0)for(Dimension d:dimensions.values())if(d.progress!=null)LOG.info("V4 archive {}: {}",d.key,d.progress);
-            if(tick==1||tick%200==0)for(ServerLevel level:server.getAllLevels())dimension(level);
+            if(tick==1||tick%200==0)for(ServerLevel level:server.getAllLevels())if(supportsSurface(level))dimension(level);
             List<Dimension> all=new ArrayList<>(dimensions.values());
             if(all.isEmpty())return;
             for(Dimension d:all)d.scheduler.advance(tick);

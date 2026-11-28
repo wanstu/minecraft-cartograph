@@ -1,4 +1,5 @@
 {
+  "cartograph_v4.map.cave_unavailable": "Maps for this dimension require cave mode (not available yet).",
   "cartograph_v4.structure.minecraft.village_plains": "Plains village",
   "cartograph_v4.structure.minecraft.village_desert": "Desert village",
   "cartograph_v4.structure.minecraft.village_savanna": "Savanna village",
