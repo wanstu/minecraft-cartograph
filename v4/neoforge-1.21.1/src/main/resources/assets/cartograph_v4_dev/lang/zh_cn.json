@@ -49,6 +49,7 @@
   "cartograph_v4.layers.category.other": "其他结构",
   "cartograph_v4.layers.all": "全选结构分类",
   "cartograph_v4.layers.none": "取消所有结构分类",
+  "cartograph_v4.hud.overview_hint": "远距离概览：色块可能仅有部分区域已探索",
   "cartograph_v4.hud.center_coords": "中心 X %s  Z %s",
   "cartograph_v4.hud.layers": "图层 (L)",
   "cartograph_v4.hud.markers": "标点管理 (B)",

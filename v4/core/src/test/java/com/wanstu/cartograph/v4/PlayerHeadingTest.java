@@ -23,6 +23,8 @@ public final class PlayerHeadingTest {
                         var zoomed=PlayerHeading.direction(new MapCamera(camera.x(),camera.y(),camera.z(),100,yaw,tilt),heading);
                         near(d.x(),zoomed.x());near(d.y(),zoomed.y());
                         check(PlayerHeading.RESERVE>=Math.ceil(Math.hypot(6,6)*PlayerHeading.SIZE/16)+1,"rotated glyph fits reservation");
+                        double offset=PlayerHeading.OVERVIEW_ARROW_OFFSET;
+                        check(Math.max(Math.abs(d.x()*offset),Math.abs(d.y()*offset))>=PlayerHeading.OVERVIEW_RADIUS+PlayerHeading.OVERVIEW_ARROW_RESERVE+0.5,"overview arrow leaves locator center clear");
                         cases++;
                     }
         byte[] outer=MapIcons.raster(MapIcons.Icon.PLAYER_BORDER),inner=MapIcons.raster(MapIcons.Icon.PLAYER_FILL);

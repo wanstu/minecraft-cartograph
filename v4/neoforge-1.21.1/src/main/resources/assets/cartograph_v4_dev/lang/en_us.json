@@ -49,6 +49,7 @@
   "cartograph_v4.layers.category.other": "Other structures",
   "cartograph_v4.layers.all": "Select all categories",
   "cartograph_v4.layers.none": "Clear all categories",
+  "cartograph_v4.hud.overview_hint": "Overview: colored cells may be only partly explored",
   "cartograph_v4.hud.center_coords": "Center X %s  Z %s",
   "cartograph_v4.hud.layers": "Layers (L)",
   "cartograph_v4.hud.markers": "Custom markers (B)",

@@ -26,6 +26,16 @@ public final class MapPresentationTest {
         check(first.coverage(1)==0&&first.argb(MapRaster.Style.HAND_ANCIENT,1)==0&&Float.isNaN(first.surface(1)),"unknown transparent");
         check(first.surface(0)==72&&first.ground(0)==70,"height channels");
         check(raster(new Key(3,0,0),1).coverage(0)==4,"partial coverage");
+        for(int lod=0;lod<=10;lod++){
+            var sparse=raster(new Key(lod,-1,0),1);
+            int actual=(int)Math.max(1,(255+(1L<<(2*lod))/2)/(1L<<(2*lod)));
+            check(sparse.coverage(0)==actual,"overview preserves true coverage");
+            for(var style:MapRaster.Style.values()){
+                check((sparse.argb(style,0)>>>24)==(lod>=7?Math.max(96,actual):actual),"visible sparse overview");
+                check(sparse.argb(style,1)==0&&sparse.coverage(1)==0,"overview never colors unknown cells");
+            }
+            check(sparse.completeSurface(0)==(lod==0),"overview never promotes completeness");
+        }
         for(int i=0;i<1000;i++)client.tick(List.of(a,b));
         check(client.get(a)==first&&client.metrics().requests()==requests,"warm idle no requests");
         feed.changed(List.of(c));
