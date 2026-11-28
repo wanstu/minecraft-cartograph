@@ -231,7 +231,7 @@ public final class CartographV4Dev {
                 }catch(CompletionException ex){LOG.warn("V4 geographic maintenance deferred",ex.getCause());}
                 maintenance=null;
             }
-            if(tick%1200==0&&work.maintenanceAllowed()&&maintenance==null&&!io.failed()&&io.queued()==0&&System.nanoTime()-start<budget){
+            if(tick%200==0&&work.maintenanceAllowed()&&maintenance==null&&!io.failed()&&io.queued()==0&&System.nanoTime()-start<budget){
                 Dimension d=all.get(Math.floorMod(maintenanceCursor++,all.size()));
                 maintenance=io.compactResident(d.key);
             }

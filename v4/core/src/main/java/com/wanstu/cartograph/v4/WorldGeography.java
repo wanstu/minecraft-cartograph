@@ -58,7 +58,7 @@ public final class WorldGeography {
     private RegionShard open(RegionShard.Id id)throws IOException{
         RegionShard s=shards.get(id);if(s!=null)return s;
         if(!Files.isRegularFile(id.directory(root).resolve("pages.cv4log")))throw new IOException("Missing published shard");
-        while(shards.size()>=shardLimit){var it=shards.keySet().iterator();it.next();it.remove();}
+        while(shards.size()>=shardLimit){var it=shards.values().iterator();it.next().cancelCompaction();it.remove();}
         s=new RegionShard(root,id,8,perShardBudget);scanBytes+=s.scanBytes();shards.put(id,s);return s;
     }
     /** Read one world page, including cross-shard coarse pages, without reading descendants. */
@@ -183,7 +183,8 @@ public final class WorldGeography {
     public RegionPageStore.Compaction compactResident(long minReclaim,long maxLiveBytes)throws IOException{
         available();if(shards.isEmpty())return new RegionPageStore.Compaction(0,0,0,false);
         var candidates=new ArrayList<>(shards.values());
-        return candidates.get(Math.floorMod(maintenanceCursor++,candidates.size())).compact(minReclaim,maxLiveBytes);
+        return candidates.get(Math.floorMod(maintenanceCursor++,candidates.size())).compactSlice(minReclaim,maxLiveBytes,1024*1024,32);
     }
+    public void cancelCompactions(){owner();for(var shard:shards.values())shard.cancelCompaction();}
     public void clearPresentationCache(){owner();pages.clear();bytes=0;}
 }

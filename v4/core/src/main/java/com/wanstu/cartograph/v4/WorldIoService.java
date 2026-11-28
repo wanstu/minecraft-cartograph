@@ -11,7 +11,7 @@ public final class WorldIoService {
     private static final class Dimension{
         final WorldGeography world;final SavedDirtyIndex dirty;final StructureIndex structures;ArchiveReconciler archive;
         Dimension(WorldGeography world,SavedDirtyIndex dirty,StructureIndex structures){this.world=world;this.dirty=dirty;this.structures=structures;}
-        void close()throws IOException{if(archive!=null)archive.close();}
+        void close()throws IOException{try{if(archive!=null)archive.close();}finally{world.cancelCompactions();}}
     }
     private final Path root;
     private final int dimensionLimit;
@@ -155,7 +155,7 @@ public final class WorldIoService {
             if(d==null||!io.getQueue().isEmpty())return new RegionPageStore.Compaction(0,0,0,false);
             // Maintenance failure (disk full, unsupported atomic move) is reported without
             // treating an otherwise readable original log as a failed geographic write.
-            try{return d.world.compactResident(8L*1024*1024,8L*1024*1024);}
+            try{return d.world.compactResident(8L*1024*1024,256L*1024*1024);}
             catch(IOException e){throw new java.io.UncheckedIOException(e);}
         });
     }

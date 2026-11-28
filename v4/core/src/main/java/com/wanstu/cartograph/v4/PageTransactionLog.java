@@ -19,11 +19,23 @@ final class PageTransactionLog {
     private final Map<RegionPageStore.Key,Pointer> index=new HashMap<>();
     private long flushes,scanBytes;
     private RandomAccessFile staging;
+    private record Sliced(Path path,PageTransactionLog replacement,List<RegionPageStore.Key> keys,long before,int next){}
+    private Sliced sliced;
+    private Path slicedPath(){return file.resolveSibling(".compact-sliced.tmp");}
+    /** A staged replacement is never authoritative; abandon on owner eviction or write. */
+    void cancelSliced(){
+        if(sliced==null)return;
+        Path path=sliced.path;sliced=null;
+        try{Files.deleteIfExists(path);}catch(IOException ignored){/* fixed-name orphan is cleaned on reopen or next attempt */}
+    }
     PageTransactionLog(Path root)throws IOException{
         file=root.resolve("pages.cv4log");indexFile=root.resolve("pages.cv4idx");
         if(Files.notExists(file))Files.createFile(file);
         logIdentity=readIdentity();
         recover(Math.max(logIdentity==0?0:HEADER_BYTES,loadCheckpoint()));
+        // Only the exclusive shard owner opens this log. Interrupted private stages
+        // are not recovery sources; the authoritative log was recovered first.
+        try{Files.deleteIfExists(slicedPath());}catch(IOException ignored){/* maintenance can retry */}
     }
     /** Create a private replacement log using the same existing frame format. */
     private PageTransactionLog(Path file,Path indexFile,long identity)throws IOException{
@@ -48,6 +60,7 @@ final class PageTransactionLog {
      */
     Compaction compact(long minReclaim,long maxLiveBytes,Verify verify)throws IOException{
         if(staging!=null)throw new IOException("Cannot compact staged writer");
+        cancelSliced();
         if(minReclaim<1||maxLiveBytes<1)throw new IllegalArgumentException("Compaction budget");
         long before=Files.size(file),live=HEADER_BYTES;
         for(Pointer p:index.values())live+=44L+p.length;
@@ -82,6 +95,65 @@ final class PageTransactionLog {
             try{checkpoint();}catch(IOException ignored){/* the old index is identity-mismatched */}
             return new Compaction(before,after,index.size(),true);
         }finally{Files.deleteIfExists(tmp);}
+    }
+    /**
+     * Copy a quiet shard in bounded turns. Its original log/index remain authoritative
+     * between turns; a new geographic append cancels the private replacement.
+     * One oversized page may exceed the requested byte slice, but the page format
+     * itself is bounded. Force and atomic publication occur only on the last turn.
+     */
+    Compaction compactSlice(long minReclaim,long maxLiveBytes,long sliceBytes,int slicePages,Verify verify)throws IOException{
+        if(staging!=null)throw new IOException("Cannot compact staged writer");
+        if(minReclaim<1||maxLiveBytes<1||sliceBytes<1||sliceBytes>4L*1024*1024||slicePages<1||slicePages>128)
+            throw new IllegalArgumentException("Compaction slice budget");
+        long before=Files.size(file);
+        try{
+            if(sliced==null){
+                long live=HEADER_BYTES;
+                for(Pointer p:index.values())live+=44L+p.length;
+                if(index.isEmpty()||index.size()>INDEX_MAX||live>maxLiveBytes||before-live<minReclaim||live>before/2
+                    ||Files.getFileStore(file).getUsableSpace()<live)
+                    return new Compaction(before,before,index.size(),false);
+                Path tmp=slicedPath();
+                Files.deleteIfExists(tmp);Files.createFile(tmp);
+                long identity;
+                do{identity=java.util.concurrent.ThreadLocalRandom.current().nextLong();}while(identity==0||identity==logIdentity);
+                var replacement=new PageTransactionLog(tmp,indexFile,identity);
+                var keys=new ArrayList<>(index.keySet());
+                keys.sort(Comparator.comparingInt(RegionPageStore.Key::lod).thenComparingInt(RegionPageStore.Key::x).thenComparingInt(RegionPageStore.Key::z));
+                sliced=new Sliced(tmp,replacement,List.copyOf(keys),before,0);
+            }
+            Sliced job=sliced;
+            if(job.before!=before)throw new IOException("Compaction source changed");
+            List<Encoded> batch=new ArrayList<>();long bytes=4;
+            int next=job.next;
+            while(next<job.keys.size()&&batch.size()<slicePages){
+                var key=job.keys.get(next);Pointer pointer=index.get(key);
+                if(pointer==null)throw new IOException("Compaction source key missing");
+                if(!batch.isEmpty()&&bytes+24L+pointer.length>sliceBytes)break;
+                byte[] data=read(key);verify.page(key,pointer.revision,data);
+                batch.add(new Encoded(key,pointer.revision,data));bytes+=24L+data.length;next++;
+            }
+            try{job.replacement.appendStaged(batch);}
+            finally{job.replacement.closeStaged();}
+            if(next<job.keys.size()){
+                sliced=new Sliced(job.path,job.replacement,job.keys,job.before,next);
+                return new Compaction(before,before,index.size(),false);
+            }
+            job.replacement.forceStaged();
+            long after=Files.size(job.path);
+            if(after>=before)throw new IOException("Compaction did not reduce log");
+            Files.move(job.path,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            logIdentity=job.replacement.logIdentity;index.clear();index.putAll(job.replacement.index);
+            flushes+=job.replacement.flushes;sliced=null;
+            try{checkpoint();}catch(IOException ignored){/* identity protects recovery */}
+            return new Compaction(before,after,index.size(),true);
+        }catch(IOException|RuntimeException e){
+            cancelSliced();
+            // Creation itself can fail before a job is registered.
+            try{Files.deleteIfExists(slicedPath());}catch(IOException cleanup){e.addSuppressed(cleanup);}
+            throw e;
+        }
     }
     long flushes(){return flushes;}
     long scanBytes(){return scanBytes;}
@@ -126,6 +198,7 @@ final class PageTransactionLog {
     }
     void appendEncoded(List<Encoded> pages)throws IOException{
         if(staging!=null)throw new IOException("Staged writer active");
+        cancelSliced();
         try(var out=new RandomAccessFile(file.toFile(),"rw")){append(out,pages,true);}
     }
     // Only a private, unpublished fresh-build staging directory may defer force.
