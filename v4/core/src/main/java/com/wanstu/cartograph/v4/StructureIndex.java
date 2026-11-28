@@ -81,19 +81,43 @@ public final class StructureIndex {
     private void remember(Region r,List<Start> data){
         cache.put(r,data);while(cache.size()>8){var it=cache.keySet().iterator();it.next();it.remove();}
     }
+    private static int lowerBound(List<Start> list,int x,int z){
+        int lo=0,hi=list.size();
+        while(lo<hi){
+            int mid=(lo+hi)>>>1;Start s=list.get(mid);
+            if(s.chunkX<x||(s.chunkX==x&&s.chunkZ<z))lo=mid+1;else hi=mid;
+        }
+        return lo;
+    }
+    private static int endOfChunk(List<Start> list,int from,int x,int z){
+        int end=from;
+        while(end<list.size()&&list.get(end).chunkX==x&&list.get(end).chunkZ==z)end++;
+        return end;
+    }
+    private static List<Start> canonical(List<Start> starts){
+        if(starts.size()<2)return starts;
+        var sorted=new TreeSet<>(ORDER);sorted.addAll(starts);return List.copyOf(sorted);
+    }
+    private static boolean sameRange(List<Start> old,int from,int to,List<Start> expected){
+        if(to-from!=expected.size())return false;
+        for(int i=0;i<expected.size();i++)if(!old.get(from+i).equals(expected.get(i)))return false;
+        return true;
+    }
     public boolean matches(int x,int z,List<Start> starts)throws IOException{
-        var actual=new TreeSet<>(ORDER);
-        for(var s:read(region(x,z)))if(s.chunkX==x&&s.chunkZ==z)actual.add(s);
-        var expected=new TreeSet<>(ORDER);expected.addAll(starts);
-        return List.copyOf(actual).equals(List.copyOf(expected));
+        var old=read(region(x,z));int from=lowerBound(old,x,z),to=endOfChunk(old,from,x,z);
+        return sameRange(old,from,to,canonical(starts));
     }
     public boolean replace(int x,int z,List<Start> starts)throws IOException{
         if(starts.size()>128)throw new IllegalArgumentException("Too many starts in chunk");
+        for(var s:starts)if(s.chunkX!=x||s.chunkZ!=z)throw new IllegalArgumentException("Wrong start chunk");
         var r=region(x,z);var old=read(r);
-        var next=new TreeSet<>(ORDER);
-        for(var s:old)if(s.chunkX!=x||s.chunkZ!=z)next.add(s);
-        for(var s:starts){if(s.chunkX!=x||s.chunkZ!=z)throw new IllegalArgumentException("Wrong start chunk");next.add(s);}
-        var result=List.copyOf(next);if(result.equals(old))return false;
+        int from=lowerBound(old,x,z),to=endOfChunk(old,from,x,z);
+        var expected=canonical(starts);
+        if(sameRange(old,from,to,expected))return false;
+        // Only changed starts rebuild the sorted region, not every empty chunk.
+        var next=new ArrayList<Start>(old.size()-(to-from)+expected.size());
+        next.addAll(old.subList(0,from));next.addAll(expected);next.addAll(old.subList(to,old.size()));
+        var result=List.copyOf(next);
         if(result.size()>MAX)throw new IOException("Structure region limit");
         var bytes=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(bytes)){

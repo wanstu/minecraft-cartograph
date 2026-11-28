@@ -51,6 +51,14 @@ public final class DensePyramidTest {
                     }
                 }
             }
+            // Duplicate snapshots may restore original values within a single batch.
+            Entry[] empty=new Entry[256],changed=new Entry[256];
+            changed[0]=Entry.leaf(grass,64,64,0,1,2,3);
+            long writes=store.diskWrites(),flushes=store.durableFlushes();
+            for(int i=0;i<1000;i++)check(disk.updateChunk(100,100,empty)==0,"empty recapture no-op");
+            check(disk.updateChunks(List.of(new DiskGeographicPyramid.ChunkSnapshot(100,100,changed),
+                new DiskGeographicPyramid.ChunkSnapshot(100,100,empty)))==0,"batch restore no-op");
+            check(store.diskWrites()==writes&&store.durableFlushes()==flushes,"no writes/force for unchanged facts");
             System.out.println("PASS: dense batch oracle, "+comparisons+" comparisons across negative/positive page boundaries, repeated edits/deletes and reopen");
         }finally{try(var files=Files.walk(root)){for(Path p:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}
     }

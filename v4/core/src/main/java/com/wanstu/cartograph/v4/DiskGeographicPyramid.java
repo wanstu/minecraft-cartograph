@@ -19,16 +19,20 @@ public final class DiskGeographicPyramid {
     }
     private static final class WorkPage {
         final Page old;
-        final Entry[] data;
+        Entry[] data;
         final BitSet changed=new BitSet(SLOTS);
-        WorkPage(Page old){
-            this.old=old;
-            data=old.copySlots();
-        }
+        WorkPage(Page old){this.old=old;}
         void put(int slot,Entry entry){
+            boolean equal=Objects.equals(old.entryAt(slot),entry);
+            // Unchanged recapture must not clone the 1024-slot geographic page.
+            // Once changed, retain the working array to support repeated edits
+            // to the same cell within a batch, including restoring its old value.
+            if(data==null){
+                if(equal)return;
+                data=old.copySlots();
+            }
             data[slot]=entry;
-            if(Objects.equals(old.entryAt(slot),entry))changed.clear(slot);
-            else changed.set(slot);
+            if(equal)changed.clear(slot);else changed.set(slot);
         }
         Page publish(){
             return Page.fromSlots(old.key(),Math.addExact(old.revision(),1),data);
@@ -80,6 +84,7 @@ public final class DiskGeographicPyramid {
     }
     private int apply(Map<Key,WorkPage> pages)throws IOException{return apply(pages,keys->{});}
     private int apply(Map<Key,WorkPage> pages,BeforeCommit beforeCommit)throws IOException{
+        if(pages.values().stream().noneMatch(p->!p.changed.isEmpty()))return 0;
         List<Page> writes=new ArrayList<>();
         BitSet parents=new BitSet(SLOTS/4);
         ArrayList<Aggregate> children=new ArrayList<>(4);

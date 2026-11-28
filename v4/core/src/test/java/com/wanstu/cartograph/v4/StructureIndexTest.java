@@ -29,8 +29,26 @@ public final class StructureIndexTest{
             check(new StructureIndex(root).query(view).starts().equals(List.of(a,b)),"restart and negative boundary");
             check(s.replace(-1,0,List.of())&&s.query(view).starts().equals(List.of(b)),"authoritative removal");
             check(s.query(new Bounds(-10000,-10000,10000,10000)).limited(),"bounded wide query");
+            // Same-region sorted range splice, empty and unchanged queries across all
+            // 1024 chunk positions, with exact center updates and removals.
+            var dense=new StructureIndex(root.resolve("dense"));
+            var expected=new ArrayList<Start>();
+            for(int x=0;x<32;x++)for(int z=0;z<32;z+=4){
+                var start=new Start("mod:port",x,z);dense.replace(x,z,List.of(start));expected.add(start);
+            }
+            long revision=dense.revision();
+            for(int repeat=0;repeat<10;repeat++)for(int x=0;x<32;x++)for(int z=0;z<32;z++){
+                var facts=z%4==0?List.of(new Start("mod:port",x,z)):List.<Start>of();
+                check(dense.matches(x,z,facts)&&!dense.replace(x,z,facts),"dense no-op range");
+            }
+            check(dense.revision()==revision,"10240 recaptures do not change epoch");
+            var extra=new Start("mod:extra",12,12);var original=new Start("mod:port",12,12);
+            check(dense.replace(12,12,List.of(original,extra,extra)),"sorted duplicate splice");
+            check(dense.matches(12,12,List.of(extra,original)),"canonical range match");
+            check(dense.replace(12,12,List.of(original)),"restore exact sorted range");
+            check(new StructureIndex(root.resolve("dense")).query(new Bounds(0,0,31,31)).starts().equals(expected),"dense reopen exact");
             var p=root.resolve("r.0.0.cv4s");byte[] corrupt=Files.readAllBytes(p);corrupt[corrupt.length-1]^=1;Files.write(p,corrupt);
-            try{new StructureIndex(root).query(view);throw new AssertionError("corruption");}catch(java.io.IOException expected){}
+            try{new StructureIndex(root).query(view);throw new AssertionError("corruption");}catch(java.io.IOException corruptIndex){}
             System.out.println("PASS: sparse start index, duplicate/no-op, negative boundary, reopen, removal, bounded query and CRC");
         }finally{ScaleTest.delete(root);}
     }
