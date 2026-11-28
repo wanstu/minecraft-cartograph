@@ -32,3 +32,10 @@
 ## 发布门槛
 
 正式 JAR、完整整合包基础客户端和服务端冒烟、安装回滚演练、GPU 生命周期专项已完成。当前两小时服务端观察仍在进行；scripts/qa/analyze-server-soak.py 校验每分钟 JSONL 记录及 GC 标记，输出完整性和资源趋势，但不能单独判定无泄漏。最终另核对进程退出、保存、采集异常、tick 延迟和实际负载。数小时 GPU 显存观测及用户的大规模存档体验仍未完成，不把首轮体验版称为稳定正式版。
+
+## 2026-11-28 continuation checkpoint
+
+- Development HEAD db9625d records the unique synthetic million-chunk rerun; the production candidate remains cd18f91. EADM managed process proc_fea3886483aac41e exited 0: 1,048,576 unique synthetic chunks, 2 workers, 22.766s, 46,059.5 chunks/s, 2,606,763,653 bytes, 256 flushes, reopen verification 681.219ms, no recovery log; persisted overview 16.141ms, 4 hits, zero source reads/assemblies. This is storage throughput, not real-world collection or rendering throughput.
+- DADM proc_f2d769c56f0be2d2 remains running, 30-minute process uptime; complete samples 0–29 with no missing minutes. Post-explicit-GC heap at minutes 0/10/20: 712532/713511/714933 KiB; peak sampled RSS 1838964 KiB, peak threads 69, latest 54. Latest tick query around minute 28: mean 0.9ms, p95 1.1ms, p99 4.2ms. Collection pressure/dirty queue/source errors zero in the observed tail. Not a completed soak or leak verdict.
+- EADM read-only Plan returned PLAN_OK against the actual HMCL mods directory. Candidate SHA-256 matches the reviewed release. All 54 non-Cartograph active JARs and all 684 KubeJS files match the prior deployment-preflight fixture. Post-run fixture config differs (17 comparison rows, including generated caches and QA map/MiniHUD files); one of two resourcepacks differs by hash (language pack). Do not claim exact current config/resourcepack parity after the previous fixture ran.
+- No production source or user installation/save was changed. Keep the existing candidate and gate deployment on completed soak, final save and error review; verify current fixture differences if another full-pack run is needed.
