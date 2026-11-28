@@ -48,12 +48,21 @@ public final class SavedArchiveCursor implements AutoCloseable {
                 if(!next.getFileName().toString().equals("r."+x+"."+z+".mca")||x<Integer.MIN_VALUE/32||x>Integer.MAX_VALUE/32||z<Integer.MIN_VALUE/32||z>Integer.MAX_VALUE/32)continue;
                 if(Files.isDirectory(next))continue;
                 try(var reader=new AnvilRegionReader(next,x,z)){
-                    chunks=reader.discover().iterator();
+                    // Morton order groups neighboring 2x2 chunks into the same L0
+                    // page and keeps upper LOD updates spatially local.
+                    var ordered=new ArrayList<>(reader.discover());
+                    ordered.sort(Comparator.comparingInt(SavedArchiveCursor::spatialOrder));
+                    chunks=ordered.iterator();
                 }catch(IOException e){failed.add(next);lastFailure=ArchiveReconciler.describe(next.getFileName().toString(),e);continue;}
                 current=next;rx=x;rz=z;opened++;
             }
         }catch(DirectoryIteratorException e){throw e.getCause();}
         return new Step(result,opened,exhausted&&!chunks.hasNext(),failed);
+    }
+    static int spatialOrder(AnvilRegionReader.SavedChunk c){
+        int x=Math.floorMod(c.x(),32),z=Math.floorMod(c.z(),32),order=0;
+        for(int i=0;i<5;i++)order|=((x>>>i)&1)<<(2*i)|((z>>>i)&1)<<(2*i+1);
+        return order;
     }
     @Override public void close()throws IOException{owner();if(!closed){closed=true;if(directory!=null)directory.close();}}
 }

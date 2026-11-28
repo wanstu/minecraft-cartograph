@@ -267,7 +267,7 @@ final class ArchiveReconciler implements AutoCloseable {
                     if(!r.alreadyMatches)writes.add(new DiskGeographicPyramid.ChunkSnapshot(c.x,c.z,r.columns));
                 }
                 if(!writes.isEmpty()){
-                    world.ensureShard(group.getKey());world.updateChunks(group.getKey(),writes);
+                    world.publishArchiveBatch(group.getKey(),writes);
                 }
                 for(Ready r:accepted){
                     Candidate c=r.candidate;

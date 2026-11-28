@@ -129,6 +129,21 @@ public final class WorldGeography {
         for(int i=0;i<256;i++)if(!Objects.equals(columns[i],p.entryAt((oz+i/16)*32+ox+i%16)))return false;
         return true;
     }
+    /** Initial batch uses the bottom-up packed builder directly. Existing shards
+     * still use incremental updates; no overwrite or concurrent publication. */
+    public void publishArchiveBatch(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> chunks)throws IOException{
+        available();
+        if(chunks.isEmpty())return;
+        if(published.contains(id)){updateChunks(id,chunks);return;}
+        Map<Long,FreshRegionBuilder.Columns> packed=new HashMap<>();
+        for(var c:chunks){
+            if(!id.equals(RegionShard.Id.ofChunk(c.x(),c.z())))throw new IllegalArgumentException("Chunk outside shard");
+            long key=((long)c.x()<<32)|Integer.toUnsignedLong(c.z());
+            if(packed.put(key,FreshRegionBuilder.Columns.fromEntries(c.columns()))!=null)
+                throw new IllegalArgumentException("Duplicate chunk");
+        }
+        buildFresh(id,(x,z)->packed.get(((long)x<<32)|Integer.toUnsignedLong(z)));
+    }
     /** Create a new empty shard without forcing any Minecraft chunk generation. */
     public void ensureShard(RegionShard.Id id)throws IOException{
         available();
