@@ -77,18 +77,22 @@ public final class SavedChunkSurface {
             Bits surface=new Bits(longs(hm,"WORLD_SURFACE"),width,256);
             Bits relief=new Bits(longs(hm,"MOTION_BLOCKING_NO_LEAVES"),width,256);
             Bits floor=new Bits(longs(hm,"OCEAN_FLOOR"),width,256);
-            Set<Integer> needed=new HashSet<>(),seen=new HashSet<>();
+            int sectionCount=height/16,baseSection=Math.floorDiv(minY,16);
+            boolean[] needed=new boolean[sectionCount],seen=new boolean[sectionCount];
+            int[] tops=new int[256];
             for(int i=0;i<256;i++){
-                int top=surface.at(i);
+                int top=surface.at(i);tops[i]=top;
                 if(top<0||top>height)throw new IOException("Heightmap range");
-                if(top>0)needed.add(Math.floorDiv(minY+top-1,16));
+                if(top>0)needed[(top-1)>>>4]=true;
             }
-            Map<Integer,Section> sections=new HashMap<>();
+            Section[] sections=new Section[sectionCount];
             for(Object o:list(root.get("sections"))){
                 Map<String,Object> s=compound(o);int sy=number(s,"Y");
-                if(sy<Math.floorDiv(minY,16)||sy>=Math.floorDiv(maxY,16))continue;
-                if(!seen.add(sy))throw new IOException("Duplicate section");
-                if(!needed.contains(sy))continue;
+                if(sy<baseSection||sy>=Math.floorDiv(maxY,16))continue;
+                int slot=sy-baseSection;
+                if(seen[slot])throw new IOException("Duplicate section");
+                seen[slot]=true;
+                if(!needed[slot])continue;
                 Map<String,Object> block=paletteCompound(s.get("block_states"),nbt),biome=paletteCompound(s.get("biomes"),nbt);
                 String[] states=null,biomes=null;Bits si=null,bi=null;
                 if(block!=null){
@@ -108,15 +112,15 @@ public final class SavedChunkSurface {
                     }
                     if(biomes.length>1)bi=new Bits(longs(biome,"data"),bits(biomes.length),64);
                 }
-                if(sections.put(sy,new Section(states,si,biomes,bi))!=null)throw new IOException("Duplicate section");
+                sections[slot]=new Section(states,si,biomes,bi);
             }
             Column[] columns=new Column[256];
             for(int i=0;i<256;i++){
-                int top=surface.at(i),r=relief.at(i),f=floor.at(i);
+                int top=tops[i],r=relief.at(i),f=floor.at(i);
                 if(top<0||top>height||r<0||r>height||f<0||f>height)throw new IOException("Heightmap range");
                 if(top==0)continue;
                 int y=minY+top-1,x=i&15,z=i>>>4;
-                Section s=sections.get(Math.floorDiv(y,16));
+                Section s=sections[(top-1)>>>4];
                 if(s==null||s.states==null)throw new IOException("Missing surface block section");
                 String state=s.state(x,y,z);
                 String biome=s.biome(x,y,z);
@@ -267,7 +271,14 @@ public final class SavedChunkSurface {
                 case 9 -> {
                     int t=in.readUnsignedByte(),n=count(1);
                     if(n>MAX_NODES||(t==0&&n!=0))throw new IOException("NBT list size");
-                    for(int i=0;i<n;i++)skip(t,depth+1);
+                    int width=switch(t){case 1->1;case 2->2;case 3,5->4;case 4,6->8;default->0;};
+                    if(width!=0&&n!=0){
+                        // Preserve exactly the scalar visit/depth budget while
+                        // skipping contiguous primitive lists in one operation.
+                        if(depth+1>MAX_DEPTH||n>MAX_NODES-nodes)throw new IOException("NBT complexity limit");
+                        nodes+=n;
+                        in.skipNBytes((long)n*width);
+                    }else for(int i=0;i<n;i++)skip(t,depth+1);
                 }
                 case 10 -> {while(true){int t=in.readUnsignedByte();if(t==0)break;in.skipNBytes(in.readUnsignedShort());skip(t,depth+1);}}
                 case 11 -> in.skipNBytes((long)count(4)*4);case 12 -> in.skipNBytes((long)count(8)*8);

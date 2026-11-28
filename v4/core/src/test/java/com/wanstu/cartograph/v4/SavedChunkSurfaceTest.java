@@ -71,6 +71,26 @@ public final class SavedChunkSurfaceTest{
         try{SavedChunkSurface.decode(bytes,-1,3,-16,16);throw new AssertionError("wrong coords");}catch(IOException expected){}
         try{SavedChunkSurface.decode(Arrays.copyOf(bytes,bytes.length-1),-2,3,-16,16);throw new AssertionError("truncated");}catch(IOException expected){}
         try{SavedChunkSurface.decode(fixture("minecraft:noise"),-2,3,-16,16);throw new AssertionError("protochunk");}catch(SavedChunkSurface.NotFullyGeneratedException expected){}
+        var extra=new ByteArrayOutputStream();extra.write(bytes,0,bytes.length-1);
+        try(var out=new DataOutputStream(extra)){
+            for(int type=1;type<=6;type++){
+                tag(out,9,"ignored"+type);out.writeByte(type);out.writeInt(1024);
+                int width=switch(type){case 1->1;case 2->2;case 3,5->4;default->8;};
+                out.write(new byte[1024*width]);
+            }
+            end(out);
+        }
+        check(Arrays.equals(s.columns(),SavedChunkSurface.decode(extra.toByteArray(),-2,3,-16,16).columns()),"bulk skip primitive lists parity");
+        var broken=new ByteArrayOutputStream();broken.write(bytes,0,bytes.length-1);
+        try(var out=new DataOutputStream(broken)){
+            tag(out,9,"truncated");out.writeByte(4);out.writeInt(16);out.write(new byte[16]);end(out);
+        }
+        try{SavedChunkSurface.decode(broken.toByteArray(),-2,3,-16,16);throw new AssertionError("truncated primitive list");}catch(IOException expected){}
+        var excessive=new ByteArrayOutputStream();excessive.write(bytes,0,bytes.length-1);
+        try(var out=new DataOutputStream(excessive)){
+            tag(out,9,"excessive");out.writeByte(1);out.writeInt(1000000);out.write(new byte[1000000]);end(out);
+        }
+        try{SavedChunkSurface.decode(excessive.toByteArray(),-2,3,-16,16);throw new AssertionError("bulk list exceeds node budget");}catch(IOException expected){}
         System.out.println("PASS: actual NBT schema, packed height/state/biome indices, canonical properties, unknown columns, bounds and malformed rejection");
     }
 }
