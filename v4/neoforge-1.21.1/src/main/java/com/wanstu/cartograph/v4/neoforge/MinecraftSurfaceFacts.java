@@ -64,16 +64,36 @@ final class MinecraftSurfaceFacts {
             return state;
         }catch(IllegalArgumentException e){throw new IOException("Invalid saved state "+key,e);}
     }
+    // One bounded cache per actual worker thread. A new mapper scope replaces
+    // the old scope, so dimension switches cannot accumulate unbounded caches.
+    private static final ThreadLocal<SavedCache> SAVED_CACHE=new ThreadLocal<>();
+    private static final class SavedCache{
+        final Object scope;
+        final Map<String,BlockState> states=new HashMap<>();
+        final SurfaceFeatureCache features=new SurfaceFeatureCache();
+        SavedCache(Object scope){this.scope=scope;}
+    }
+    static OfflineRegionBackfill.Mapper savedMapper(){
+        Object scope=new Object();
+        return snapshot->{
+            var cache=SAVED_CACHE.get();
+            if(cache==null||cache.scope!=scope){cache=new SavedCache(scope);SAVED_CACHE.set(cache);}
+            return fromSaved(snapshot,cache.states,cache.features);
+        };
+    }
     /**
      * Frozen-save mapping. Registry must already be initialized and stable.
      * Uses the same raw top-block facts, base MapColor and height semantics as live capture.
      */
     static FreshRegionBuilder.Columns fromSaved(SavedChunkSurface.Snapshot snapshot)throws IOException{
-        return fromSaved(snapshot,new HashMap<>());
+        return fromSaved(snapshot,new HashMap<>(),new SurfaceFeatureCache());
     }
     /** Per-worker bounded cache, scoped to one frozen import and stable registries.
      * MapColor is still evaluated at every observed position. */
     static FreshRegionBuilder.Columns fromSaved(SavedChunkSurface.Snapshot snapshot,Map<String,BlockState> states)throws IOException{
+        return fromSaved(snapshot,states,new SurfaceFeatureCache());
+    }
+    private static FreshRegionBuilder.Columns fromSaved(SavedChunkSurface.Snapshot snapshot,Map<String,BlockState> states,SurfaceFeatureCache featureCache)throws IOException{
         var features=new FeatureDictionary.Feature[256];
         int[] surface=new int[256],ground=new int[256];
         char[] depth=new char[256],red=new char[256],green=new char[256],blue=new char[256];
@@ -88,7 +108,7 @@ final class MinecraftSurfaceFacts {
             final MapColor color;
             try{color=state.getMapColor(EmptyBlockGetter.INSTANCE,pos);}
             catch(RuntimeException e){throw new IOException("Unsupported saved block color "+c.material(),e);}
-            features[i]=new FeatureDictionary.Feature(c.material(),c.biome(),terrain(color));
+            features[i]=featureCache.feature(c.material(),c.biome(),terrain(color));
             surface[i]=c.surfaceY();ground[i]=c.reliefY();
             depth[i]=(char)(color==MapColor.WATER&&c.oceanFloorY()!=GeographicPyramid.UNKNOWN_HEIGHT?
                 Math.max(0,c.surfaceY()-c.oceanFloorY()):0);

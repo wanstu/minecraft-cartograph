@@ -132,6 +132,7 @@ public final class CartographV4Dev {
         CompletableFuture<WorldIoService.ArchiveProgress> archive;
         WorldIoService.ArchiveProgress progress;
         final ArchiveBackoff archiveBackoff=new ArchiveBackoff();
+        final OfflineRegionBackfill.Mapper savedMapper=MinecraftSurfaceFacts.savedMapper();
         final ServerLevel level;
         int focusCursor;
         void prioritizePlayers(){
@@ -182,7 +183,7 @@ public final class CartographV4Dev {
             }
             if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return false;
             archiveBackoff.submitted(tick);
-            archive=io.archiveAutoBurst(key,regions,minY,height,MinecraftSurfaceFacts::fromSaved,max);
+            archive=io.archiveAutoBurst(key,regions,minY,height,savedMapper,max);
             return true;
         }
         void transfer(WorldIoService io){
