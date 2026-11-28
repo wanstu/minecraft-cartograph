@@ -15,6 +15,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkDataEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
@@ -36,6 +37,7 @@ public final class CartographV4Dev {
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::beforeTick);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::tick);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::stopped);
+        NeoForge.EVENT_BUS.addListener(CartographV4Dev::profileSavedMapping);
     }
     /** Local client access only; returned service queues all geography work off-thread. */
     static WorldIoService localPresentation(MinecraftServer server){
@@ -117,6 +119,31 @@ public final class CartographV4Dev {
     }
     private static void tick(ServerTickEvent.Post e){
         Runtime current=runtime;if(current!=null&&current.server==e.getServer())current.tick();
+    }
+    /** Opt-in frozen-save mapping profiler. It only reads the supplied QA copy,
+     * writes to a separate output root, then shuts down this disposable server. */
+    private static void profileSavedMapping(ServerStartedEvent e){
+        String source=System.getenv("CARTOGRAPH_V4_PROFILE_SOURCE");
+        if(source==null||source.isBlank())return;
+        String target=System.getenv("CARTOGRAPH_V4_PROFILE_TARGET");
+        if(target==null||target.isBlank())throw new IllegalStateException("Missing profile target");
+        int workers=Integer.parseInt(System.getenv().getOrDefault("CARTOGRAPH_V4_PROFILE_WORKERS","2"));
+        if(workers<1||workers>4)throw new IllegalArgumentException("Profile worker limit");
+        MinecraftServer server=e.getServer();
+        Thread.ofPlatform().name("cartograph-v4-saved-mapping-profile").start(()->{
+            long started=System.nanoTime();
+            try{
+                var result=FrozenSaveCapture.buildAll(Path.of(source),Path.of(target),-64,384,workers);
+                LOG.info("V4 saved mapping profile complete: workers={} shards={} chunks={} pages={} flushes={} wallMs={} sourceMs={} mergeMs={} encodeMs={} commitMs={}",
+                    workers,result.shards(),result.chunks(),result.pages(),result.flushes(),
+                    (System.nanoTime()-started)/1_000_000,result.sourceNanos()/1_000_000,
+                    result.mergeNanos()/1_000_000,result.encodeNanos()/1_000_000,result.commitNanos()/1_000_000);
+            }catch(Throwable failure){
+                LOG.error("V4 saved mapping profile failed",failure);
+            }finally{
+                server.execute(()->server.halt(false));
+            }
+        });
     }
     private static void stopped(ServerStoppedEvent e){
         if(runtime==null||runtime.server!=e.getServer())return;

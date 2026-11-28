@@ -99,9 +99,8 @@ final class MinecraftSurfaceFacts {
         char[] depth=new char[256],red=new char[256],green=new char[256],blue=new char[256];
 
         var pos=new BlockPos.MutableBlockPos();
-        var columns=snapshot.columns();
         for(int i=0;i<256;i++){
-            var c=columns[i];if(c==null)continue;
+            var c=snapshot.column(i);if(c==null)continue;
             BlockState state=states.get(c.material());
             if(state==null){state=resolve(c.material());if(states.size()>=4096)states.clear();states.put(c.material(),state);}
             pos.set(snapshot.x()*16+(i&15),c.surfaceY(),snapshot.z()*16+(i>>>4));
@@ -115,7 +114,7 @@ final class MinecraftSurfaceFacts {
             int rgb=color.col;
             red[i]=(char)LINEAR[(rgb>>>16)&255];green[i]=(char)LINEAR[(rgb>>>8)&255];blue[i]=(char)LINEAR[rgb&255];
         }
-        return new FreshRegionBuilder.Columns(features,surface,ground,depth,red,green,blue);
+        return FreshRegionBuilder.Columns.takeOwnership(features,surface,ground,depth,red,green,blue);
     }
     static CapturePump.Capture begin(ServerLevel level,CapturePump.Ticket ticket){
         if(!level.getServer().isSameThread())throw new IllegalStateException("Server thread required");

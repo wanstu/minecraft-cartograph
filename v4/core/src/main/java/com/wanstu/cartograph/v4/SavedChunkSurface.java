@@ -15,6 +15,8 @@ public final class SavedChunkSurface {
         public Snapshot(int x,int z,int dataVersion,Column[] columns){this(x,z,dataVersion,columns,List.of());}
         public Snapshot{columns=columns.clone();starts=List.copyOf(starts);}
         @Override public Column[] columns(){return columns.clone();}
+        /** Read one immutable column without cloning the complete 256-entry array. */
+        public Column column(int index){return columns[index];}
     }
     private static final int LIMIT=32*1024*1024, MAX_DEPTH=64, MAX_NODES=1_000_000;
     private static final Set<String> ROOT=Set.of("DataVersion","xPos","zPos","Status","Heightmaps","sections","structures");

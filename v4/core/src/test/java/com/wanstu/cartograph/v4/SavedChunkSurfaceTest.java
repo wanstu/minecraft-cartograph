@@ -59,6 +59,13 @@ public final class SavedChunkSurfaceTest{
         return bytes.toByteArray();
     }
     public static void main(String[] args)throws Exception{
+        var snapshotColumns=new SavedChunkSurface.Column[256];
+        var immutableColumn=new SavedChunkSurface.Column("test:block","test:biome",12,11,10);
+        snapshotColumns[0]=immutableColumn;
+        var immutableSnapshot=new SavedChunkSurface.Snapshot(0,0,1,snapshotColumns);
+        snapshotColumns[0]=null;
+        var exposed=immutableSnapshot.columns();exposed[0]=null;
+        check(immutableSnapshot.column(0)==immutableColumn,"snapshot single-column accessor remains encapsulated");
         byte[] bytes=fixture();
         check(SavedChunkSurface.decode(withStarts(bytes,-2,3),-2,3,-16,16).starts().equals(List.of(new StructureIndex.Start("minecraft:village_plains",-2,3,-25,64,true))),"real start only, references and invalid excluded");
         try{SavedChunkSurface.decode(withStarts(bytes,-1,3),-2,3,-16,16);throw new AssertionError("mismatched start");}catch(IOException expected){}

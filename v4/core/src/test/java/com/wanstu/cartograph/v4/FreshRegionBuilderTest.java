@@ -13,6 +13,18 @@ public final class FreshRegionBuilderTest {
     }
     interface Throwing{void run()throws Exception;}
     public static void main(String[] args)throws Exception{
+        var ownedFeatures=new FeatureDictionary.Feature[256];int[] ownedSurface=new int[256],ownedGround=new int[256];
+        char[] ownedDepth=new char[256],ownedRed=new char[256],ownedGreen=new char[256],ownedBlue=new char[256];
+        var sentinel=new FeatureDictionary.Feature("test:block","test:biome",FeatureDictionary.Terrain.OTHER);
+        ownedFeatures[0]=sentinel;ownedSurface[0]=17;
+        var defensive=new FreshRegionBuilder.Columns(ownedFeatures,ownedSurface,ownedGround,ownedDepth,ownedRed,ownedGreen,ownedBlue);
+        ownedFeatures[0]=null;ownedSurface[0]=99;
+        check(defensive.toEntries()[0].feature().equals(sentinel)&&defensive.toEntries()[0].stats().surfaceSum()==17,"public Columns constructor defensive");
+        var transferredFeatures=new FeatureDictionary.Feature[256];int[] transferredSurface=new int[256],transferredGround=new int[256];
+        char[] transferredDepth=new char[256],transferredRed=new char[256],transferredGreen=new char[256],transferredBlue=new char[256];
+        transferredFeatures[0]=sentinel;transferredSurface[0]=17;
+        var transferred=FreshRegionBuilder.Columns.takeOwnership(transferredFeatures,transferredSurface,transferredGround,transferredDepth,transferredRed,transferredGreen,transferredBlue);
+        check(transferred.toEntries()[0].feature().equals(sentinel)&&transferred.toEntries()[0].stats().surfaceSum()==17,"owned Columns data");
         Path root=Files.createTempDirectory("cartograph-fresh-oracle-");
         try{
             RegionShard.Id id=new RegionShard.Id(-1,1);

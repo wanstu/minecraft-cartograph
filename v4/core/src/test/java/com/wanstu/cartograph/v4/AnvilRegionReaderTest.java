@@ -1,6 +1,7 @@
 package com.wanstu.cartograph.v4;
 import java.io.*;
 import java.nio.file.*;
+import java.nio.file.attribute.FileTime;
 import java.util.*;
 import java.util.zip.*;
 public final class AnvilRegionReaderTest {
@@ -75,13 +76,17 @@ public final class AnvilRegionReaderTest {
                 out.setLength(8192+4096);out.seek(0);out.writeInt((2<<8)|1);
                 out.seek(8192);out.writeInt(nbt.length+1);out.writeByte(3);out.write(nbt);
             }
+            AnvilRegionReader.SourceStamp stamp;
             try(var region=new AnvilRegionReader(atomic,4,5)){
                 check(region.isCurrent(),"atomic source initial stamp");
-                Path replacement=dir.resolve("replacement.tmp");Files.copy(atomic,replacement);
-                Files.move(replacement,atomic,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-                check(!region.isCurrent(),"atomic region replacement detected");
+                stamp=region.stamp();
             }
-            Files.delete(atomic);
+            // Retain only the immutable stamp, not an open channel: Windows correctly
+            // refuses atomic replacement of a file held open without delete sharing.
+            Path replacement=dir.resolve("replacement.tmp");Files.copy(atomic,replacement);
+            Files.setLastModifiedTime(replacement,FileTime.fromMillis(stamp.modified().toMillis()+5000));
+            Files.move(replacement,atomic,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            check(!stamp.isCurrent(),"atomic region replacement detected");            Files.delete(atomic);
             Path empty=Files.createFile(dir.resolve("r.5.5.mca"));
             try(var region=new AnvilRegionReader(empty,5,5)){check(region.discover().isEmpty(),"zero-length placeholder");}
             try(var cursor=new SavedArchiveCursor(List.of(empty))){

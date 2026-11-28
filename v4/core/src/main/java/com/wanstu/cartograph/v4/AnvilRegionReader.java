@@ -35,6 +35,7 @@ public final class AnvilRegionReader implements AutoCloseable {
     private final Object fileKey;
     private final long openedSize;
     private final FileTime openedModified;
+    private final FileTime openedCreated;
     // Reader-owned scratch, confined to one archive worker. Never escapes as payload.
     private final Decoder decoder=new Decoder();
     private byte[] sectorBuffer=new byte[SECTOR];
@@ -50,19 +51,19 @@ public final class AnvilRegionReader implements AutoCloseable {
             after=Files.readAttributes(path,BasicFileAttributes.class);
             if(!sameFile(before,after)||opened.size()!=after.size())throw new IOException("Region changed while opening");
         }catch(IOException|RuntimeException ex){try{opened.close();}catch(IOException close){ex.addSuppressed(close);}throw ex;}
-        channel=opened;fileKey=after.fileKey();openedSize=after.size();openedModified=after.lastModifiedTime();
+        channel=opened;fileKey=after.fileKey();openedSize=after.size();openedModified=after.lastModifiedTime();openedCreated=after.creationTime();
     }
     /** Detect in-place writes and atomic path replacement while a step reuses this reader. */
-    record SourceStamp(Path path,Object fileKey,long size,FileTime modified){
+    record SourceStamp(Path path,Object fileKey,long size,FileTime modified,FileTime created){
         boolean isCurrent()throws IOException{
             var current=Files.readAttributes(path,BasicFileAttributes.class);
-            return Objects.equals(fileKey,current.fileKey())&&size==current.size()&&modified.equals(current.lastModifiedTime());
+            return Objects.equals(fileKey,current.fileKey())&&size==current.size()&&modified.equals(current.lastModifiedTime())&&created.equals(current.creationTime());
         }
     }
-    SourceStamp stamp(){return new SourceStamp(path,fileKey,openedSize,openedModified);}
+    SourceStamp stamp(){return new SourceStamp(path,fileKey,openedSize,openedModified,openedCreated);}
     public boolean isCurrent()throws IOException{return stamp().isCurrent();}
     private static boolean sameFile(BasicFileAttributes a,BasicFileAttributes b){
-        return Objects.equals(a.fileKey(),b.fileKey())&&a.size()==b.size()&&a.lastModifiedTime().equals(b.lastModifiedTime());
+        return Objects.equals(a.fileKey(),b.fileKey())&&a.size()==b.size()&&a.lastModifiedTime().equals(b.lastModifiedTime())&&a.creationTime().equals(b.creationTime());
     }
     private void read(ByteBuffer b,long offset)throws IOException{
         while(b.hasRemaining()){

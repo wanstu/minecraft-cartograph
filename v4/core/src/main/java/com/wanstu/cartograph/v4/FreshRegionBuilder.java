@@ -22,12 +22,23 @@ public final class FreshRegionBuilder implements AutoCloseable {
         private final int count;
         public Columns(FeatureDictionary.Feature[] features,int[] surface,int[] ground,
                        char[] depth,char[] red,char[] green,char[] blue){
+            this(features,surface,ground,depth,red,green,blue,true);
+        }
+        private Columns(FeatureDictionary.Feature[] features,int[] surface,int[] ground,
+                        char[] depth,char[] red,char[] green,char[] blue,boolean copy){
             if(features.length!=256||surface.length!=256||ground.length!=256||
                 depth.length!=256||red.length!=256||green.length!=256||blue.length!=256)
                 throw new IllegalArgumentException("Chunk column length");
-            this.features=features.clone();this.surface=surface.clone();this.ground=ground.clone();
-            this.depth=depth.clone();this.red=red.clone();this.green=green.clone();this.blue=blue.clone();
+            this.features=copy?features.clone():features;this.surface=copy?surface.clone():surface;
+            this.ground=copy?ground.clone():ground;this.depth=copy?depth.clone():depth;
+            this.red=copy?red.clone():red;this.green=copy?green.clone():green;this.blue=copy?blue.clone():blue;
             int n=0;for(var feature:this.features)if(feature!=null)n++;count=n;
+        }
+        /** Transfers exclusive ownership of all arrays to this immutable chunk.
+         * The caller must not read or mutate the supplied arrays after this call. */
+        public static Columns takeOwnership(FeatureDictionary.Feature[] features,int[] surface,int[] ground,
+                                            char[] depth,char[] red,char[] green,char[] blue){
+            return new Columns(features,surface,ground,depth,red,green,blue,false);
         }
         public Entry[] toEntries(){
             Entry[] result=new Entry[256];
@@ -48,7 +59,7 @@ public final class FreshRegionBuilder implements AutoCloseable {
                 g[i]=a.groundCount()==0?UNKNOWN:(int)a.groundSum();
                 d[i]=(char)a.depthSum();r[i]=(char)a.redSum();gr[i]=(char)a.greenSum();b[i]=(char)a.blueSum();
             }
-            return new Columns(f,s,g,d,r,gr,b);
+            return takeOwnership(f,s,g,d,r,gr,b);
         }
     }
     public record Result(int chunks,long pages,long flushes,long sourceNanos,long mergeNanos,long encodeNanos,long commitNanos){}
