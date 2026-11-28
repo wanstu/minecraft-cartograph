@@ -32,8 +32,15 @@ public final class AnvilRegionReaderTest {
             try(var region=new AnvilRegionReader(path,-1,2)){
                 var all=region.discover();check(all.size()==3,"discovery");
                 check(all.get(0).x()==-32&&all.get(0).z()==64&&all.get(0).timestamp()==4294967295L,"negative region");
-                for(var e:all)check(Arrays.equals(region.load(e).nbt(),nbt),"decode");
+                for(var e:all){check(Arrays.equals(region.load(e).nbt(),nbt),"decode");check(Arrays.equals(region.loadFrozen(e).nbt(),nbt),"frozen decode");}
                 check(region.identity(-29,64)==null,"unknown");
+                var payload=region.encoded(all.getFirst());
+                byte[] damaged=payload.bytes();damaged[damaged.length-1]^=1;
+                reject(()->region.decode(new AnvilRegionReader.Encoded(payload.identity(),2,damaged)));
+                check(Arrays.equals(region.decode(payload).nbt(),nbt),"inflater recovers after corrupt payload");
+                var original=region.loadFrozen(all.getFirst());
+                region.loadFrozen(all.get(1));
+                check(Arrays.equals(original.nbt(),nbt),"returned payload never aliases reusable scratch");
                 try(var out=new RandomAccessFile(path.toFile(),"rw")){out.seek(4096);out.writeInt(42);}
                 reject(()->region.load(all.get(0)));
                 try(var out=new RandomAccessFile(path.toFile(),"rw")){out.seek(4);out.writeInt((2<<8)|1);}
@@ -47,9 +54,9 @@ public final class AnvilRegionReaderTest {
             }
             try(var region=new AnvilRegionReader(tail,3,4)){
                 var saved=region.discover().getFirst();
-                check(Arrays.equals(region.load(saved).nbt(),nbt),"unpadded complete final payload");
+                check(Arrays.equals(region.load(saved).nbt(),nbt),"unpadded complete final payload");check(Arrays.equals(region.loadFrozen(saved).nbt(),nbt),"frozen unpadded payload");
                 try(var out=new RandomAccessFile(tail.toFile(),"rw")){out.setLength(out.length()-1);}
-                reject(region::discover);reject(()->region.load(saved));
+                reject(region::discover);reject(()->region.load(saved));reject(()->region.loadFrozen(saved));
                 try(var out=new RandomAccessFile(tail.toFile(),"rw")){
                     out.seek(0);out.writeInt((2<<8)|2);
                     out.seek(8192);out.writeInt(compressed.length+1);out.writeByte(2);out.write(compressed);

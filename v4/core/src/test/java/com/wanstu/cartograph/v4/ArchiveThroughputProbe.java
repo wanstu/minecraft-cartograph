@@ -16,8 +16,11 @@ public final class ArchiveThroughputProbe {
         try(var reader=new AnvilRegionReader(path,rx,rz)){
             for(var c:reader.discover()){
                 try{
-                    long t=System.nanoTime();var encoded=frozen?reader.encodedFrozen(c):reader.encoded(c);read+=System.nanoTime()-t;
-                    t=System.nanoTime();var payload=encoded.decode();inflate+=System.nanoTime()-t;bytes+=payload.nbt().length;
+                    long t=System.nanoTime();
+                    AnvilRegionReader.Payload payload;
+                    if(frozen){payload=reader.loadFrozen(c);read+=System.nanoTime()-t;}
+                    else{var encoded=reader.encoded(c);read+=System.nanoTime()-t;t=System.nanoTime();payload=reader.decode(encoded);inflate+=System.nanoTime()-t;}
+                    bytes+=payload.nbt().length;
                     t=System.nanoTime();
                     try{
                         var snapshot=SavedChunkSurface.decode(payload.nbt(),c.x(),c.z(),-64,384);
@@ -42,7 +45,7 @@ public final class ArchiveThroughputProbe {
             for(var f:futures)sum=sum.add(f.get());
         }
         double elapsed=(System.nanoTime()-start)/1e9;
-        System.out.printf(Locale.ROOT,"frozen="+frozen+" regions=%d workers=%d full=%d proto=%d errors=%d columns=%d checksum=%d seconds=%.3f chunks/s=%.1f nbtMiB=%.1f workerReadMs=%.1f inflateMs=%.1f surfaceMs=%.1f%n",paths.size(),workers,sum.chunks,sum.proto,sum.errors,sum.columns,sum.checksum,elapsed,sum.chunks/elapsed,sum.bytes/1048576.,sum.read/1e6,sum.inflate/1e6,sum.surface/1e6);
+        System.out.printf(Locale.ROOT,"frozen="+frozen+" regions=%d workers=%d full=%d proto=%d errors=%d columns=%d checksum=%d seconds=%.3f chunks/s=%.1f nbtMiB=%.1f workerReadMs(frozenIncludesInflate)=%.1f inflateMs=%.1f surfaceMs=%.1f%n",paths.size(),workers,sum.chunks,sum.proto,sum.errors,sum.columns,sum.checksum,elapsed,sum.chunks/elapsed,sum.bytes/1048576.,sum.read/1e6,sum.inflate/1e6,sum.surface/1e6);
         if(sum.chunks==0||sum.errors!=0)throw new IllegalStateException("Incomplete real archive probe");
     }
 }

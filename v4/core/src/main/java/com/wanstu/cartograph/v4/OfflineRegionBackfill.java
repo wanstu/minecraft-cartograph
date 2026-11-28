@@ -37,7 +37,7 @@ public final class OfflineRegionBackfill {
                 var c=candidates.get(key(x,z));if(c==null)return null;
                 var reader=readers.get(key(Math.floorDiv(x,32),Math.floorDiv(z,32)));
                 SavedChunkSurface.Snapshot snapshot;
-                try{snapshot=SavedChunkSurface.decode(reader.encodedFrozen(c).decode().nbt(),x,z,minY,height);}
+                try{snapshot=SavedChunkSurface.decode(reader.loadFrozen(c).nbt(),x,z,minY,height);}
                 catch(SavedChunkSurface.NotFullyGeneratedException notReady){return null;}
                 var mapped=mapper.map(snapshot);
                 if(mapped==null)throw new IOException("Mapper rejected observed chunk "+x+","+z);

@@ -143,7 +143,7 @@ final class ArchiveReconciler implements AutoCloseable {
                     }
                     Entry[] columns;List<StructureIndex.Start> starts;
                     try{
-                        var source=SavedChunkSurface.decode(encoded.decode().nbt(),c.x,c.z,minY,height);
+                        var source=SavedChunkSurface.decode(readers.get(c.file).decode(encoded).nbt(),c.x,c.z,minY,height);
                         var mapped=mapper.map(source);
                         if(mapped==null)throw new IOException("Unmapped saved chunk");
                         columns=mapped.toEntries();starts=source.starts();decoded++;

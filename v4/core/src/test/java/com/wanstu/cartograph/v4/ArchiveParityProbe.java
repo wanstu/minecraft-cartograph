@@ -7,7 +7,7 @@ import java.util.*;
 /** Canonical digest of all decoded columns and structure facts, separate from timing. */
 public final class ArchiveParityProbe {
     public static void main(String[] args)throws Exception{
-        List<Path> paths;
+        boolean frozen=args.length>1&&args[1].equals("frozen"); List<Path> paths;
         try(var files=Files.list(Path.of(args[0]))){paths=files.filter(p->p.getFileName().toString().matches("r\\.-?\\d+\\.-?\\d+\\.mca")).sorted().toList();}
         var digest=MessageDigest.getInstance("SHA-256");long chunks=0,proto=0,columns=0;
         try(var out=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest))){
@@ -16,7 +16,7 @@ public final class ArchiveParityProbe {
                 try(var r=new AnvilRegionReader(path,Integer.parseInt(p[1]),Integer.parseInt(p[2]))){
                     for(var c:r.discover()){
                         SavedChunkSurface.Snapshot s;
-                        try{s=SavedChunkSurface.decode(r.load(c).nbt(),c.x(),c.z(),-64,384);}
+                        try{s=SavedChunkSurface.decode((frozen?r.loadFrozen(c):r.load(c)).nbt(),c.x(),c.z(),-64,384);}
                         catch(SavedChunkSurface.NotFullyGeneratedException ex){proto++;continue;}
                         chunks++;out.writeInt(s.x());out.writeInt(s.z());out.writeInt(s.dataVersion());
                         for(var col:s.columns()){

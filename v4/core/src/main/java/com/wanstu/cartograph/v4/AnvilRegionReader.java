@@ -29,6 +29,11 @@ public final class AnvilRegionReader implements AutoCloseable {
     private final Path path;
     private final int rx,rz;
     private final FileChannel channel;
+    // Reader-owned scratch, confined to one archive worker. Never escapes as payload.
+    private Inflater inflater;
+    private byte[] inflateBuffer=new byte[65536];
+    private byte[] sectorBuffer=new byte[SECTOR];
+    private boolean closed;
     public AnvilRegionReader(Path path,int rx,int rz)throws IOException{
         this.path=path;this.rx=rx;this.rz=rz;
         if(!path.getFileName().toString().equals("r."+rx+"."+rz+".mca"))throw new IllegalArgumentException("Region filename");
@@ -83,7 +88,54 @@ public final class AnvilRegionReader implements AutoCloseable {
         return entry(slot,location,b.getInt());
     }
     /** Caller must arbitrate against live capture; identity alone is not a content version. */
-    public Payload load(SavedChunk expected)throws IOException{return encoded(expected).decode();}
+    public Payload load(SavedChunk expected)throws IOException{return decode(encoded(expected));}
+    /** Fast frozen path: no redundant identity reads or public encoded-array copy. */
+    Payload loadFrozen(SavedChunk expected)throws IOException{
+        if(Math.floorDiv(expected.x,32)!=rx||Math.floorDiv(expected.z,32)!=rz)throw new IllegalArgumentException("Outside region");
+        long offset=(long)expected.sector*SECTOR;
+        int available=(int)Math.min((long)expected.sectors*SECTOR,channel.size()-offset);
+        if(available<5)throw new IOException("Incomplete region payload");
+        if(sectorBuffer.length<available)sectorBuffer=new byte[available];
+        ByteBuffer data=ByteBuffer.wrap(sectorBuffer,0,available);read(data,offset);
+        int length=data.getInt(),compression=data.get()&255,codec=compression&127;
+        if(length<1||length>available-4)throw new IOException("Invalid chunk length");
+        if((compression&128)!=0)return decode(encodedFrozen(expected));
+        if(codec==2)return inflate(expected,sectorBuffer,5,length-1);
+        if(codec==3){if(length-1>MAX_NBT)throw new IOException("Chunk NBT exceeds limit");return new Payload(expected,Arrays.copyOfRange(sectorBuffer,5,4+length));}
+        return decode(encodedFrozen(expected));
+    }
+    /** Safe reuse of a native zlib inflater for this reader's sequential work. */
+    Payload decode(Encoded encoded)throws IOException{
+        return encoded.codec==2?inflate(encoded.identity,encoded.bytes,0,encoded.bytes.length):encoded.decode();
+    }
+    private Payload inflate(SavedChunk identity,byte[] input,int offset,int length)throws IOException{
+        if(inflater==null)inflater=new Inflater();
+        inflater.reset();inflater.setInput(input,offset,length);
+        int used=0;
+        try{
+            while(!inflater.finished()){
+                if(used==inflateBuffer.length){
+                    if(used==MAX_NBT){
+                        // The checksum may need consuming even when the output is exactly full.
+                        byte[] extra=new byte[1];
+                        int n=inflater.inflate(extra);
+                        if(n!=0||!inflater.finished())throw new IOException("Chunk NBT exceeds limit");
+                        break;
+                    }
+                    inflateBuffer=Arrays.copyOf(inflateBuffer,Math.min(MAX_NBT,inflateBuffer.length*2));
+                }
+                int n=inflater.inflate(inflateBuffer,used,inflateBuffer.length-used);
+                used+=n;
+                if(n==0&&!inflater.finished())throw new IOException("Incomplete or unsupported zlib stream");
+            }
+            return new Payload(identity,Arrays.copyOf(inflateBuffer,used));
+        }catch(DataFormatException ex){throw new IOException("Invalid zlib stream",ex);}
+        finally{
+            inflater.reset();
+            // Large hostile or unusual chunks must not permanently inflate worker memory.
+            if(inflateBuffer.length>1024*1024)inflateBuffer=new byte[65536];
+        }
+    }
     public Encoded encoded(SavedChunk expected)throws IOException{return encoded(expected,true);}
     /** Only for a frozen independent save copy or a stopped server's immutable archive.
      * The candidate must originate from this reader's discover() result. */
@@ -120,5 +172,5 @@ public final class AnvilRegionReader implements AutoCloseable {
         }
         return out.toByteArray();
     }
-    @Override public void close()throws IOException{channel.close();}
+    @Override public void close()throws IOException{if(!closed){closed=true;try{channel.close();}finally{if(inflater!=null)inflater.end();}}}
 }
