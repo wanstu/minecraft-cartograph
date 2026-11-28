@@ -31,6 +31,17 @@ public final class SavedChunkSurface {
             int per=64/bits;return (int)((data[i/per]>>>((i%per)*bits))&((1L<<bits)-1));
         }
     }
+    /** Raw NBT compound span; unused underground palettes need no object tree. */
+    private record Slice(int offset,int length){}
+    private static Map<String,Object> paletteCompound(Object value,byte[] nbt)throws IOException{
+        if(value==null)return null;
+        if(!(value instanceof Slice slice))throw new IOException("Expected palette compound");
+        try(var in=new DataInputStream(new ByteArrayInputStream(nbt,slice.offset,slice.length))){
+            var result=new Reader(in,slice.length).compound(0,PALETTE);
+            if(in.read()!=-1)throw new IOException("Palette trailing data");
+            return result;
+        }
+    }
     private record Section(String[] states,Bits stateIndices,String[] biomes,Bits biomeIndices){
         String state(int x,int y,int z)throws IOException{
             if(states==null)return "minecraft:air";
@@ -50,7 +61,7 @@ public final class SavedChunkSurface {
             throw new IOException("Chunk bounds");
         try(var in=new DataInputStream(new ByteArrayInputStream(nbt))){
             int maxY=Math.addExact(minY,height);
-            Reader reader=new Reader(in);
+            Reader reader=new Reader(in,nbt.length);
             if(in.readUnsignedByte()!=10)throw new IOException("NBT root");
             in.readUTF();
             Map<String,Object> root=reader.compound(0,ROOT);
@@ -66,11 +77,19 @@ public final class SavedChunkSurface {
             Bits surface=new Bits(longs(hm,"WORLD_SURFACE"),width,256);
             Bits relief=new Bits(longs(hm,"MOTION_BLOCKING_NO_LEAVES"),width,256);
             Bits floor=new Bits(longs(hm,"OCEAN_FLOOR"),width,256);
+            Set<Integer> needed=new HashSet<>(),seen=new HashSet<>();
+            for(int i=0;i<256;i++){
+                int top=surface.at(i);
+                if(top<0||top>height)throw new IOException("Heightmap range");
+                if(top>0)needed.add(Math.floorDiv(minY+top-1,16));
+            }
             Map<Integer,Section> sections=new HashMap<>();
             for(Object o:list(root.get("sections"))){
                 Map<String,Object> s=compound(o);int sy=number(s,"Y");
                 if(sy<Math.floorDiv(minY,16)||sy>=Math.floorDiv(maxY,16))continue;
-                Map<String,Object> block=optionalCompound(s.get("block_states")),biome=optionalCompound(s.get("biomes"));
+                if(!seen.add(sy))throw new IOException("Duplicate section");
+                if(!needed.contains(sy))continue;
+                Map<String,Object> block=paletteCompound(s.get("block_states"),nbt),biome=paletteCompound(s.get("biomes"),nbt);
                 String[] states=null,biomes=null;Bits si=null,bi=null;
                 if(block!=null){
                     List<?> palette=list(block.get("palette"));
@@ -167,8 +186,8 @@ public final class SavedChunkSurface {
         return out.toString();
     }
     private static final class Reader{
-        final DataInputStream in;int nodes;
-        Reader(DataInputStream in){this.in=in;}
+        final DataInputStream in;final int length;int nodes;
+        Reader(DataInputStream in,int length){this.in=in;this.length=length;}
         private void visit(int depth)throws IOException{
             if(depth>MAX_DEPTH||++nodes>MAX_NODES)throw new IOException("NBT complexity limit");
         }
@@ -187,7 +206,11 @@ public final class SavedChunkSurface {
                 else if(depth==0&&key.equals("structures")&&type==10)value=compound(depth+1,Set.of("starts"));
                 else if(depth==1&&key.equals("starts")&&type==10)value=structureStarts(depth+1);
                 else if(depth==3&&key.equals("Children")&&type==9)value=structurePieces(depth+1);
-                else if(keep==SECTION&&(key.equals("block_states")||key.equals("biomes"))&&type==10)value=compound(depth+1,PALETTE);
+                else if(keep==SECTION&&(key.equals("block_states")||key.equals("biomes"))&&type==10){
+                    int start=length-in.available();
+                    skip(type,depth+1);
+                    value=new Slice(start,length-in.available()-start);
+                }
                 else value=value(type,depth+1);
                 if(m.put(key,value)!=null)throw new IOException("Duplicate NBT key");
             }
@@ -231,7 +254,7 @@ public final class SavedChunkSurface {
                 }
                 case 10 -> compound(depth+1,null);
                 case 11 -> {int[] a=new int[count(4)];for(int i=0;i<a.length;i++)a[i]=in.readInt();yield a;}
-                case 12 -> {long[] a=new long[count(8)];for(int i=0;i<a.length;i++)a[i]=in.readLong();yield a;}
+                case 12 -> {int n=count(8);byte[] raw=new byte[n*8];in.readFully(raw);long[] a=new long[n];java.nio.ByteBuffer.wrap(raw).asLongBuffer().get(a);yield a;}
                 default -> throw new IOException("Invalid NBT type "+type);
             };
         }

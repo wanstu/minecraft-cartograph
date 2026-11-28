@@ -101,6 +101,9 @@ final class ArchiveReconciler implements AutoCloseable {
         List<SavedDirtyIndex.Work> ack=new ArrayList<>();
         List<SavedDirtyIndex.Work> retry=new ArrayList<>();
         Set<Position> newRetry=new LinkedHashSet<>();
+        // Reuse a read-only channel within this bounded turn. Each candidate still
+        // checks its current Anvil identity before and after reading.
+        Map<Path,AnvilRegionReader> readers=new HashMap<>();
         try{
             for(Candidate c:candidates){
                 if(!seen.add(new Position(c.x,c.z)))continue;
@@ -113,7 +116,9 @@ final class ArchiveReconciler implements AutoCloseable {
                 boolean retained=false;
                 try{
                     AnvilRegionReader.Encoded encoded;
-                    try(var reader=new AnvilRegionReader(c.file,c.rx,c.rz)){
+                    try{
+                        var reader=readers.get(c.file);
+                        if(reader==null){reader=new AnvilRegionReader(c.file,c.rx,c.rz);readers.put(c.file,reader);}
                         var identity=reader.identity(c.x,c.z);
                         if(identity==null){deferred++;if(c.work!=null)retry.add(c.work);continue;}
                         encoded=reader.encoded(identity);
@@ -195,6 +200,7 @@ final class ArchiveReconciler implements AutoCloseable {
             return progress(dirty);
         }finally{
             for(var batch:batches.values())for(Ready r:batch)gate.end(r.candidate.x,r.candidate.z);
+            for(var reader:readers.values())try{reader.close();}catch(IOException ex){sourceError("region reader close",ex);}
         }
     }
     @Override public void close()throws IOException{

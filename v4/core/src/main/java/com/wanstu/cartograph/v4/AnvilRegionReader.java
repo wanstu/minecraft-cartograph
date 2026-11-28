@@ -21,7 +21,7 @@ public final class AnvilRegionReader implements AutoCloseable {
         }
         public Payload decode()throws IOException{
             try(InputStream raw=new ByteArrayInputStream(bytes);InputStream decoded=switch(codec){
-                case 1 -> new GZIPInputStream(raw);case 2 -> new InflaterInputStream(raw);case 3 -> raw;
+                case 1 -> new GZIPInputStream(raw,8192);case 2 -> new InflaterInputStream(raw,new Inflater(),8192){@Override public void close()throws IOException{try{super.close();}finally{inf.end();}}};case 3 -> raw;
                 default -> throw new IOException("Unsupported Anvil compression "+codec);
             }){return new Payload(identity,limited(decoded,MAX_NBT));}
         }
@@ -81,8 +81,15 @@ public final class AnvilRegionReader implements AutoCloseable {
     }
     /** Caller must arbitrate against live capture; identity alone is not a content version. */
     public Payload load(SavedChunk expected)throws IOException{return encoded(expected).decode();}
-    public Encoded encoded(SavedChunk expected)throws IOException{
-        if(!expected.equals(identity(expected.x,expected.z)))throw new IOException("Region identity changed");
+    public Encoded encoded(SavedChunk expected)throws IOException{return encoded(expected,true);}
+    /** Only for a frozen independent save copy or a stopped server's immutable archive.
+     * The candidate must originate from this reader's discover() result. */
+    Encoded encodedFrozen(SavedChunk expected)throws IOException{
+        if(Math.floorDiv(expected.x,32)!=rx||Math.floorDiv(expected.z,32)!=rz)throw new IllegalArgumentException("Outside region");
+        return encoded(expected,false);
+    }
+    private Encoded encoded(SavedChunk expected,boolean verify)throws IOException{
+        if(verify&&!expected.equals(identity(expected.x,expected.z)))throw new IOException("Region identity changed");
         long offset=(long)expected.sector*SECTOR;
         ByteBuffer h=ByteBuffer.allocate(5);read(h,offset);
         int length=h.getInt(),compression=h.get()&255;
@@ -97,7 +104,7 @@ public final class AnvilRegionReader implements AutoCloseable {
         }else{
             ByteBuffer data=ByteBuffer.allocate(length-1);read(data,offset+5);compressed=data.array();
         }
-        if(!expected.equals(identity(expected.x,expected.z)))throw new IOException("Region changed while reading");
+        if(verify&&!expected.equals(identity(expected.x,expected.z)))throw new IOException("Region changed while reading");
         if(codec<1||codec>3)throw new IOException("Unsupported Anvil compression "+codec);
         return new Encoded(expected,codec,compressed);
     }
