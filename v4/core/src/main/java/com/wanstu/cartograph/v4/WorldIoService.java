@@ -24,6 +24,7 @@ public final class WorldIoService {
     private volatile boolean closing;
     private volatile int archivePressure;
     public void archivePressure(int level){if(level<0||level>2)throw new IllegalArgumentException("Archive pressure");archivePressure=level;}
+    private record BootstrapAdmission(Dimension dimension,List<RegionShard.Id> ids){}
     private record ArchiveTurn(ArchiveProgress progress,boolean decoding,CompletableFuture<Void> ready){}
     private final Map<String,LiveArchiveGate> gates=new ConcurrentHashMap<>();
     private final Map<String,PresentationChanges> presentations=new ConcurrentHashMap<>();
@@ -44,7 +45,7 @@ public final class WorldIoService {
         this.root=Objects.requireNonNull(root);
         if(dimensionLimit<1||queueLimit<1)throw new IllegalArgumentException("IO limits");
         this.dimensionLimit=dimensionLimit;
-        bootstrapWorker=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(1),r->{
+        bootstrapWorker=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(2),r->{
             Thread t=new Thread(r,"cartograph-v4-shard-bootstrap");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;
         });
         archiveDecode=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(Math.max(2,dimensionLimit*2)),r->{
@@ -196,12 +197,18 @@ public final class WorldIoService {
         if(max<16||archivePressure>=2||bootstrapDimension.get()!=null)return archiveBurst(dimension,regions,minY,height,mapper,max);
         return submit(()->{
             var d=open(dimension);
-            if(++d.autoTurns%4==0||d.archive!=null&&(d.archive.decodePending()||d.archive.progress(d.dirty).discovered()))return null;
-            try{return d.cold.next(regions,d.world);}
-            catch(IOException ex){try{d.cold.close();}catch(IOException ignored){}return null;}
-        }).thenCompose(id->{
-            if(id==null||closing||archivePressure>=2)return archiveBurst(dimension,regions,minY,height,mapper,max);
-            return bootstrapShard(dimension,regions,minY,height,mapper,id,true)
+            if(++d.autoTurns%4==0||d.archive!=null&&(d.archive.decodePending()||d.archive.progress(d.dirty).discovered()))return List.<RegionShard.Id>of();
+            var ids=new LinkedHashSet<RegionShard.Id>();
+            int lanes=archivePressure==0&&max==32&&Runtime.getRuntime().availableProcessors()>=6?2:1;
+            try{
+                for(int i=0;i<lanes;i++){
+                    var id=d.cold.next(regions,d.world);if(id==null)break;ids.add(id);
+                }
+            }catch(IOException ex){try{d.cold.close();}catch(IOException ignored){}}
+            return List.copyOf(ids);
+        }).thenCompose(ids->{
+            if(ids.isEmpty()||closing||archivePressure>=2)return archiveBurst(dimension,regions,minY,height,mapper,max);
+            return bootstrapShards(dimension,regions,minY,height,mapper,ids,true)
                 .handle((count,error)->error==null?count:0)
                 .thenCompose(count->{
                     if(count==0)return archiveBurst(dimension,regions,minY,height,mapper,archivePressure>=2?Math.min(max,8):max);
@@ -214,42 +221,61 @@ public final class WorldIoService {
                 });
         });
     }
-    /** Explicit cold-shard fast path. One builder per world service; the worker
-     * receives only disk paths, immutable bounds, a thread-safe mapper and gate.
-     * Normal archive discovery remains the fallback, including after a conflict. */
+    /** Explicit single-shard fast path. */
     public CompletableFuture<Integer> bootstrapShard(String dimension,Path regions,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,RegionShard.Id id){
-        return bootstrapShard(dimension,regions,minY,height,mapper,id,false);
+        return bootstrapShards(dimension,regions,minY,height,mapper,List.of(id),false);
     }
-    private CompletableFuture<Integer> bootstrapShard(String dimension,Path regions,int minY,int height,
-            OfflineRegionBackfill.Mapper mapper,RegionShard.Id id,boolean pressureAware){
-        directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);Objects.requireNonNull(id);
+    /** At most two disjoint private builds. One dimension admission spans all
+     * workers, so the ordinary cursor cannot consume reserved candidates.
+     * Owner publishes each completed shard independently, in FIFO IO order. */
+    CompletableFuture<Integer> bootstrapShards(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,List<RegionShard.Id> ids,boolean pressureAware){
+        directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);
+        var requested=List.copyOf(ids);
+        if(requested.isEmpty()||requested.size()>2||new HashSet<>(requested).size()!=requested.size())throw new IllegalArgumentException("Bootstrap shards");
         if(closing||!bootstrapDimension.compareAndSet(null,dimension))return CompletableFuture.completedFuture(0);
         var result=new CompletableFuture<Integer>();
         submit(()->{
             var d=open(dimension);
-            if(d.world.hasShard(id)||(d.archive!=null&&d.archive.decodePending()))return null;
-            if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
-            return d;
-        }).whenComplete((d,admissionError)->{
+            if(d.archive!=null&&d.archive.decodePending())return new BootstrapAdmission(d,List.of());
+            var selected=new ArrayList<RegionShard.Id>();
+            for(var id:requested)if(!d.world.hasShard(id))selected.add(id);
+            if(!selected.isEmpty()&&d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
+            return new BootstrapAdmission(d,List.copyOf(selected));
+        }).whenComplete((admission,admissionError)->{
             if(admissionError!=null){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(admissionError);return;}
-            if(d==null||closing){bootstrapDimension.compareAndSet(dimension,null);result.complete(0);return;}
-            try{
-                bootstrapWorker.execute(()->{
-                    LiveShardBootstrap stage;
-                    try{stage=LiveShardBootstrap.build(regions,root.resolve(directory(dimension)),id,minY,height,mapper,gate(dimension),()->!closing&&(!pressureAware||archivePressure<2&&queued()<32));}
-                    catch(IOException|RuntimeException|Error ex){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(ex);return;}
-                    submit(()->{
-                        if(closing||dimensions.get(dimension)!=d||pressureAware&&archivePressure>=2)return 0;
-                        return d.archive.publishBootstrap(d.world,stage);
-                    }).whenComplete((count,error)->{
-                        Throwable failure=error;
-                        try{stage.close();}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}
-                        bootstrapDimension.compareAndSet(dimension,null);
-                        if(failure!=null)result.completeExceptionally(failure);else result.complete(count);
+            var selected=admission.ids();
+            if(selected.isEmpty()||closing){bootstrapDimension.compareAndSet(dimension,null);result.complete(0);return;}
+            // Capture the exact admitted resident instance; eviction invalidates promotion.
+            var d=admission.dimension();
+            List<CompletableFuture<Integer>> jobs=new ArrayList<>();
+            for(int i=0;i<selected.size();i++){
+                final int lane=i;var id=selected.get(i);
+                var job=new CompletableFuture<Integer>();jobs.add(job);
+                try{
+                    bootstrapWorker.execute(()->{
+                        LiveShardBootstrap stage;
+                        try{stage=LiveShardBootstrap.build(regions,root.resolve(directory(dimension)),id,minY,height,mapper,gate(dimension),
+                            ()->!closing&&(!pressureAware||archivePressure<2&&queued()<32&&(lane==0||archivePressure==0)));}
+                        catch(IOException|RuntimeException|Error ex){job.completeExceptionally(ex);return;}
+                        submit(()->{
+                            if(closing||dimensions.get(dimension)!=d||pressureAware&&(archivePressure>=2||lane>0&&archivePressure>0))return 0;
+                            return d.archive.publishBootstrap(d.world,stage);
+                        }).whenComplete((count,error)->{
+                            Throwable failure=error;
+                            try{stage.close();}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}
+                            if(failure!=null)job.completeExceptionally(failure);else job.complete(count);
+                        });
                     });
-                });
-            }catch(RejectedExecutionException ex){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(ex);}
+                }catch(RejectedExecutionException ex){job.completeExceptionally(ex);}
+            }
+            CompletableFuture.allOf(jobs.toArray(CompletableFuture[]::new)).whenComplete((v,error)->{
+                int count=0;
+                for(var job:jobs)if(!job.isCompletedExceptionally())count+=job.join();
+                bootstrapDimension.compareAndSet(dimension,null);
+                if(error!=null&&count==0)result.completeExceptionally(error);else result.complete(count);
+            });
         });
         return result;
     }
