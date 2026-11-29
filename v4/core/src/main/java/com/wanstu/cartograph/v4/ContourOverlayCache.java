@@ -36,6 +36,9 @@ public final class ContourOverlayCache implements AutoCloseable {
     private Input working;
     private CompletableFuture<Lines> future;
     private long builds;
+    private List<Input> settledInputs=List.of();
+    private boolean settledTruncated;
+    private Snapshot settledSnapshot;
     private boolean closed;
     public ContourOverlayCache(){
         this(Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"cartograph-v4-contours");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;}),true);
@@ -61,7 +64,14 @@ public final class ContourOverlayCache implements AutoCloseable {
     public Snapshot tick(List<Input> inputs){
         if(closed)throw new IllegalStateException("Closed contours");
         int count=Math.min(inputs.size(),MAX_VISIBLE);
-        var wanted=new LinkedHashSet<>(inputs.subList(0,count));
+        var prefix=inputs.subList(0,count);
+        boolean truncated=inputs.size()>count;
+        // A complete, unchanged request has already established the cache's
+        // LRU order. Never bypass a pending worker completion or halo revision.
+        if(settledSnapshot!=null&&future==null&&settledTruncated==truncated&&settledInputs.equals(prefix))
+            return settledSnapshot;
+        settledSnapshot=null;settledInputs=List.of();
+        var wanted=new LinkedHashSet<>(prefix);
         // Same geographic key with a newer center/halo invalidates older dependencies.
         Map<Key,Input> revisions=new HashMap<>();for(var in:wanted)revisions.put(in.key(),in);
         cache.keySet().removeIf(in->revisions.containsKey(in.key())&&!in.equals(revisions.get(in.key())));
@@ -89,12 +99,16 @@ public final class ContourOverlayCache implements AutoCloseable {
         if(future==null)for(Input in:wanted)if(!cache.containsKey(in)){
             working=in;future=CompletableFuture.supplyAsync(()->calculate(in),executor);break;
         }
-        return new Snapshot(ready,wanted.size(),future==null?0:1,limited,builds);
+        var snapshot=new Snapshot(ready,wanted.size(),future==null?0:1,limited,builds);
+        if(future==null&&ready.size()==wanted.size()){
+            settledInputs=List.copyOf(prefix);settledTruncated=truncated;settledSnapshot=snapshot;
+        }
+        return snapshot;
     }
     @Override public void close(){
         if(closed)return;closed=true;
         if(future!=null)future.cancel(false);
         if(owned!=null)owned.shutdownNow();
-        cache.clear();future=null;working=null;
+        cache.clear();future=null;working=null;settledInputs=List.of();settledSnapshot=null;
     }
 }

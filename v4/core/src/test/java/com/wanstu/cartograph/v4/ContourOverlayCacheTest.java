@@ -17,8 +17,17 @@ public final class ContourOverlayCacheTest{
             jobs.remove().run();
             var first=cache.tick(List.of(b));
             check(first.ready().size()==1&&first.ready().getFirst().size()>0&&first.builds()==1,"ready result");
-            for(int i=0;i<1000;i++)check(cache.tick(List.of(b)).ready().getFirst()==first.ready().getFirst(),"warm identity");
-            cache.tick(List.of());check(cache.tick(List.of(b)).builds()==1&&jobs.isEmpty(),"pan reuse");
+            for(int i=0;i<1000;i++)check(cache.tick(List.of(b))==first,"warm snapshot identity");
+            var mutable=new ArrayList<>(List.of(b));
+            check(cache.tick(mutable)==first,"equivalent mutable request");
+            mutable.clear();check(cache.tick(mutable).ready().isEmpty(),"mutated plan");
+            mutable.add(b);check(cache.tick(mutable).builds()==1&&jobs.isEmpty(),"pan reuse");
+            var repeated=new ArrayList<>(Collections.nCopies(ContourOverlayCache.MAX_VISIBLE,b));
+            var complete=cache.tick(repeated);check(!complete.limited(),"untruncated plan");
+            repeated.add(b);var truncated=cache.tick(repeated);
+            check(truncated.limited()&&truncated!=complete,"truncation invalidates snapshot");
+            check(cache.tick(repeated)==truncated,"truncated stable snapshot");
+            repeated.removeLast();check(!cache.tick(repeated).limited(),"truncation cleared");
             cache.tick(List.of(a));jobs.remove().run();
             check(cache.tick(List.of(a)).builds()==2,"changed dependency rebuild");
         }

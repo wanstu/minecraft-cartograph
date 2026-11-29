@@ -512,6 +512,8 @@ final class V4MapSession implements AutoCloseable {
     long meshUploads(){return meshes.builds();}
     long meshBytes(){return meshes.bytes();}
     private V4ContourLayer contours;
+    private List<Part> contourDependencies=List.of();
+    private List<ContourOverlayCache.Input> contourInputs=List.of();
     private V4ShorelineLayer shores;
     private V4LandformLayer landforms;
     private List<MapLandforms> landformPages=List.of();
@@ -539,17 +541,22 @@ final class V4MapSession implements AutoCloseable {
     }
     String shoreStatus(){return shores==null?"Shore off":shores.status()+(landforms==null?"":" | "+landforms.status());}
     void drawContours(GuiGraphics graphics,net.minecraft.client.gui.Font font,List<Key> visible,MapCamera camera,MapProjection projection,int width,int height,double depthScale){
-        if(!layers.visible(MapLayers.Layer.CONTOURS))return;
-        if(contours==null)contours=new V4ContourLayer();
-        Map<Key,MapRaster> exact=new LinkedHashMap<>();
-        for(var part:drawnParts)if(part.target.equals(part.patch.source()))exact.put(part.target,part.raster);
-        List<ContourOverlayCache.Input> inputs=new ArrayList<>();
-        for(var entry:exact.entrySet()){
-            Key k=entry.getKey();
-            inputs.add(new ContourOverlayCache.Input(entry.getValue(),
-                contourNeighbor(exact,k,1,0),contourNeighbor(exact,k,0,1),contourNeighbor(exact,k,1,1)));
+        if(!layers.visible(MapLayers.Layer.CONTOURS)){
+            contourDependencies=List.of();contourInputs=List.of();return;
         }
-        contours.draw(graphics,font,inputs,camera,projection,width,height,depthScale);
+        if(contours==null)contours=new V4ContourLayer();
+        if(!contourDependencies.equals(drawnParts)){
+            Map<Key,MapRaster> exact=new LinkedHashMap<>();
+            for(var part:drawnParts)if(part.target.equals(part.patch.source()))exact.put(part.target,part.raster);
+            List<ContourOverlayCache.Input> inputs=new ArrayList<>();
+            for(var entry:exact.entrySet()){
+                Key k=entry.getKey();
+                inputs.add(new ContourOverlayCache.Input(entry.getValue(),
+                    contourNeighbor(exact,k,1,0),contourNeighbor(exact,k,0,1),contourNeighbor(exact,k,1,1)));
+            }
+            contourDependencies=drawnParts;contourInputs=List.copyOf(inputs);
+        }
+        contours.draw(graphics,font,contourInputs,camera,projection,width,height,depthScale);
     }
     private MapRaster contourNeighbor(Map<Key,MapRaster> exact,Key k,int dx,int dz){
         Key neighbor=new Key(k.lod(),k.x()+dx,k.z()+dz);return exact.get(neighbor);
@@ -572,6 +579,7 @@ final class V4MapSession implements AutoCloseable {
     @Override public void close(){
         icons.close();clearSeams();
         if(contours!=null){contours.close();contours=null;}
+        contourDependencies=List.of();contourInputs=List.of();
         if(shores!=null){shores.close();shores=null;}
         if(landforms!=null){landforms.close();landforms=null;}
         shoreDependencies=List.of();shorePages=List.of();landformPages=List.of();
