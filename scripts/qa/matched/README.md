@@ -77,3 +77,9 @@ known critical errors before writing comparison.json. Logs are outside
 the fixtures. On interruption only its own child process group is stopped.
 Reverse the order with --reverse on a newly prepared pair. A single pair
 does not establish causal overhead, coverage, or settled performance.
+
+The paired launch intentionally leaves Cartograph-specific frame timing
+disabled. Use a separate diagnostic run for detailed map CPU stage logs.
+Inherited JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS and _JAVA_OPTIONS are rejected
+so hidden JVM flags cannot change the comparison. Mock orchestration tests
+validate execution ordering and manifest guards, not real client performance.

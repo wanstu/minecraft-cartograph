@@ -28,6 +28,9 @@ def foreign_java(own_pid=None):
 
 
 def host_gate():
+    for key in ("JAVA_TOOL_OPTIONS","JDK_JAVA_OPTIONS","_JAVA_OPTIONS"):
+        if os.environ.get(key,"").strip():
+            raise ValueError(f"implicit JVM options rejected: {key}")
     pids = foreign_java()
     if pids:
         raise ValueError(f"other Java processes present: {pids}")
@@ -90,14 +93,20 @@ def verify_log(path, code, mode):
     return log.splitlines()
 
 
+def launch_command(java, template, mode):
+    if mode not in ("baseline","candidate"):
+        raise ValueError("invalid QA mode")
+    cp,vm,game=template
+    return [str(java),"-Xms512M","-Xmx4G","-XX:ActiveProcessorCount=3",
+         "-Dcartograph.qa.matched="+mode,
+         "-cp",os.pathsep.join(cp),*vm,*game,
+         "--quickPlaySingleplayer","ControlledQA","--width","1024","--height","640"]
+
+
 def run_one(root, mode, log_path, java, template):
     gl=host_gate()
     log_path.with_suffix(".glxinfo.txt").write_text(gl)
-    cp,vm,game=template
-    cmd=[str(java),"-Xms512M","-Xmx4G","-XX:ActiveProcessorCount=3",
-         "-Dcartograph.qa.matched="+mode,"-Dcartograph.v4.frameTiming=true",
-         "-cp",os.pathsep.join(cp),*vm,*game,
-         "--quickPlaySingleplayer","ControlledQA","--width","1024","--height","640"]
+    cmd=launch_command(java,template,mode)
     p=None
     try:
         with log_path.open("xb") as f:
