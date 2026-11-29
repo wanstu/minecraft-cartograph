@@ -20,13 +20,23 @@ public final class RetainedGroups<K,V extends AutoCloseable> implements AutoClos
     public boolean ensure(K key,long estimate,Set<K> protectedKeys,Builder<K,V> builder){
         if(entries.containsKey(key)){entries.get(key);return true;}
         if(estimate<0||estimate>limit)return false;
-        while(bytes>limit-estimate||entries.size()>=countLimit){
-            var it=entries.entrySet().iterator();boolean removed=false;
-            while(it.hasNext()){
-                var e=it.next();if(protectedKeys.contains(e.getKey()))continue;
-                bytes-=e.getValue().bytes;dispose(e.getValue().value);it.remove();removed=true;break;
+        if(bytes>limit-estimate||entries.size()>=countLimit){
+            // Check feasibility before destroying any resident buffers. If the
+            // protected old and new draw plans cannot coexist, retain all LRU
+            // resources until the caller can release a plan and retry.
+            long remaining=bytes;
+            int count=entries.size(),victims=0;
+            for(var e:entries.entrySet()){
+                if(protectedKeys.contains(e.getKey()))continue;
+                remaining-=e.getValue().bytes;count--;victims++;
+                if(remaining<=limit-estimate&&count<countLimit)break;
             }
-            if(!removed)return false;
+            if(remaining>limit-estimate||count>=countLimit)return false;
+            var it=entries.entrySet().iterator();
+            while(victims>0&&it.hasNext()){
+                var e=it.next();if(protectedKeys.contains(e.getKey()))continue;
+                bytes-=e.getValue().bytes;dispose(e.getValue().value);it.remove();victims--;
+            }
         }
         var item=Objects.requireNonNull(builder.build(key));
         if(item.bytes<0||item.bytes>estimate){dispose(item.value);throw new IllegalStateException("Resource exceeded estimate");}

@@ -19,6 +19,24 @@ public final class RetainedGroupsTest {
         cache.retainValid(k->k.region()!=2);check(original.closed&&cache.bytes()==300,"invalid dependency removal");
         check(!cache.ensure(new Key(8,1),401,Set.of(),build),"oversize");
         cache.close();check(cache.bytes()==0&&cache.size()==0,"cleanup");
+        // A failed LOD transition must not throw away offscreen buffers before
+        // finding that the protected plans alone leave insufficient capacity.
+        try(var transition=new RetainedGroups<Key,Resource>(400,4)){
+            for(var k:List.of(a,b,c,d))check(transition.ensure(k,100,Set.of(),build),"fill");
+            var keepA=transition.get(a);var keepB=transition.get(b);
+            for(int i=0;i<1000;i++){
+                check(!transition.ensure(newA,300,Set.of(c,d),k->{throw new AssertionError("infeasible build");}),"infeasible plan");
+                check(transition.size()==4&&transition.bytes()==400&&!keepA.closed&&!keepB.closed,"failed admission preserves entire cache");
+            }
+            check(transition.get(a)==keepA&&transition.get(b)==keepB&&transition.builds()==4,"no rebuild after refused plan");
+            check(transition.ensure(newA,300,Set.of(d),k->new RetainedGroups.Item<>(new Resource(),300)),"admission after releasing plan");
+            check(transition.size()==2&&transition.bytes()==400&&keepA.closed&&keepB.closed,"exact feasible evictions");
+        }
+        try(var countBound=new RetainedGroups<Key,Resource>(1000,2)){
+            for(var k:List.of(a,b))check(countBound.ensure(k,100,Set.of(),build),"count fill");
+            check(!countBound.ensure(c,100,Set.of(a,b),build)&&countBound.size()==2,"count protection");
+            check(countBound.ensure(c,100,Set.of(b),build)&&countBound.get(a)==null,"count-only eviction");
+        }
         System.out.println("PASS: 1000 warm iterations, local dependency replacement, protected eviction, bounded bytes, cleanup");
     }
 }
