@@ -144,28 +144,31 @@ def verify_log(path, code, mode):
     return log.splitlines()
 
 
-def launch_command(java, template, mode):
+def launch_command(java, template, mode, profile="cold"):
     if mode not in ("baseline","candidate"):
         raise ValueError("invalid QA mode")
+    if profile not in ("cold","settled"):raise ValueError("invalid QA profile")
     cp,vm,game=template
     return [str(java),"-Xms512M","-Xmx4G","-XX:ActiveProcessorCount=3",
          "-Dcartograph.qa.matched="+mode,
+         *(["-Dcartograph.qa.profile=settled"] if profile=="settled" else []),
          "-cp",os.pathsep.join(cp),*vm,*game,
          "--quickPlaySingleplayer","ControlledQA","--width","1024","--height","640"]
 
 
-def run_one(root, mode, log_path, java, template):
+def run_one(root, mode, log_path, java, template, profile="cold"):
     gl=host_gate()
     log_path.with_suffix(".glxinfo.txt").write_text(gl)
-    cmd=launch_command(java,template,mode)
+    cmd=launch_command(java,template,mode,profile)
     p=None
     try:
         with log_path.open("xb") as f:
             p=subprocess.Popen(cmd,cwd=root,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
-            deadline=time.monotonic()+360
+            limit=750 if profile=="settled" else 360
+            deadline=time.monotonic()+limit
             while p.poll() is None:
                 if time.monotonic()>deadline:
-                    raise ValueError("client exceeded 360s deadline")
+                    raise ValueError(f"client exceeded {limit}s deadline")
                 if foreign_java(p.pid):
                     raise ValueError("foreign Java process appeared during QA")
                 time.sleep(1)
@@ -177,7 +180,14 @@ def run_one(root, mode, log_path, java, template):
             except subprocess.TimeoutExpired:
                 os.killpg(p.pid,signal.SIGKILL)
                 p.wait()
-    return verify_log(log_path,code,mode)
+    lines=verify_log(log_path,code,mode)
+    if profile=="settled":
+        from settled import verify_warmup, verify_settled
+        verify_warmup(lines)
+        if mode=="candidate":
+            evidence=verify_settled(lines)
+            log_path.with_suffix(".settled.json").write_text(json.dumps(evidence,indent=2)+"\n")
+    return lines
 
 
 def run(args):
@@ -195,12 +205,14 @@ def run(args):
     java=Path(args.java).resolve(strict=True)
     output.mkdir(parents=True)
     order=("candidate","baseline") if args.reverse else ("baseline","candidate")
+    profile=getattr(args,"profile","cold")
     logs={}
     for mode in order:
         verify_frozen(roots[mode],manifest,mode)
-        logs[mode]=run_one(roots[mode],mode,output/(mode+".log"),java,template)
+        logs[mode]=run_one(roots[mode],mode,output/(mode+".log"),java,template,**({"profile":profile} if profile!="cold" else {}))
     result=compare(logs["baseline"],logs["candidate"])
     result["order"]=order
+    result["profile"]=profile
     result["note"]+=" One matched pair, not reversed-order or long-term acceptance."
     (output/"comparison.json").write_text(json.dumps(result,indent=2)+"\n")
     return result
@@ -215,6 +227,7 @@ def main():
     parser.add_argument("--vm-args",required=True)
     parser.add_argument("--game-args",required=True)
     parser.add_argument("--reverse",action="store_true")
+    parser.add_argument("--profile",choices=("cold","settled"),default="cold")
     parser.add_argument("--idle-gradle-pid",type=int,help="explicit idle daemon; any new build invalidates run")
     args=parser.parse_args()
     def interrupted(signum,frame):

@@ -25,6 +25,7 @@ public final class MatchedPerformanceQa {
     private static final long SECOND=1_000_000_000L;
     private static final String MAP="com.wanstu.cartograph.v4.neoforge.V4MapScreen";
     private final boolean candidate;
+    private final long warmupSeconds;
     private final long started=System.nanoTime();
     private int stage=-1;
     private long phaseStart, previousFrame;
@@ -38,6 +39,12 @@ public final class MatchedPerformanceQa {
         if (!mode.equals("baseline") && !mode.equals("candidate"))
             throw new IllegalStateException("QA mode required");
         candidate=mode.equals("candidate");
+        String profile=System.getProperty("cartograph.qa.profile","cold");
+        warmupSeconds=switch(profile){
+            case "cold" -> 30;
+            case "settled" -> 360;
+            default -> throw new IllegalStateException("Unknown QA profile");
+        };
         var root=FMLPaths.GAMEDIR.get().toAbsolutePath().normalize();
         if (!root.getFileName().toString().startsWith("cartograph-matched-qa-")
                 || !Files.isRegularFile(root.resolve(".disposable-cartograph-qa")))
@@ -68,7 +75,7 @@ public final class MatchedPerformanceQa {
         Minecraft mc=Minecraft.getInstance();
         try {
             long now=System.nanoTime();
-            if(now-started>300*SECOND)throw new IllegalStateException("QA timeout stage="+stage);
+            if(now-started>(warmupSeconds+270)*SECOND)throw new IllegalStateException("QA timeout stage="+stage);
             if(mc.player==null||mc.getSingleplayerServer()==null){
                 if(stage>=0)throw new IllegalStateException("world disconnected");
                 return;
@@ -80,13 +87,14 @@ public final class MatchedPerformanceQa {
                     candidate?"candidate":"baseline",GL11.glGetString(GL11.GL_RENDERER),
                     mc.options.renderDistance().get(),mc.options.simulationDistance().get(),
                     mc.options.framerateLimit().get(),mc.options.enableVsync().get());
+                LOG.info("MATCHED-QA warmup seconds={}",warmupSeconds);
                 begin(0,null);return;
             }
             long elapsed=now-phaseStart;
             switch(stage){
                 case 0 -> {
                     if(!world(mc))throw new IllegalStateException("warmup UI interrupted");
-                    if(elapsed>=30*SECOND)begin(1,"world-first");
+                    if(elapsed>=warmupSeconds*SECOND)begin(1,"world-first");
                 }
                 case 1 -> {
                     if(!world(mc))throw new IllegalStateException("world-first interrupted");

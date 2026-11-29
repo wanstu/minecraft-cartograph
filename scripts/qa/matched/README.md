@@ -94,3 +94,24 @@ start identity, and last logged idle marker, and monitors new log bytes for
 any build start throughout both runs. Other Java processes remain forbidden.
 This is not permission to stop the daemon or to run concurrent builds.
 Generated launcher argument-file comments are stripped before execution.
+
+### Settled acquisition profile
+
+Build the updated independent observer and prepare a new frozen pair using
+the same formal production artifact. Use `run_pair.py --profile settled --reverse`
+with the ordinary native launcher arguments and a wrapper timeout of at least
+1530 seconds (each client has a 750-second deadline). Both groups get the same
+360-second warmup followed by the existing three 20-second windows. Candidate
+first avoids spending a baseline run on a candidate that fails the quiet gate.
+The default cold profile still uses a 30-second warmup.
+
+A long warmup alone is not a stability result. The settled profile validates
+the logged actual warmup duration, then requires at least three quiet production
+counter samples before the first measurement, continuing through all three
+windows. Each observed dimension must have zero dirty/inactive backlog, fully
+discovered archive, zero source errors/conflicts, and only proto deferrals.
+Active count, dirty-start and archive-commit counters must stay unchanged.
+Every window must contain a sample, and gaps must be at most 25 seconds.
+Periodic review and deferred proto chunks are allowed. The gate is sampled
+evidence, not a proof of zero background activity; if it fails, keep the
+logs and do not label the run settled or generate a settled comparison.
