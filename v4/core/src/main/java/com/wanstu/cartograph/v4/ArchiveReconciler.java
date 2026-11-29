@@ -39,10 +39,11 @@ final class ArchiveReconciler implements AutoCloseable {
     private final int minY,height;
     private final OfflineRegionBackfill.Mapper mapper;
     private final SourceFingerprints fingerprints;
+    private final ArchiveResumeHint resumeHint;
     private final StructureIndex structures;
     private final Runnable structureChanged;
     private SavedArchiveCursor cursor;
-    private boolean discovered;
+    private boolean discovered,resumeCleared;
     private boolean singleDirtyTurn=true;
     private static final int MAX_FAILED_REGIONS=256;
     private final Set<Path> failedRegions=new LinkedHashSet<>();
@@ -89,7 +90,7 @@ final class ArchiveReconciler implements AutoCloseable {
     ArchiveReconciler(Path regions,Path index,int minY,int height,OfflineRegionBackfill.Mapper mapper,StructureIndex structures,Runnable structureChanged,java.util.function.LongSupplier clock)throws IOException{
         this.clock=Objects.requireNonNull(clock);
         this.regions=regions;this.minY=minY;this.height=height;this.mapper=Objects.requireNonNull(mapper);this.structures=structures;this.structureChanged=structureChanged;
-        fingerprints=new SourceFingerprints(index);
+        fingerprints=new SourceFingerprints(index);resumeHint=new ArchiveResumeHint(index);
     }
     Progress progress(SavedDirtyIndex dirty){return new Progress(decoded,unchanged,committed,deferred,errors,discovered&&pending==null,dirty.size(),dirty.waitingActive(),lastSourceError,protectedConflicts,lastConflict,sourceChanges);}
     private Candidate dirty(SavedDirtyIndex.Work w){
@@ -150,12 +151,13 @@ final class ArchiveReconciler implements AutoCloseable {
                     if(rescan){
                         // Only known absence counts as empty; inaccessible sources remain retryable.
                         if(Files.notExists(regions))discovered=true;
-                        else cursor=new SavedArchiveCursor(regions);
+                        else cursor=new SavedArchiveCursor(regions,resumeHint.snapshot());
                     }else cursor=new SavedArchiveCursor(failedRegions);
                     failedRegions.clear();rescan=false;
                 }
                 if(cursor!=null){
                     var step=cursor.step(2,max-candidates.size());
+                    resumeHint.enumerated(step.enumeratedRegions());
                     errors+=step.failedRegions().size();
                     if(!step.failedRegions().isEmpty())lastSourceError=cursor.lastFailure();
                     for(Path path:step.failedRegions()){
@@ -335,6 +337,7 @@ final class ArchiveReconciler implements AutoCloseable {
             // Only a durable geographic commit, or an exact matching source, may clear work.
             settle(dirty,batch);
             if(sinceFlush>=128||discovered){fingerprints.flush();sinceFlush=0;}
+            if(discovered&&!resumeCleared){resumeHint.clear();resumeCleared=true;}
             return progress(dirty);
         }finally{
             batch.release();
@@ -365,6 +368,6 @@ final class ArchiveReconciler implements AutoCloseable {
     }
     @Override public void close()throws IOException{
         if(pending!=null){pending.release();pending.jobs.forEach(f->f.cancel(false));pending=null;}
-        try{if(cursor!=null)cursor.close();}finally{fingerprints.flush();}
+        try{if(cursor!=null)cursor.close();}finally{try{fingerprints.flush();}finally{resumeHint.flush();}}
     }
 }
