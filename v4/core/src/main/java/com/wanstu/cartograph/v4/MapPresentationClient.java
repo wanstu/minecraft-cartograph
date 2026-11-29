@@ -32,6 +32,13 @@ public final class MapPresentationClient implements AutoCloseable {
         var delta=changes.since(seen);seen=delta.sequence();
         if(delta.reset()){
             if(!cache.isEmpty())revision++;cache.clear();retry.clear();for(Pending p:pending.values())p.obsolete=true;
+        }else if(!delta.shards().isEmpty()){
+            // Check bounded resident/in-flight sets, never enumerate all fine
+            // pages of a newly published shard on the render thread.
+            int before=cache.size();cache.keySet().removeIf(delta::affects);
+            revision+=before-cache.size();
+            retry.keySet().removeIf(delta::affects);
+            for(var e:pending.entrySet())if(delta.affects(e.getKey()))e.getValue().obsolete=true;
         }else for(Key key:delta.keys()){
             if(cache.remove(key)!=null)revision++;retry.remove(key);Pending p=pending.get(key);if(p!=null)p.obsolete=true;
         }

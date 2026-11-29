@@ -182,7 +182,7 @@ public final class WorldGeography {
     }
     private void registerFresh(RegionShard.Id id,FreshRegionBuilder.Result result){
         published.add(id);
-        if(result.chunks()>0)changes.reset();
+        if(result.chunks()>0)changes.published(id);
         // Invalidate only resident pages intersecting the new shard.
         var it=pages.entrySet().iterator();
         while(it.hasNext()){
@@ -199,15 +199,16 @@ public final class WorldGeography {
         if(!published.contains(id))throw new IOException("Fresh shard must be published first");
         var shard=open(id);
         int writes;
-        try{writes=shard.updateChunks(chunks,keys->{for(Key key:keys)overview.invalidate(key);});}
+        // The pyramid already computed the exact changed pages, including
+        // unchanged ancestors and no-op chunks excluded from the write set.
+        List<Key> changed=new ArrayList<>();
+        try{writes=shard.updateChunks(chunks,keys->{
+            for(Key key:keys)overview.invalidate(key);
+            changed.addAll(keys);
+        });}
         catch(IOException e){failure=e;clearPresentationCache();throw e;}
         if(writes==0)return 0;
-        Set<Key> changed=new HashSet<>();
-        for(var chunk:chunks)for(int lod=0;lod<=10;lod++){
-            int cellX=Math.floorDiv(Math.multiplyExact(chunk.x(),16),1<<lod);
-            int cellZ=Math.floorDiv(Math.multiplyExact(chunk.z(),16),1<<lod);
-            Key key=Key.of(new GeographicPyramid.Cell(lod,cellX,cellZ));
-            changed.add(key);
+        for(Key key:changed){
             Cached removed=pages.remove(key);
             if(removed!=null){bytes-=removed.weight;invalidations++;}
         }
