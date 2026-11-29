@@ -89,6 +89,33 @@ final class V4MapScreen extends Screen {
         long drawn=System.nanoTime();
         session.recordWork(drawn-mapStarted);
         labelLayout.begin(hud());pendingLabels.clear();
+        // These passes only enqueue GUI rectangles and atlas icons. Preserve
+        // rectangle order (including overlapping regions), then submit icons.
+        graphics.drawManaged(()->drawMapSymbols(graphics,mouseX,mouseY,partialTick));
+        session.icons.flush(graphics);
+        drawMapLabels(graphics);
+        session.drawContourLabels(graphics,camera,projection,width,height,hud(),labelLayout);
+        var ui=ui();int mx=(int)Math.floor(ui.logical(mouseX)),my=(int)Math.floor(ui.logical(mouseY));
+        graphics.flush();graphics.pose().pushPose();
+        try{
+            graphics.pose().scale((float)ui.scale(),(float)ui.scale(),1);
+            drawHud(graphics,mx,my,ui.width(),ui.height());
+            // Finish the HUD's deferred text before drawing opaque modal/popover backgrounds.
+            session.icons.flush(graphics);graphics.flush();
+            graphics.pose().translate(0,0,100);
+            layerPanel.render(graphics,font,ui.width(),ui.height(),mx,my);
+            viewPanel.render(graphics,font,ui.width(),ui.height(),mx,my,session.style,camera,selectingRegion);
+            displayPanel.render(graphics,font,ui.width(),ui.height(),mx,my,ui.scale());
+            graphics.flush();graphics.pose().translate(0,0,100);
+            contextMenu.render(graphics,font,ui.width(),ui.height(),mx,my,session.icons);
+            session.icons.flush(graphics);graphics.flush();
+        }finally{graphics.pose().popPose();}
+        if(frameTiming!=null){
+            var stats=frameTiming.frame(frameStarted,mapStarted,prepared,drawn,System.nanoTime());
+            if(stats!=null)TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
+        }
+    }
+    private void drawMapSymbols(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         drawRegions(graphics,mouseX,mouseY);
         if(minecraft!=null&&minecraft.player!=null){
             var player=minecraft.player;
@@ -118,28 +145,6 @@ final class V4MapScreen extends Screen {
         }
         drawMarkers(graphics);
         drawStructures(graphics);
-        session.icons.flush(graphics);
-        drawMapLabels(graphics);
-        session.drawContourLabels(graphics,camera,projection,width,height,hud(),labelLayout);
-        var ui=ui();int mx=(int)Math.floor(ui.logical(mouseX)),my=(int)Math.floor(ui.logical(mouseY));
-        graphics.flush();graphics.pose().pushPose();
-        try{
-            graphics.pose().scale((float)ui.scale(),(float)ui.scale(),1);
-            drawHud(graphics,mx,my,ui.width(),ui.height());
-            // Finish the HUD's deferred text before drawing opaque modal/popover backgrounds.
-            session.icons.flush(graphics);graphics.flush();
-            graphics.pose().translate(0,0,100);
-            layerPanel.render(graphics,font,ui.width(),ui.height(),mx,my);
-            viewPanel.render(graphics,font,ui.width(),ui.height(),mx,my,session.style,camera,selectingRegion);
-            displayPanel.render(graphics,font,ui.width(),ui.height(),mx,my,ui.scale());
-            graphics.flush();graphics.pose().translate(0,0,100);
-            contextMenu.render(graphics,font,ui.width(),ui.height(),mx,my,session.icons);
-            session.icons.flush(graphics);graphics.flush();
-        }finally{graphics.pose().popPose();}
-        if(frameTiming!=null){
-            var stats=frameTiming.frame(frameStarted,mapStarted,prepared,drawn,System.nanoTime());
-            if(stats!=null)TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
-        }
     }
     private static String tr(String key,Object... args){return Component.translatable("cartograph_v4.hud."+key,args).getString();}
     private void activate(Action action){
@@ -270,18 +275,35 @@ final class V4MapScreen extends Screen {
             }
         }
     }
+    private record VisibleLabel(TextLabel label,String name,int halfW,int halfH,int centerY){}
+    private final List<VisibleLabel> visibleLabels=new ArrayList<>(144);
     private void drawMapLabels(GuiGraphics g){
+        visibleLabels.clear();
         pendingLabels.sort(Comparator.comparingInt(TextLabel::priority));
+        double scale=session.display.labels();
         for(var label:pendingLabels){
             String name=font.plainSubstrByWidth(label.text(),120);
-            double scale=session.display.labels();
             int halfW=(int)Math.ceil(font.width(name)*scale/2)+2,halfH=(int)Math.ceil(font.lineHeight*scale/2)+1,centerY=label.y()+halfH;
             if(name.isEmpty()||!labelLayout.reserve(label.x(),centerY,halfW,halfH))continue;
-            g.fill(label.x()-halfW,centerY-halfH,label.x()+halfW+1,centerY+halfH+1,0x981b2329);
-            g.pose().pushPose();
-            try{g.pose().translate(label.x(),label.y()+1,0);g.pose().scale((float)scale,(float)scale,1);g.drawCenteredString(font,name,0,0,label.color());}
-            finally{g.pose().popPose();}
+            visibleLabels.add(new VisibleLabel(label,name,halfW,halfH,centerY));
         }
+        if(visibleLabels.isEmpty())return;
+        // Reserved label bounds are disjoint, so backgrounds and glyphs can
+        // be submitted in two batches without changing their layering.
+        g.drawManaged(()->{
+            for(var v:visibleLabels){
+                int x=v.label.x(),y=v.centerY;
+                g.fill(x-v.halfW,y-v.halfH,x+v.halfW+1,y+v.halfH+1,0x981b2329);
+            }
+        });
+        g.drawManaged(()->{
+            for(var v:visibleLabels){
+                var label=v.label;
+                g.pose().pushPose();
+                try{g.pose().translate(label.x(),label.y()+1,0);g.pose().scale((float)scale,(float)scale,1);g.drawCenteredString(font,v.name,0,0,label.color());}
+                finally{g.pose().popPose();}
+            }
+        });
     }
     void beginRegion(){selectingRegion=true;regionCorner=null;setCamera(camera.withAngles(camera.yawDegrees(),90));}
     void centerRegion(NamedRegion r){setCamera(new MapCamera(r.centerX(),camera.y(),r.centerZ(),camera.pixelsPerBlock(),camera.yawDegrees(),90));}
