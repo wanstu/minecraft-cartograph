@@ -126,6 +126,7 @@ public final class SavedChunkSurface {
                 sections[slot]=new Section(states,si,biomes,bi);
             }
             Column[] columns=new Column[256];
+            Column previous=null;
             for(int i=0;i<256;i++){
                 int top=tops[i],r=relief.at(i),f=floor.at(i);
                 if(top<0||top>height||r<0||r>height||f<0||f>height)throw new IOException("Heightmap range");
@@ -136,8 +137,14 @@ public final class SavedChunkSurface {
                 String state=s.state(x,y,z);
                 String biome=s.biome(x,y,z);
                 if(biome==null)throw new IOException("Missing surface biome");
-                columns[i]=new Column(state,biome,y,r==0?GeographicPyramid.UNKNOWN_HEIGHT:minY+r-1,
-                    f==0?GeographicPyramid.UNKNOWN_HEIGHT:minY+f-1);
+                int reliefY=r==0?GeographicPyramid.UNKNOWN_HEIGHT:minY+r-1;
+                int floorY=f==0?GeographicPyramid.UNKNOWN_HEIGHT:minY+f-1;
+                // Adjacent identical immutable facts may share one object. Use
+                // palette identity as a cheap conservative test, not an estimate.
+                if(previous==null||previous.surfaceY()!=y||previous.reliefY()!=reliefY||
+                    previous.oceanFloorY()!=floorY||previous.material()!=state||previous.biome()!=biome)
+                    previous=new Column(state,biome,y,reliefY,floorY);
+                columns[i]=previous;
             }
             return new Snapshot(expectedX,expectedZ,version,columns,starts(root,expectedX,expectedZ));
         }catch(IllegalArgumentException|ArithmeticException e){throw new IOException("Invalid chunk NBT",e);}

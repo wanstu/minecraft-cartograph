@@ -19,6 +19,9 @@ public final class SavedChunkSurfaceTest{
     static byte[] fixture()throws IOException{return fixture("minecraft:full",-2,3);}
     static byte[] fixture(String status)throws IOException{return fixture(status,-2,3);}
     static byte[] fixture(String status,int x,int z)throws IOException{
+        return fixture(status,x,z,false);
+    }
+    static byte[] fixture(String status,int x,int z,boolean uniform)throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(bytes)){
             tag(out,10,"");
@@ -38,9 +41,9 @@ public final class SavedChunkSurfaceTest{
             tag(out,10,"Properties");str(out,"snowy","false");end(out);end(out);
             str(out,"Name","test:ordered");
             tag(out,10,"Properties");str(out,"z","2");str(out,"a","1");end(out);end(out);
-            longs(out,"data",pack(4,4096,i->i&1));end(out);
+            longs(out,"data",pack(4,4096,i->uniform?0:i&1));end(out);
             tag(out,10,"biomes");tag(out,9,"palette");out.writeByte(8);out.writeInt(2);out.writeUTF("minecraft:plains");out.writeUTF("minecraft:river");
-            longs(out,"data",pack(1,64,i->i&1));end(out);end(out);end(out);
+            longs(out,"data",pack(1,64,i->uniform?0:i&1));end(out);end(out);end(out);
         }
         return bytes.toByteArray();
     }
@@ -115,6 +118,9 @@ public final class SavedChunkSurfaceTest{
             check(Arrays.equals(first.columns(),decoder.decodeSurface(identity,3,padded,11,bytes.length,-16,16).columns()),"raw slice surface parity");
         }
         var s=SavedChunkSurface.decode(bytes,-2,3,-16,16);
+        var flat=SavedChunkSurface.decode(fixture("minecraft:full",-2,3,true),-2,3,-16,16);
+        check(flat.column(0)==flat.column(1)&&flat.column(0)==flat.column(254)&&flat.column(255)==null,"immutable identical column reuse preserves unknown coverage");
+        check(s.column(0)!=s.column(1),"distinct material facts must not alias");
         var c=s.columns();
         check(c[0].material().equals("minecraft:grass_block[snowy=false]")&&c[0].biome().equals("minecraft:plains"),"first palette");
         check(c[1].material().equals("test:ordered[a=1,z=2]")&&c[4].biome().equals("minecraft:river"),"state properties and biome indices");
