@@ -194,7 +194,8 @@ public final class CartographV4Dev {
             gate=io.gate(key);
             regions=DimensionType.getStorageFolder(level.dimension(),level.getServer().getWorldPath(LevelResource.ROOT)).resolve("region");
             minY=level.getMinBuildHeight();height=level.getHeight();
-            scheduler=new ActiveChunkScheduler(t->MinecraftSurfaceFacts.begin(level,t),12000,20,8);
+            var liveKeys=new MinecraftSurfaceFacts.LiveKeys();
+            scheduler=new ActiveChunkScheduler(t->MinecraftSurfaceFacts.begin(level,t,liveKeys),12000,20,8);
             pump=new CapturePump(scheduler,(x,z,columns)->{
                 LevelChunk loaded=level.getChunkSource().getChunkNow(x,z);
                 List<StructureIndex.Start> starts=null;

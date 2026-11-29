@@ -116,14 +116,18 @@ final class MinecraftSurfaceFacts {
         }
         return FreshRegionBuilder.Columns.takeOwnership(features,surface,ground,depth,red,green,blue);
     }
-    static CapturePump.Capture begin(ServerLevel level,CapturePump.Ticket ticket){
+    /** Owned by one server dimension; keys are immutable canonical registry states.
+     * No terrain, map color, or coordinates are cached across chunks. */
+    static final class LiveKeys{
+        final IdentityFactCache<BlockState,String> materials=new IdentityFactCache<>(2048);
+        final IdentityFactCache<ResourceLocation,String> biomes=new IdentityFactCache<>(256);
+    }
+    static CapturePump.Capture begin(ServerLevel level,CapturePump.Ticket ticket,LiveKeys keys){
         if(!level.getServer().isSameThread())throw new IllegalStateException("Server thread required");
         LevelChunk chunk=level.getChunkSource().getChunkNow(ticket.chunkX(),ticket.chunkZ());
         if(chunk==null)return null;
         return new CapturePump.Capture(){
             final BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
-            final IdentityHashMap<BlockState,String> keys=new IdentityHashMap<>();
-            final Map<ResourceLocation,String> biomes=new HashMap<>();
             final CaptureFactCache facts=new CaptureFactCache();
             public boolean valid(){return level.getChunkSource().getChunkNow(ticket.chunkX(),ticket.chunkZ())==chunk;}
             public RegionPageStore.Entry column(int i){
@@ -137,9 +141,9 @@ final class MinecraftSurfaceFacts {
                 // Raw quart biome from the observed chunk, exactly as stored in its NBT.
                 // Level.getBiome interpolates across neighboring quart cells and may
                 // disagree with a frozen save even when the terrain has not changed.
-                String biome=biomes.computeIfAbsent(chunk.getNoiseBiome(Math.floorDiv(pos.getX(),4),
+                String biome=keys.biomes.get(chunk.getNoiseBiome(Math.floorDiv(pos.getX(),4),
                     Math.floorDiv(y,4),Math.floorDiv(pos.getZ(),4)).unwrapKey().orElseThrow().location(),ResourceLocation::toString);
-                String material=keys.computeIfAbsent(state,MinecraftSurfaceFacts::material);
+                String material=keys.materials.get(state,MinecraftSurfaceFacts::material);
                 MapColor color=state.getMapColor(EmptyBlockGetter.INSTANCE,pos);
                 int depth=color==MapColor.WATER&&floor>=min?Math.max(0,y-floor):0;
                 var terrain=terrain(color);
