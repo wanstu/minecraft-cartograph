@@ -193,26 +193,34 @@ final class V4MapScreen extends Screen {
     private void drawHud(GuiGraphics g,int mx,int my,int width,int height){
         long hudStarted=frameTiming==null?0:System.nanoTime();
         var layout=hud();
-        panel(g,layout.header(),0xef192329);panel(g,layout.status(),0xe9192329);
+        var d=layout.debug();
+        // The three panel bounds are disjoint in normal layouts; on tiny
+        // layouts debug is disabled. Keep their original rectangle order.
+        g.drawManaged(()->{
+            panel(g,layout.header(),0xef192329);panel(g,layout.status(),0xe9192329);
+            if(d.w()>0)panel(g,d,0xf3212e37);
+        });
         int available=Math.max(1,width-38);
-        g.drawString(font,font.plainSubstrByWidth("Cartograph  |  "+session.dimension,available),8,5,0xffecf2f5);
         String coords=tr("center_coords",(int)Math.floor(camera.x()),(int)Math.floor(camera.z()));
         String style=tr("style."+session.style.name().toLowerCase(Locale.ROOT));
-        g.drawString(font,font.plainSubstrByWidth(coords+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"°",available),8,18,0xffbacbd4);
         String status=selectingRegion?tr(regionCorner==null?"first_corner":"second_corner"):
             session.markers.error!=null?session.markers.error:session.regions.error!=null?session.regions.error:
             session.markers.busy()||session.regions.busy()?tr("loading"):plan.lod()>=7?tr("overview_hint"):tr("hint");
-        if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,0xffc7d6df);
-        var d=layout.debug();
-        if(d.w()>0){
-            panel(g,d,0xf3212e37);
-            String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
-                "Draw "+session.drawCalls()+" | quads "+session.quads(),
-                "Tex "+session.uploads()+" | mesh "+session.meshUploads()+" | "+session.pressureStatus(),
-                session.contourStatus()+" | "+session.shoreStatus(),structureStatus,
-                picked==null?"Pick —":"Pick "+(int)Math.floor(picked.world().x())+" "+(int)Math.floor(picked.world().y())+" "+(int)Math.floor(picked.world().z())+" | LOD "+picked.lod()};
-            for(int i=0;i<lines.length&&i*11+14<=d.h();i++)g.drawString(font,font.plainSubstrByWidth(lines[i],Math.max(1,d.w()-12)),d.x()+6,d.y()+5+i*11,0xffc3d4df);
-        }
+        // Batch glyph submissions only after opaque/translucent panels have
+        // finished. Do not cross the toolbar icon shader or popover layers.
+        g.drawManaged(()->{
+            g.drawString(font,font.plainSubstrByWidth("Cartograph  |  "+session.dimension,available),8,5,0xffecf2f5);
+            g.drawString(font,font.plainSubstrByWidth(coords+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"°",available),8,18,0xffbacbd4);
+            if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,0xffc7d6df);
+            if(d.w()>0){
+                String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
+                    "Draw "+session.drawCalls()+" | quads "+session.quads(),
+                    "Tex "+session.uploads()+" | mesh "+session.meshUploads()+" | "+session.pressureStatus(),
+                    session.contourStatus()+" | "+session.shoreStatus(),structureStatus,
+                    picked==null?"Pick —":"Pick "+(int)Math.floor(picked.world().x())+" "+(int)Math.floor(picked.world().y())+" "+(int)Math.floor(picked.world().z())+" | LOD "+picked.lod()};
+                for(int i=0;i<lines.length&&i*11+14<=d.h();i++)g.drawString(font,font.plainSubstrByWidth(lines[i],Math.max(1,d.w()-12)),d.x()+6,d.y()+5+i*11,0xffc3d4df);
+            }
+        });
         // GuiGraphics normally flushes each fill; renderOutline issues four fills.
         // All toolbar backgrounds/borders use the same GUI render type and pose.
         // Preserve their original order, and finish them before the icon atlas
