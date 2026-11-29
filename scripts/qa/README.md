@@ -46,3 +46,23 @@ criteria and counter stability hold. Neither status proves full world coverage.
 The CLI exit code continues to use the stricter archive_idle criterion.
 When available, deferred is included in counter stability to reject ongoing
 unsuccessful retry activity.
+
+## Private accelerated display (Linux QA)
+
+Use private-gpu-display.sh with an extracted Weston 13 package root, a new
+log directory and optionally a command. It starts a headless compositor
+and authenticated Xwayland :139 (1024x640), rejects a pre-existing display
+or software GL, checks XTEST availability and cleans up its own processes.
+Without a command it performs a bounded glxgears drawing smoke:
+
+    timeout --kill-after=10s 30s scripts/qa/private-gpu-display.sh \
+        build/private-gpu-probe/root build/private-gpu-probe/new-test
+
+DADM probe dependencies were downloaded using apt-get download and
+extracted using dpkg-deb -x into the project build directory only. Weston
+13, libweston-13-0, libaml0t64, libfreerdp2-2t64, libfreerdp-server2-2t64,
+libneatvnc0, libseat1, libwinpr2-2t64 and libxcb-composite0 were extracted.
+Do not install system packages or switch the existing desktop. Guard the
+Minecraft runner against other JVMs. It must reuse the supplied DISPLAY
+and XAUTHORITY instead of starting Xvfb or forcing LIBGL_ALWAYS_SOFTWARE.
+GLX and glxgears smoke success is not Minecraft FPS/input acceptance.
