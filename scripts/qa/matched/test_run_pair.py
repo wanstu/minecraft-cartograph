@@ -55,6 +55,21 @@ class RunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"conflicting VM"):
                 launch_template(cp,vm,game)
 
+    def test_private_display_selection(self):
+        gl=SimpleNamespace(stdout="Accelerated: yes\nOpenGL renderer string: Intel HD Graphics 4400")
+        with patch("run_pair.foreign_java",return_value=[]), \
+             patch("run_pair.Path.read_text",return_value="MemAvailable: 6291456 kB\n"), \
+             patch("run_pair.subprocess.run",return_value=gl):
+            with patch.dict(os.environ,{"DISPLAY":":140","CARTOGRAPH_QA_DISPLAY_NUMBER":"140",
+                                        "XAUTHORITY":"/tmp/private-xauth"},clear=True):
+                self.assertEqual(host_gate(),gl.stdout)
+                with patch.dict(os.environ,{"DISPLAY":":139"}):
+                    with self.assertRaisesRegex(ValueError,"private authenticated"):
+                        host_gate()
+                with patch.dict(os.environ,{"DISPLAY":":0","CARTOGRAPH_QA_DISPLAY_NUMBER":"0"}):
+                    with self.assertRaisesRegex(ValueError,"private authenticated"):
+                        host_gate()
+
     def test_implicit_jvm_options_rejected(self):
         with patch.dict(os.environ,{"JAVA_TOOL_OPTIONS":"-Dcartograph.v4.frameTiming=true"}):
             with self.assertRaisesRegex(ValueError,"implicit JVM options"):

@@ -61,7 +61,7 @@ are retained for inspection. Repeat runs require fresh independent copies.
 
 Start only when DADM has no other Java workload and at least 5 GiB available
 RAM. Use the existing private-gpu-display.sh wrapper (authenticated display
-:139, verified native GPU). Within that display run:
+:139 by default, verified native GPU). Within that display run:
 
     python3 scripts/qa/matched/run_pair.py MANIFEST NEW_RESULTS_DIR \
       --java JAVA21 --classpath DIRECT_CLASSPATH \
@@ -83,3 +83,7 @@ disabled. Use a separate diagnostic run for detailed map CPU stage logs.
 Inherited JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS and _JAVA_OPTIONS are rejected
 so hidden JVM flags cannot change the comparison. Mock orchestration tests
 validate execution ordering and manifest guards, not real client performance.
+
+If an old private display has residual socket/lock files, choose a free
+number in 130–149 with CARTOGRAPH_QA_DISPLAY_NUMBER (e.g. 140). The wrapper
+and runner require the same number and never remove another display's locks.

@@ -37,7 +37,8 @@ def host_gate():
     match = re.search(r"^MemAvailable:\s+(\d+) kB$", Path("/proc/meminfo").read_text(), re.M)
     if not match or int(match[1]) < MIN_AVAILABLE_KIB:
         raise ValueError("less than 5 GiB available memory for 4 GiB JVM")
-    if os.environ.get("DISPLAY") != ":139" or not os.environ.get("XAUTHORITY"):
+    display_number=os.environ.get("CARTOGRAPH_QA_DISPLAY_NUMBER","139")
+    if not re.fullmatch(r"13[0-9]|14[0-9]",display_number) or os.environ.get("DISPLAY") != ":"+display_number or not os.environ.get("XAUTHORITY"):
         raise ValueError("private authenticated native display required")
     if os.environ.get("LIBGL_ALWAYS_SOFTWARE") not in (None, "", "0"):
         raise ValueError("software GL forced")

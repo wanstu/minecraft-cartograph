@@ -11,7 +11,9 @@ test -x "$r/usr/bin/weston"
 test -f "$l/libweston-13/headless-backend.so"
 [[ "$r" != *[[:space:]]* ]]
 mkdir "$logs"
-display_number=139
+display_number=${CARTOGRAPH_QA_DISPLAY_NUMBER:-139}
+[[ "$display_number" =~ ^(13[0-9]|14[0-9])$ ]] || { echo "Private QA display must be 130–149" >&2; exit 2; }
+export CARTOGRAPH_QA_DISPLAY_NUMBER="$display_number"
 test ! -e "/tmp/.X11-unix/X$display_number"
 test ! -e "/tmp/.X$display_number-lock"
 runtime=$(mktemp -d /tmp/cv4gpu.XXXXXX)
