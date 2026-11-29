@@ -47,7 +47,7 @@ final class V4MapSession implements AutoCloseable {
     V4MapSession(WorldIoService io,String dimension,MapPreferences preferences,MapCamera camera){
         this.camera=camera;this.style=preferences.style();preferences.apply(layers,display);
         this.io=io;this.dimension=dimension;markers=new V4MarkerState(io,dimension);regions=new V4RegionState(io,dimension);structureView=new StructureView((b,mask)->io.structures(dimension,b,mask));
-        pages=new MapPresentationClient(io.presentationChanges(dimension),k->io.raster(dimension,k),512,4);
+        pages=MapPresentationClient.stamped(io.presentationChanges(dimension),k->io.rasterObservation(dimension,k),512,4);
     }
     private Plane ensureAtlas(){
         Plane plane=planes.get(style);if(plane!=null)return plane;

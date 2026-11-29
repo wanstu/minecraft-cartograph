@@ -7,22 +7,30 @@ import static com.wanstu.cartograph.v4.RegionPageStore.Key;
 
 /** Render-thread-owned, nonblocking CPU page residency. No world or filesystem calls. */
 public final class MapPresentationClient implements AutoCloseable {
-    private static final class Pending{
-        final CompletableFuture<MapRaster> future;
-        boolean obsolete;
-        Pending(CompletableFuture<MapRaster> future){this.future=future;}
+    /** Journal sequence observed on the geographic owner when this raster was read. */
+    public record Observation(MapRaster raster,long sequence){
+        public Observation{Objects.requireNonNull(raster);if(sequence<0)throw new IllegalArgumentException("Observation sequence");}
     }
     public record Metrics(int resident,int pending,long requests,long accepted,long discarded,long failures){}
     private final PresentationChanges changes;
-    private final Function<Key,CompletableFuture<MapRaster>> source;
+    private final Function<Key,CompletableFuture<Observation>> source;
     private final int capacity,concurrency;
     private final LinkedHashMap<Key,MapRaster> cache=new LinkedHashMap<>();
-    private final Map<Key,Pending> pending=new HashMap<>();
+    private final Map<Key,CompletableFuture<Observation>> pending=new HashMap<>();
     private final Map<Key,Long> retry=new HashMap<>();
     private long seen,requests,accepted,discarded,failures,frame,revision;
     private boolean closed;
     private final Thread owner=Thread.currentThread();
     public MapPresentationClient(PresentationChanges changes,Function<Key,CompletableFuture<MapRaster>> source,int capacity,int concurrency){
+        this(changes,capacity,concurrency,k->{
+            long requested=changes.sequence();
+            return source.apply(k).thenApply(raster->new Observation(raster,requested));
+        });
+    }
+    public static MapPresentationClient stamped(PresentationChanges changes,Function<Key,CompletableFuture<Observation>> source,int capacity,int concurrency){
+        return new MapPresentationClient(changes,capacity,concurrency,source);
+    }
+    private MapPresentationClient(PresentationChanges changes,int capacity,int concurrency,Function<Key,CompletableFuture<Observation>> source){
         this.changes=Objects.requireNonNull(changes);this.source=Objects.requireNonNull(source);
         if(capacity<1||concurrency<1||concurrency>capacity)throw new IllegalArgumentException("Presentation budget");
         this.capacity=capacity;this.concurrency=concurrency;seen=changes.sequence();
@@ -31,16 +39,15 @@ public final class MapPresentationClient implements AutoCloseable {
     private void synchronizeChanges(){
         var delta=changes.since(seen);seen=delta.sequence();
         if(delta.reset()){
-            if(!cache.isEmpty())revision++;cache.clear();retry.clear();for(Pending p:pending.values())p.obsolete=true;
+            if(!cache.isEmpty())revision++;cache.clear();retry.clear();
         }else if(!delta.shards().isEmpty()){
             // Check bounded resident/in-flight sets, never enumerate all fine
             // pages of a newly published shard on the render thread.
             int before=cache.size();cache.keySet().removeIf(delta::affects);
             revision+=before-cache.size();
             retry.keySet().removeIf(delta::affects);
-            for(var e:pending.entrySet())if(delta.affects(e.getKey()))e.getValue().obsolete=true;
         }else for(Key key:delta.keys()){
-            if(cache.remove(key)!=null)revision++;retry.remove(key);Pending p=pending.get(key);if(p!=null)p.obsolete=true;
+            if(cache.remove(key)!=null)revision++;retry.remove(key);
         }
     }
     private void touch(Key key){var r=cache.get(key);if(r!=null)cache.putLast(key,r);}
@@ -53,13 +60,17 @@ public final class MapPresentationClient implements AutoCloseable {
         for(Key key:wanted)touch(key);
         var it=pending.entrySet().iterator();
         while(it.hasNext()){
-            var item=it.next();Pending p=item.getValue();Key key=item.getKey();
-            if(!p.future.isDone())continue;
+            var item=it.next();var future=item.getValue();Key key=item.getKey();
+            if(!future.isDone())continue;
             it.remove();
-            if(p.obsolete||!desired.contains(key)){discarded++;continue;}
+            if(!desired.contains(key)){discarded++;continue;}
             try{
-                MapRaster raster=p.future.join();
-                if(raster==null||!key.equals(raster.key()))throw new IllegalStateException("Mismatched page");
+                Observation observed=future.join();
+                if(observed==null||!key.equals(observed.raster().key()))throw new IllegalStateException("Mismatched page");
+                // A queued read may execute AFTER an invalidation. Accept that
+                // fresh observation, but never one superseded after its read.
+                if(changes.since(observed.sequence()).affects(key)){discarded++;continue;}
+                MapRaster raster=observed.raster();
                 while(cache.size()>=capacity){var oldest=cache.keySet().iterator();oldest.next();oldest.remove();}
                 cache.put(key,raster);retry.remove(key);accepted++;revision++;
             }catch(CompletionException|IllegalStateException e){failures++;retry.put(key,frame+30);}
@@ -69,7 +80,7 @@ public final class MapPresentationClient implements AutoCloseable {
         for(Key key:wanted){
             if(pending.size()>=concurrency)break;
             if(cache.containsKey(key)||pending.containsKey(key)||retry.getOrDefault(key,0L)>frame)continue;
-            try{pending.put(key,new Pending(Objects.requireNonNull(source.apply(key))));requests++;}
+            try{pending.put(key,Objects.requireNonNull(source.apply(key)));requests++;}
             catch(RuntimeException e){failures++;retry.put(key,frame+30);}
         }
     }

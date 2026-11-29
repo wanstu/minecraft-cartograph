@@ -121,7 +121,16 @@ public final class WorldIoService {
     }
     public CompletableFuture<MapRaster> raster(String dimension,Key key){
         directory(dimension);Objects.requireNonNull(key);
-        return submit(()->MapRaster.build(open(dimension).world.read(key)));
+        return rasterObservation(dimension,key).thenApply(MapPresentationClient.Observation::raster);
+    }
+    /** Capture the journal sequence in the same serialized IO turn as the read.
+     * No later archive commit can interleave before the observation is stamped. */
+    public CompletableFuture<MapPresentationClient.Observation> rasterObservation(String dimension,Key key){
+        directory(dimension);Objects.requireNonNull(key);
+        return submit(()->{
+            var raster=MapRaster.build(open(dimension).world.read(key));
+            return new MapPresentationClient.Observation(raster,presentationChanges(dimension).sequence());
+        });
     }
     public CompletableFuture<WorldGeography.RenderPage> read(String dimension,Key key){
         directory(dimension);Objects.requireNonNull(key);
