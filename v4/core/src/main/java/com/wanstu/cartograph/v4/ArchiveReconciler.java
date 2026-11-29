@@ -328,7 +328,26 @@ final class ArchiveReconciler implements AutoCloseable {
                     if(!r.alreadyMatches)writes.add(new DiskGeographicPyramid.ChunkSnapshot(c.x,c.z,r.columns));
                 }
                 if(!writes.isEmpty()){
+                    // The geographic owner is the only writer. Record the exact
+                    // L0 pages and chunk quadrants this archive batch can alter.
+                    Map<Position,Integer> writtenPages=new LinkedHashMap<>();
+                    for(var write:writes){
+                        int px=write.x()&~1,pz=write.z()&~1;
+                        int bit=1<<((write.x()&1)+2*(write.z()&1));
+                        writtenPages.merge(new Position(px,pz),bit,(a,b)->a|b);
+                    }
+                    Map<Position,Long> before=new HashMap<>();
+                    for(var page:writtenPages.keySet())
+                        before.put(page,world.chunkPageRevision(page.x(),page.z()));
                     world.publishArchiveBatch(group.getKey(),writes);
+                    // Only carry an already valid fingerprint across a proven
+                    // untouched quadrant. Live writes and stale revisions keep
+                    // the existing conservative invalidation behavior.
+                    for(var item:writtenPages.entrySet()){
+                        var page=item.getKey();
+                        fingerprints.advanceUnchangedPage(page.x(),page.z(),before.get(page),
+                            world.chunkPageRevision(page.x(),page.z()),item.getValue());
+                    }
                 }
                 List<Ready> metadata=new ArrayList<>();
                 for(Ready r:accepted){

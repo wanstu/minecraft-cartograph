@@ -25,6 +25,19 @@ public final class SourceFingerprintsBatchTest{
             var reopened=new SourceFingerprints(root);
             for(var fact:facts)check(reopened.matches(fact.x(),fact.z(),fact.revision(),fact.hash()),"restart "+fact.x());
             check(reopened.matches(64,0,200,next),"restart second region");
+            // All four quadrants share one durable page revision. A known
+            // untouched sibling may advance, while a written or stale one may not.
+            byte[] a=new byte[32],b=new byte[32],c=new byte[32];
+            Arrays.fill(a,(byte)7);Arrays.fill(b,(byte)8);Arrays.fill(c,(byte)9);
+            reopened.recordBatch(List.of(new SourceFingerprints.Fact(-2,-2,300,a),
+                new SourceFingerprints.Fact(-1,-2,300,b),new SourceFingerprints.Fact(-2,-1,299,c)));
+            reopened.advanceUnchangedPage(-2,-2,300,301,1);
+            check(reopened.matches(-1,-2,301,b),"untouched valid sibling advanced");
+            check(!reopened.matches(-2,-2,301,a),"written quadrant not advanced");
+            check(!reopened.matches(-2,-1,301,c),"stale sibling not advanced");
+            check(!reopened.matches(-1,-1,301,a),"absent sibling not invented");
+            reopened.flush();
+            check(new SourceFingerprints(root).matches(-1,-2,301,b),"durable sibling advance");
             System.out.println("PASS: batch fingerprint update, one atomic write per dirty region, idempotence and durable reopen");
         }finally{ScaleTest.delete(root);}
     }

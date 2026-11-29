@@ -71,6 +71,22 @@ final class SourceFingerprints {
             }
         }
     }
+    /** Advance only previously verified, untouched siblings after an owner-thread
+     * archive commit. A crash before this index update merely causes a recheck.
+     * Never promote stale fingerprints or chunks included in the write batch. */
+    void advanceUnchangedPage(int x,int z,long before,long after,int writtenMask)throws IOException{
+        if((x&1)!=0||(z&1)!=0||writtenMask<=0||(writtenMask&~15)!=0)
+            throw new IllegalArgumentException("L0 page change");
+        if(before<=0||after<=0||before==after)return;
+        Page p=page(Region.of(x,z));
+        for(int i=0;i<4;i++){
+            if((writtenMask&(1<<i))!=0)continue;
+            int slot=slot(x+(i&1),z+(i>>>1));
+            if(p.revisions[slot]==before&&p.hashes[slot]!=null){
+                p.revisions[slot]=after;p.dirty=true;
+            }
+        }
+    }
     long flushCount(){return flushes;}
     void flush()throws IOException{for(var e:cache.entrySet())flush(e.getKey(),e.getValue());}
     private void flush(Region key,Page p)throws IOException{
