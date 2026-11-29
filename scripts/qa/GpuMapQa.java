@@ -52,10 +52,10 @@ final class GpuMapQa {
         if(stage==99)return;
         Minecraft mc=Minecraft.getInstance();long now=System.nanoTime();
         try{
-            if(now-started>150*SEC)throw new IllegalStateException("QA timeout "+stage);
+            if(now-started>270*SEC)throw new IllegalStateException("QA timeout "+stage);
             if(mc.player==null||mc.getSingleplayerServer()==null)return;
             if(stage==-1){
-                if(!mc.gameDirectory.toPath().toString().contains("gpu-native-e4acd64"))throw new IllegalStateException("not isolated QA");
+                if(!mc.gameDirectory.toPath().toString().contains("gpu-fullpack-0971104"))throw new IllegalStateException("not isolated QA");
                 mc.options.pauseOnLostFocus=false;
                 LOG.info("GPU-QA renderer={} vendor={} version={} renderDistance={} simDistance={}",GL11.glGetString(GL11.GL_RENDERER),GL11.glGetString(GL11.GL_VENDOR),GL11.glGetString(GL11.GL_VERSION),mc.options.renderDistance().get(),mc.options.simulationDistance().get());
                 begin(0);return;
@@ -93,6 +93,10 @@ final class GpuMapQa {
                     }
                 }
                 case 5->{
+                    if(actions==0){map.keyPressed(GLFW.GLFW_KEY_T,0,0);map.keyPressed(GLFW.GLFW_KEY_T,0,0);map.keyPressed(GLFW.GLFW_KEY_Q,0,0);actions++;}
+                    if(elapsed>=10*SEC){shot(mc,"gpu-relief");report("relief-no-readback");map.keyPressed(GLFW.GLFW_KEY_N,0,0);begin(6);}
+                }
+                case 6->{
                     if(actions==0){
                         for(int i=0;i<24;i++)map.mouseScrolled(map.width*.5,map.height*.5,0,-1);
                         actions=24;
@@ -103,7 +107,7 @@ final class GpuMapQa {
         }catch(Throwable e){LOG.error("GPU-QA FAIL stage="+stage,e);stage=99;mc.stop();}
     }
     static void render(RenderFrameEvent.Post e){
-        if(stage<1||stage>5)return;
+        if(stage<1||stage>6)return;
         Minecraft mc=Minecraft.getInstance();
         if(!(mc.screen instanceof V4MapScreen map))return;
         try{
