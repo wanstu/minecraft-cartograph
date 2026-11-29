@@ -157,6 +157,17 @@ public final class MapPresentationClient implements AutoCloseable {
     }
     public long revision(){owner();return revision;}
     public Metrics metrics(){owner();return new Metrics(cache.size(),pending.size(),requests,accepted,discarded,failures,offView,superseded,lostHistory,closedDiscarded,coalescedRetries,(int)bursts.keySet().stream().filter(this::cooling).count());}
+    /** Stop requesting pages while hidden; retain resident pages and completed
+     * observations for the next visible frame. Cancellation never interrupts IO. */
+    public void suspend(){
+        owner();if(closed)return;
+        var it=pending.entrySet().iterator();
+        while(it.hasNext()){
+            var future=it.next().getValue();
+            if(!future.isDone()&&future.cancel(false)){it.remove();discarded++;}
+        }
+        settledRevision=-1;
+    }
     @Override public void close(){
         owner();if(closed)return;closed=true;
         // Drop references immediately; the shared IO owner may finish its read jobs.

@@ -87,15 +87,25 @@ public final class WorldIoService {
         dimensions.put(key,d);return d;
     }
     private <T> CompletableFuture<T> submit(Callable<T> operation){
+        return submit(operation,false);
+    }
+    /** Only presentation reads may be dropped before execution. Never interrupt
+     * the geography owner or cancel a durable write/handoff. */
+    <T> CompletableFuture<T> submitRead(Callable<T> operation){
+        return submit(operation,true);
+    }
+    private <T> CompletableFuture<T> submit(Callable<T> operation,boolean cancellableRead){
         var result=new CompletableFuture<T>();
-        try{
-            io.execute(()->{
+        Runnable task=()->{
+                if(cancellableRead&&result.isCancelled())return;
                 if(failureCause()!=null){result.completeExceptionally(new IOException("World IO failed",failureCause()));return;}
                 try{result.complete(operation.call());}
                 catch(IOException e){recordFailure(e);result.completeExceptionally(e);}
                 catch(Exception e){result.completeExceptionally(e);}
-            });
-        }catch(RejectedExecutionException e){result.completeExceptionally(e);}
+        };
+        if(cancellableRead)result.whenComplete((value,error)->{if(result.isCancelled())io.remove(task);});
+        try{io.execute(task);}
+        catch(RejectedExecutionException e){result.completeExceptionally(e);}
         return result;
     }
     public LiveArchiveGate gate(String dimension){directory(dimension);return gates.computeIfAbsent(dimension,k->new LiveArchiveGate());}
@@ -127,7 +137,7 @@ public final class WorldIoService {
      * No later archive commit can interleave before the observation is stamped. */
     public CompletableFuture<MapPresentationClient.Observation> rasterObservation(String dimension,Key key){
         directory(dimension);Objects.requireNonNull(key);
-        return submit(()->{
+        return submitRead(()->{
             var raster=MapRaster.build(open(dimension).world.read(key));
             return new MapPresentationClient.Observation(raster,presentationChanges(dimension).sequence());
         });

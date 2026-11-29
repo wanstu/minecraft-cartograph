@@ -19,6 +19,7 @@ import org.lwjgl.glfw.GLFW;
 public final class CartographV4Client {
     private static final KeyMapping OPEN=new KeyMapping("key.cartograph_v4_dev.open",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_M,"key.categories.cartograph_v4_dev");
     private static V4MapSession session;
+    private static boolean mapVisible;
     private static final DimensionCameras CAMERAS=new DimensionCameras();
     private static V4ClientPreferences preferences;
     public CartographV4Client(IEventBus modBus){
@@ -32,7 +33,7 @@ public final class CartographV4Client {
         preferences.update(session.preferences());
         preferences.expedite();
         CAMERAS.remember(session.dimension,session.camera);
-        session.close();session=null;
+        session.pages.suspend();session.close();session=null;mapVisible=false;
     }
     private static void shutdown(GameShuttingDownEvent event){
         Minecraft mc=Minecraft.getInstance();
@@ -51,7 +52,18 @@ public final class CartographV4Client {
             releaseSession();
         }
         CAMERAS.world(server);
-        if(session!=null){session.markers.tick();session.regions.tick();preferences.update(session.preferences());}
+        if(session!=null){
+            boolean wasVisible=mapVisible;
+            boolean visible=mc.screen instanceof V4MapScreen;
+            if(mapVisible&&!visible)session.pages.suspend();
+            mapVisible=visible;
+            // Pending durable annotation receipts must still be acknowledged
+            // when the map or editor is closed.
+            if(session.markers.busy())session.markers.tick();
+            if(session.regions.busy())session.regions.tick();
+            if(visible||mc.screen instanceof V4ScaledScreen)preferences.update(session.preferences());
+            else if(wasVisible)preferences.update(session.preferences());
+        }
         preferences.tick();
         while(OPEN.consumeClick()){
             if(mc.player==null||io==null||dimension==null)continue;
@@ -62,7 +74,7 @@ public final class CartographV4Client {
                 continue;
             }
             if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
-            mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));
+            mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));mapVisible=true;
         }
     }
 }

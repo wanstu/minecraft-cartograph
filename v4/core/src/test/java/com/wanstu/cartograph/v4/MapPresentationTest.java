@@ -78,6 +78,31 @@ public final class MapPresentationTest {
         stable.tick(mutable,urgent);check(stable.get(c)!=null,"settled refresh accepted");
         stable.close();
         System.out.println("PASS: 1000 settled frames skip residency scans; mutable plans and invalidation verified");
+        // Hidden maps retain valid observations but cancel unfinished read work.
+        var hiddenFeed=new PresentationChanges();
+        Map<Key,CompletableFuture<MapPresentationClient.Observation>> hiddenWork=new HashMap<>();
+        var hidden=MapPresentationClient.stamped(hiddenFeed,k->{
+            var f=new CompletableFuture<MapPresentationClient.Observation>();hiddenWork.put(k,f);return f;
+        },4,2);
+        hidden.tick(List.of(a,b,c));
+        hiddenWork.get(a).complete(new MapPresentationClient.Observation(raster(a,1),0));
+        hidden.tick(List.of(a,b,c));
+        var saved=hidden.get(a);
+        var obsolete=hiddenWork.get(b);
+        hiddenWork.get(c).complete(new MapPresentationClient.Observation(raster(c,2),0));
+        hidden.suspend();hidden.suspend();
+        check(obsolete.isCancelled()&&hidden.metrics().pending()==1&&hidden.get(a)==saved,"hidden retains cache and completed observation only");
+        long hiddenRequests=hidden.metrics().requests();
+        hiddenFeed.changed(List.of(c));
+        hidden.tick(List.of(a,b,c));
+        check(hidden.get(a)==saved&&hidden.get(c)==null&&hidden.metrics().requests()==hiddenRequests+2,"resume refreshes cancelled and stale reads");
+        hiddenWork.get(b).complete(new MapPresentationClient.Observation(raster(b,3),hiddenFeed.sequence()));
+        hiddenWork.get(c).complete(new MapPresentationClient.Observation(raster(c,4),hiddenFeed.sequence()));
+        hidden.tick(List.of(a,b,c));
+        check(hidden.get(b)!=null&&hidden.get(c).generation()==4,"resume completes");
+        hidden.suspend();hidden.tick(List.of(a,b,c));
+        check(hidden.metrics().requests()==hiddenRequests+2&&hidden.get(a)==saved,"warm reopening no reread");
+        hidden.close();
         // Repeated session close must drop resident data and pending references
         // even if an asynchronous read completes after release.
         for(int i=0;i<1000;i++){

@@ -94,6 +94,31 @@ public final class WorldIoServiceTest {
                 }catch(ExecutionException expected){check(expected.getCause() instanceof java.io.UncheckedIOException,"marker corruption failure");}
                 check(!io.failed()&&io.raster("minecraft:overworld",Key.of(new GeographicPyramid.Cell(0,-16,0))).get(15,TimeUnit.SECONDS).surface(16)==75,"marker failure does not poison geography");
             }finally{check(io.close(15,TimeUnit.SECONDS),"close");}
+            // Block the single owner so cancellation is deterministic: queued
+            // presentation reads must disappear, but durable writes must survive.
+            var cancelIo=new WorldIoService(root.resolve("cancel-reads"),1,8);
+            var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+            var calls=new java.util.concurrent.atomic.AtomicInteger();
+            try{
+                var running=cancelIo.submitRead(()->{
+                    entered.countDown();
+                    if(!release.await(10,TimeUnit.SECONDS))throw new IllegalStateException("test release timeout");
+                    calls.incrementAndGet();return 1;
+                });
+                check(entered.await(5,TimeUnit.SECONDS),"owner entered");
+                var queuedRead=cancelIo.submitRead(()->{calls.incrementAndGet();return 2;});
+                var actualRaster=cancelIo.rasterObservation("minecraft:overworld",new Key(0,0,0));
+                var durable=cancelIo.write("minecraft:overworld",0,0,columns);
+                check(cancelIo.queued()==3,"three queued operations");
+                check(queuedRead.cancel(false)&&actualRaster.cancel(false),"cancel queued reads");
+                check(cancelIo.queued()==1,"queue capacity released immediately");
+                check(running.cancel(false),"cancel running receipt without interrupt");
+                check(durable.cancel(false),"cancel durable receipt only");
+                check(cancelIo.queued()==1,"durable operation remains queued");
+                release.countDown();
+                var verified=cancelIo.raster("minecraft:overworld",new Key(0,0,0)).get(15,TimeUnit.SECONDS);
+                check(calls.get()==1&&verified.coverage(0)==255&&!cancelIo.failed(),"running read finishes; queued reads skipped; write survives");
+            }finally{release.countDown();check(cancelIo.close(15,TimeUnit.SECONDS),"cancel test close");}
             // Deterministically reproduce the idle-worker interrupt left by
             // graceful executor shutdown, with the real fingerprint force path.
             Path flushRoot=root.resolve("shutdown-fingerprints");
