@@ -3,6 +3,7 @@ package com.wanstu.cartograph.v4;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import static com.wanstu.cartograph.v4.RegionPageStore.Key;
 
 /** Render-thread-owned, nonblocking CPU page residency. No world or filesystem calls. */
@@ -12,7 +13,7 @@ public final class MapPresentationClient implements AutoCloseable {
         public Observation{Objects.requireNonNull(raster);if(sequence<0)throw new IllegalArgumentException("Observation sequence");}
     }
     public record Metrics(int resident,int pending,long requests,long accepted,long discarded,long failures,
-                          long offView,long superseded,long lostHistory,long closedDiscarded){}
+                          long offView,long superseded,long lostHistory,long closedDiscarded,long coalescedRetries,int coolingPages){}
     private final PresentationChanges changes;
     private final Function<Key,CompletableFuture<Observation>> source;
     private final int capacity,concurrency;
@@ -22,6 +23,14 @@ public final class MapPresentationClient implements AutoCloseable {
     // Bounded by the current desired plan. Oldest-issued eligible key wins
     // within each priority tier, so a continuously changing page cannot hog it.
     private final Map<Key,Long> lastIssued=new HashMap<>();
+    // Only repeatedly superseded coarse pages are paced. Deadlines are fixed,
+    // never extended by incoming changes, so quiet periods are not required.
+    private static final int COARSE_LOD=7;
+    private static final long COALESCE_NANOS=750_000_000L;
+    private record Burst(int misses,long since){}
+    private final Map<Key,Burst> bursts=new HashMap<>();
+    private final LongSupplier clock;
+    private long now,coalescedRetries;
     private long seen,requests,accepted,discarded,failures,frame,revision,attempts;
     private long offView,superseded,lostHistory,closedDiscarded;
     private boolean closed;
@@ -30,13 +39,16 @@ public final class MapPresentationClient implements AutoCloseable {
         this(changes,capacity,concurrency,k->{
             long requested=changes.sequence();
             return source.apply(k).thenApply(raster->new Observation(raster,requested));
-        });
+        },System::nanoTime);
     }
     public static MapPresentationClient stamped(PresentationChanges changes,Function<Key,CompletableFuture<Observation>> source,int capacity,int concurrency){
-        return new MapPresentationClient(changes,capacity,concurrency,source);
+        return stamped(changes,source,capacity,concurrency,System::nanoTime);
     }
-    private MapPresentationClient(PresentationChanges changes,int capacity,int concurrency,Function<Key,CompletableFuture<Observation>> source){
-        this.changes=Objects.requireNonNull(changes);this.source=Objects.requireNonNull(source);
+    static MapPresentationClient stamped(PresentationChanges changes,Function<Key,CompletableFuture<Observation>> source,int capacity,int concurrency,LongSupplier clock){
+        return new MapPresentationClient(changes,capacity,concurrency,source,clock);
+    }
+    private MapPresentationClient(PresentationChanges changes,int capacity,int concurrency,Function<Key,CompletableFuture<Observation>> source,LongSupplier clock){
+        this.changes=Objects.requireNonNull(changes);this.source=Objects.requireNonNull(source);this.clock=Objects.requireNonNull(clock);
         if(capacity<1||concurrency<1||concurrency>capacity)throw new IllegalArgumentException("Presentation budget");
         this.capacity=capacity;this.concurrency=concurrency;seen=changes.sequence();
     }
@@ -44,7 +56,7 @@ public final class MapPresentationClient implements AutoCloseable {
     private void synchronizeChanges(){
         var delta=changes.since(seen);seen=delta.sequence();
         if(delta.reset()){
-            if(!cache.isEmpty())revision++;cache.clear();retry.clear();
+            if(!cache.isEmpty())revision++;cache.clear();retry.clear();bursts.clear();
         }else if(!delta.shards().isEmpty()){
             // Check bounded resident/in-flight sets, never enumerate all fine
             // pages of a newly published shard on the render thread.
@@ -61,11 +73,12 @@ public final class MapPresentationClient implements AutoCloseable {
     /** Urgent visible/parent keys precede speculative neighbors. */
     public void tick(List<Key> wanted,List<Key> urgent){
         owner();if(closed)throw new IllegalStateException("Presentation closed");if(wanted.size()>capacity)throw new IllegalArgumentException("View exceeds residency");
-        frame++;synchronizeChanges();
+        frame++;now=clock.getAsLong();synchronizeChanges();
         var desired=new HashSet<>(wanted);
         if(urgent.size()>wanted.size()||!desired.containsAll(urgent))throw new IllegalArgumentException("Urgent outside plan");
         retry.keySet().removeIf(k->!desired.contains(k));
         lastIssued.keySet().removeIf(k->!desired.contains(k));
+        bursts.keySet().removeIf(k->!desired.contains(k));
         for(Key key:wanted)touch(key);
         var it=pending.entrySet().iterator();
         while(it.hasNext()){
@@ -80,12 +93,22 @@ public final class MapPresentationClient implements AutoCloseable {
                 // fresh observation, but never one superseded after its read.
                 var delta=changes.since(observed.sequence());
                 if(delta.affects(key)){
-                    discarded++;if(delta.reset())lostHistory++;else superseded++;
+                    discarded++;
+                    if(delta.reset()){lostHistory++;bursts.remove(key);}
+                    else{
+                        superseded++;
+                        if(key.lod()>=COARSE_LOD){
+                            var previous=bursts.get(key);
+                            int misses=previous==null?1:2;
+                            bursts.put(key,new Burst(misses,now));
+                            if(misses==2)coalescedRetries++;
+                        }
+                    }
                     continue;
                 }
                 MapRaster raster=observed.raster();
                 while(cache.size()>=capacity){var oldest=cache.keySet().iterator();oldest.next();oldest.remove();}
-                cache.put(key,raster);retry.remove(key);accepted++;revision++;
+                cache.put(key,raster);retry.remove(key);bursts.remove(key);accepted++;revision++;
             }catch(CompletionException|IllegalStateException e){failures++;retry.put(key,frame+30);}
         }
         // Protect visible resident pages from eviction by late arrivals.
@@ -97,7 +120,7 @@ public final class MapPresentationClient implements AutoCloseable {
         while(pending.size()<concurrency){
             Key next=null;long oldest=Long.MAX_VALUE;
             for(Key key:ordered){
-                if(cache.containsKey(key)||pending.containsKey(key)||retry.getOrDefault(key,0L)>frame)continue;
+                if(cache.containsKey(key)||pending.containsKey(key)||retry.getOrDefault(key,0L)>frame||cooling(key))continue;
                 long issued=lastIssued.getOrDefault(key,0L);
                 if(issued<oldest){next=key;oldest=issued;if(oldest==0)break;}
             }
@@ -107,6 +130,10 @@ public final class MapPresentationClient implements AutoCloseable {
             catch(RuntimeException e){failures++;retry.put(next,frame+30);}
         }
     }
+    private boolean cooling(Key key){
+        var burst=bursts.get(key);
+        return burst!=null&&burst.misses()==2&&now-burst.since()<COALESCE_NANOS;
+    }
     public MapRaster get(Key key){owner();return cache.get(key);}
     /** Include resident authoritative empty pages in sparse fallback branches. */
     public void addEmptyKeys(Set<Key> keys){
@@ -114,11 +141,11 @@ public final class MapPresentationClient implements AutoCloseable {
         for(var e:cache.entrySet())if(e.getValue().empty())keys.add(e.getKey());
     }
     public long revision(){owner();return revision;}
-    public Metrics metrics(){owner();return new Metrics(cache.size(),pending.size(),requests,accepted,discarded,failures,offView,superseded,lostHistory,closedDiscarded);}
+    public Metrics metrics(){owner();return new Metrics(cache.size(),pending.size(),requests,accepted,discarded,failures,offView,superseded,lostHistory,closedDiscarded,coalescedRetries,(int)bursts.keySet().stream().filter(this::cooling).count());}
     @Override public void close(){
         owner();if(closed)return;closed=true;
         // Drop references immediately; the shared IO owner may finish its read jobs.
         // Do not interrupt the worker or cancel durable operations.
-        closedDiscarded+=pending.size();discarded+=pending.size();pending.clear();cache.clear();retry.clear();lastIssued.clear();revision++;
+        closedDiscarded+=pending.size();discarded+=pending.size();pending.clear();cache.clear();retry.clear();lastIssued.clear();bursts.clear();revision++;
     }
 }
