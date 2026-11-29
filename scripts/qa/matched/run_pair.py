@@ -101,9 +101,12 @@ def host_gate():
 def verify_frozen(root, manifest, mode):
     _, files, dirs, _ = inventory(root)
     expected=dict(manifest["files"])
+    expected_dirs=set(manifest["directories"])
     if mode=="candidate":
         expected[CANDIDATE]=manifest["candidate_jar"]
-    if files!=expected or dirs!=set(manifest["directories"]):
+        expected.update(manifest.get("candidate_cache_files",{}))
+        expected_dirs.update(manifest.get("candidate_cache_directories",[]))
+    if files!=expected or dirs!=expected_dirs:
         raise ValueError(f"{mode} changed from frozen manifest")
 
 
@@ -194,8 +197,11 @@ def run(args):
     manifest=json.loads(Path(args.manifest).read_text())
     roots={k:Path(manifest[k]) for k in ("baseline","candidate")}
     host_gate()
-    observed=preflight(roots["baseline"],roots["candidate"],manifest["candidate_jar"]["sha256"],manifest["files"][OBSERVER]["sha256"])
-    for key in ("files","directories","candidate_jar"):
+    warm=manifest.get("cold_map_cache") is False
+    observed=preflight(roots["baseline"],roots["candidate"],manifest["candidate_jar"]["sha256"],manifest["files"][OBSERVER]["sha256"],warm=warm)
+    keys=("files","directories","candidate_jar")
+    if warm:keys+=("candidate_cache_files","candidate_cache_directories","candidate_cache_bytes")
+    for key in keys:
         if observed[key]!=manifest[key]:
             raise ValueError("pair changed since preparation")
     output=Path(args.output).resolve()
@@ -213,6 +219,7 @@ def run(args):
     result=compare(logs["baseline"],logs["candidate"])
     result["order"]=order
     result["profile"]=profile
+    result["cold_map_cache"]=not warm
     result["note"]+=" One matched pair, not reversed-order or long-term acceptance."
     (output/"comparison.json").write_text(json.dumps(result,indent=2)+"\n")
     return result

@@ -115,3 +115,18 @@ Every window must contain a sample, and gaps must be at most 25 seconds.
 Periodic review and deferred proto chunks are allowed. The gate is sampled
 evidence, not a proof of zero background activity; if it fails, keep the
 logs and do not label the run settled or generate a settled comparison.
+
+### Warm-cache continuation
+
+For a previously completed, stopped, disposable matched candidate, run
+`prepare_warm.py SOURCE_CANDIDATE NEW_OUTPUT PREVIOUS_CANDIDATE_LOG`.
+The caller must verify the original game process has exited successfully and
+the log belongs to that source; a log alone cannot establish process ownership.
+The new baseline and candidate share the same saved-world bytes, settings,
+non-map JARs and observer. Only the candidate contains the formal Cartograph
+JAR and its original derived saves/ControlledQA/cartograph-v4-dev subtree.
+All cache files and directories are frozen separately and verified again before
+launch. Cold preflight rejects derived cache on either side. Warm preflight
+does not permit differences elsewhere. Original fixtures are never overwritten.
+Use the normal settled profile for warm measurement; cached geography does not
+guarantee that active-chunk validation has already finished.

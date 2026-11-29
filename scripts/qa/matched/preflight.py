@@ -12,6 +12,10 @@ PREFIX = "cartograph-matched-qa-"
 OBSERVER = "mods/cartograph-matched-qa.jar"
 CANDIDATE = "mods/Cartograph-V4-Dev-0.4.0-dev.jar"
 WORLD = "saves/ControlledQA"
+CACHE = WORLD+"/cartograph-v4-dev"
+
+def cache_entry(path):
+    return path==CACHE or path.startswith(CACHE+"/")
 SETTINGS = {"renderDistance": "32", "simulationDistance": "12", "maxFps": "60",
             "enableVsync": "false", "fullscreen": "false"}
 
@@ -94,7 +98,7 @@ def check_mods(root, files, candidate):
                 raise ValueError("observer class missing")
 
 
-def compare(baseline, candidate, expected_candidate_sha, expected_observer_sha):
+def compare(baseline, candidate, expected_candidate_sha, expected_observer_sha, *, warm=False):
     br, bf, bd, bi = inventory(baseline)
     cr, cf, cd, ci = inventory(candidate)
     if br == cr or br in cr.parents or cr in br.parents or bi & ci:
@@ -107,15 +111,29 @@ def compare(baseline, candidate, expected_candidate_sha, expected_observer_sha):
         raise ValueError("observer hash mismatch")
     check_mods(br, bf, False)
     check_mods(cr, cf, True)
-    common = {p: v for p, v in cf.items() if p != CANDIDATE}
+    cache_files={p:v for p,v in cf.items() if cache_entry(p)}
+    cache_dirs={p for p in cd if cache_entry(p)}
+    if any(cache_entry(p) for p in bf.keys()|bd):
+        raise ValueError("baseline must not contain derived map cache")
+    if warm:
+        if not cache_files or CACHE not in cache_dirs:
+            raise ValueError("warm candidate missing derived map cache")
+    elif cache_files or cache_dirs:
+        raise ValueError("cold candidate contains map cache")
+    common = {p: v for p, v in cf.items() if p != CANDIDATE and not cache_entry(p)}
+    common_dirs=cd-cache_dirs
     changed = sorted(p for p in bf.keys() | common.keys() if bf.get(p) != common.get(p))
-    if changed or bd != cd:
-        raise ValueError(f"fixture mismatch: files={changed[:20]} dirs={sorted(bd ^ cd)[:20]}")
-    return {"baseline": str(br), "candidate": str(cr),
+    if changed or bd != common_dirs:
+        raise ValueError(f"fixture mismatch: files={changed[:20]} dirs={sorted(bd ^ common_dirs)[:20]}")
+    result = {"baseline": str(br), "candidate": str(cr),
             "common_files": len(bf), "common_bytes": sum(v["bytes"] for v in bf.values()),
             "candidate_jar": cf[CANDIDATE], "settings": SETTINGS,
             "directories": sorted(bd), "files": bf,
             "note": "Preflight only: stop both games, separately verify all mod IDs, launch arguments, GPU/display, runtime logs and final saves."}
+    if warm:
+        result.update(candidate_cache_files=cache_files,candidate_cache_directories=sorted(cache_dirs),
+                      candidate_cache_bytes=sum(v["bytes"] for v in cache_files.values()))
+    return result
 
 
 def main():
