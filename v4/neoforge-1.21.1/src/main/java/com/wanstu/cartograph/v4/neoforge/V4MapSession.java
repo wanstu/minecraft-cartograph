@@ -95,7 +95,7 @@ final class V4MapSession implements AutoCloseable {
             for(Key k:visible){Key p=MapTileCoverage.parent(k);if(p!=null)urgent.add(p);}
             uploadOrder=requested.stream().filter(urgent::contains).toList();
         }
-        pages.tick(requested);
+        pages.tick(requested,uploadOrder);
         published.entrySet().removeIf(e->{
             var fresh=pages.get(e.getKey());
             if(fresh!=null&&fresh.empty()){slots.discard(e.getKey());return true;}
