@@ -33,6 +33,10 @@ public final class MapPresentationClient implements AutoCloseable {
     private long now,coalescedRetries;
     private long seen,requests,accepted,discarded,failures,frame,revision,attempts;
     private long offView,superseded,lostHistory,closedDiscarded;
+    // A fully resident, unchanged request plan already has the correct LRU order.
+    // Keep immutable snapshots so mutable callers cannot bypass plan validation.
+    private List<Key> settledWanted=List.of(),settledUrgent=List.of();
+    private long settledRevision=-1,settledFrames;
     private boolean closed;
     private final Thread owner=Thread.currentThread();
     public MapPresentationClient(PresentationChanges changes,Function<Key,CompletableFuture<MapRaster>> source,int capacity,int concurrency){
@@ -74,6 +78,11 @@ public final class MapPresentationClient implements AutoCloseable {
     public void tick(List<Key> wanted,List<Key> urgent){
         owner();if(closed)throw new IllegalStateException("Presentation closed");if(wanted.size()>capacity)throw new IllegalArgumentException("View exceeds residency");
         frame++;now=clock.getAsLong();synchronizeChanges();
+        if(settledRevision==revision&&pending.isEmpty()&&
+           settledWanted.equals(wanted)&&settledUrgent.equals(urgent)){
+            settledFrames++;return;
+        }
+        settledRevision=-1;
         var desired=new HashSet<>(wanted);
         if(urgent.size()>wanted.size()||!desired.containsAll(urgent))throw new IllegalArgumentException("Urgent outside plan");
         retry.keySet().removeIf(k->!desired.contains(k));
@@ -115,7 +124,13 @@ public final class MapPresentationClient implements AutoCloseable {
         for(Key key:wanted)touch(key);
         issue(urgent);
         if(urgent!=wanted&&pending.size()<concurrency)issue(wanted);
+        if(pending.isEmpty()&&cache.keySet().containsAll(desired)){
+            settledWanted=List.copyOf(wanted);
+            settledUrgent=urgent==wanted?settledWanted:List.copyOf(urgent);
+            settledRevision=revision;
+        }
     }
+    long settledFrames(){owner();return settledFrames;}
     private void issue(List<Key> ordered){
         while(pending.size()<concurrency){
             Key next=null;long oldest=Long.MAX_VALUE;
@@ -146,6 +161,6 @@ public final class MapPresentationClient implements AutoCloseable {
         owner();if(closed)return;closed=true;
         // Drop references immediately; the shared IO owner may finish its read jobs.
         // Do not interrupt the worker or cancel durable operations.
-        closedDiscarded+=pending.size();discarded+=pending.size();pending.clear();cache.clear();retry.clear();lastIssued.clear();bursts.clear();revision++;
+        closedDiscarded+=pending.size();discarded+=pending.size();pending.clear();cache.clear();retry.clear();lastIssued.clear();bursts.clear();settledWanted=settledUrgent=List.of();settledRevision=-1;revision++;
     }
 }

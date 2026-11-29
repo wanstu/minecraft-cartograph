@@ -53,6 +53,31 @@ public final class MapPresentationTest {
         for(int i=0;i<1000;i++){check(small.get(a)!=null,"inspection");}
         small.tick(List.of(b,c));small.tick(List.of(b,c));
         check(small.get(a)==null&&small.get(b)!=null&&small.get(c)!=null,"inspection never promotes offscreen CPU page");
+        // A fully resident stable plan can skip all LRU touches and request scans.
+        var stableFeed=new PresentationChanges();
+        var stable=new MapPresentationClient(stableFeed,k->CompletableFuture.completedFuture(raster(k,k.x()+20)),3,2);
+        var mutable=new ArrayList<>(List.of(a,b));
+        var urgent=new ArrayList<>(List.of(a));
+        stable.tick(mutable,urgent);stable.tick(mutable,urgent);
+        long stableRequests=stable.metrics().requests(), skipped=stable.settledFrames();
+        for(int i=0;i<1000;i++)stable.tick(mutable,urgent);
+        check(stable.settledFrames()-skipped==1000&&stable.metrics().requests()==stableRequests,"settled frames skip repeated residency scans");
+        // A mutated caller list must be treated as a new plan even with identical object identity.
+        mutable.set(1,c);stable.tick(mutable,urgent);
+        check(stable.metrics().pending()==1,"in-place plan mutation discovered");
+        stable.tick(mutable,urgent);
+        check(stable.get(c)!=null,"mutated plan loaded");
+        urgent.set(0,b);
+        try{stable.tick(mutable,urgent);throw new AssertionError("mutated invalid urgent");}
+        catch(IllegalArgumentException expected){}
+        urgent.set(0,a);
+        stable.tick(mutable,urgent);
+        // A real geographic invalidation must resume asynchronous work immediately.
+        stableFeed.changed(List.of(c));stable.tick(mutable,urgent);
+        check(stable.get(c)==null&&stable.metrics().pending()==1,"settled invalidation resumes request");
+        stable.tick(mutable,urgent);check(stable.get(c)!=null,"settled refresh accepted");
+        stable.close();
+        System.out.println("PASS: 1000 settled frames skip residency scans; mutable plans and invalidation verified");
         // Repeated session close must drop resident data and pending references
         // even if an asynchronous read completes after release.
         for(int i=0;i<1000;i++){
