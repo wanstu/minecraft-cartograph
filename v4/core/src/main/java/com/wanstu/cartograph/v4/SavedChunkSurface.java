@@ -19,10 +19,10 @@ public final class SavedChunkSurface {
         public Column column(int index){return columns[index];}
     }
     private static final int LIMIT=32*1024*1024, MAX_DEPTH=64, MAX_NODES=1_000_000;
-    private static final Set<String> ROOT=Set.of("DataVersion","xPos","zPos","Status","Heightmaps","sections","structures");
-    private static final Set<String> HEIGHTS=Set.of("WORLD_SURFACE","OCEAN_FLOOR","MOTION_BLOCKING_NO_LEAVES");
-    private static final Set<String> SECTION=Set.of("Y","block_states","biomes");
-    private static final Set<String> PALETTE=Set.of("palette","data");
+    private static final String[] ROOT={"DataVersion","xPos","zPos","Status","Heightmaps","sections","structures"};
+    private static final String[] HEIGHTS={"WORLD_SURFACE","OCEAN_FLOOR","MOTION_BLOCKING_NO_LEAVES"};
+    private static final String[] SECTION={"Y","block_states","biomes"};
+    private static final String[] PALETTE={"palette","data"}, STARTS={"starts"}, START={"id","ChunkX","ChunkZ","Children"}, PIECE={"BB"};
     private record Bits(long[] data,int bits,int size){
         Bits{
             if(bits<1||bits>32||size<1||data.length!=(size+64/bits-1)/(64/bits))
@@ -234,15 +234,28 @@ public final class SavedChunkSurface {
             int bytes=Math.multiplyExact(n,8);require(bytes);long[] out=new long[n];
             java.nio.ByteBuffer.wrap(data,pos,bytes).asLongBuffer().get(out);pos+=bytes;return out;
         }
-        String readUTF()throws IOException{
+        String readUTF()throws IOException{return readSelectedUTF(null);}
+        /** Known field names reuse canonical strings. Unknown ASCII names need
+         * no allocation; non-ASCII still undergoes JDK modified-UTF validation. */
+        String readSelectedUTF(String[] selected)throws IOException{
             int n=readUnsignedShort();require(n);int start=pos;pos+=n;
+            if(selected!=null){
+                for(String key:selected){
+                    if(key.length()!=n)continue;
+                    int i=0;
+                    while(i<n&&(data[start+i]&255)==key.charAt(i))i++;
+                    if(i==n)return key;
+                }
+            }
             boolean ascii=true;
             for(int i=start;i<pos;i++)if(data[i]<0){ascii=false;break;}
-            if(ascii)return new String(data,start,n,java.nio.charset.StandardCharsets.ISO_8859_1);
-            // NBT uses Java modified UTF-8, not standard UTF-8. Retain the JDK
-            // decoder for non-ASCII, including encoded NUL and surrogate pairs.
+            if(ascii)return selected==null?new String(data,start,n,java.nio.charset.StandardCharsets.ISO_8859_1):null;
+            // Java modified UTF-8, including encoded NUL and surrogate pairs.
             try(var in=new DataInputStream(new ByteArrayInputStream(data,start-2,n+2))){
-                return in.readUTF();
+                String key=in.readUTF();
+                if(selected==null)return key;
+                for(String candidate:selected)if(candidate.equals(key))return candidate;
+                return null;
             }
         }
     }
@@ -255,16 +268,16 @@ public final class SavedChunkSurface {
         private int count(int size)throws IOException{
             int n=in.readInt();if(n<0||n>LIMIT/size||n>(in.available()/size))throw new IOException("NBT array bounds");return n;
         }
-        Map<String,Object> compound(int depth,Set<String> keep)throws IOException{
+        Map<String,Object> compound(int depth,String[] keep)throws IOException{
             visit(depth);Map<String,Object> m=new HashMap<>();
             while(true){
                 int type=in.readUnsignedByte();if(type==0)return m;
-                String key=in.readUTF();
-                if(keep!=null&&!keep.contains(key)){skip(type,depth+1);continue;}
+                String key=in.readSelectedUTF(keep);
+                if(key==null){skip(type,depth+1);continue;}
                 Object value;
                 if(depth==0&&key.equals("Heightmaps")&&type==10)value=compound(depth+1,HEIGHTS);
                 else if(depth==0&&key.equals("sections")&&type==9)value=sections(depth+1);
-                else if(depth==0&&key.equals("structures")&&type==10)value=compound(depth+1,Set.of("starts"));
+                else if(depth==0&&key.equals("structures")&&type==10)value=compound(depth+1,STARTS);
                 else if(depth==1&&key.equals("starts")&&type==10)value=structureStarts(depth+1);
                 else if(depth==3&&key.equals("Children")&&type==9)value=structurePieces(depth+1);
                 else if(keep==SECTION&&(key.equals("block_states")||key.equals("biomes"))&&type==10){
@@ -281,7 +294,7 @@ public final class SavedChunkSurface {
             while(true){
                 int type=in.readUnsignedByte();if(type==0)return out;
                 String key=in.readUTF();
-                if(type!=10||out.size()>=128||out.put(key,compound(depth+1,Set.of("id","ChunkX","ChunkZ","Children")))!=null)
+                if(type!=10||out.size()>=128||out.put(key,compound(depth+1,START))!=null)
                     throw new IOException("Structure start compound");
             }
         }
@@ -290,7 +303,7 @@ public final class SavedChunkSurface {
             if(n>MAX_NODES||(type==0&&n!=0))throw new IOException("Structure piece list");
             if(type!=10||n>4096){for(int i=0;i<n;i++)skip(type,depth+1);return List.of();}
             List<Object> pieces=new ArrayList<>(n);
-            for(int i=0;i<n;i++)pieces.add(compound(depth+1,Set.of("BB")));
+            for(int i=0;i<n;i++)pieces.add(compound(depth+1,PIECE));
             return pieces;
         }
         private List<?> sections(int depth)throws IOException{

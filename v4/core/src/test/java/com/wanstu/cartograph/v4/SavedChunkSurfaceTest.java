@@ -69,6 +69,22 @@ public final class SavedChunkSurfaceTest{
         byte[] bytes=fixture();
         check(SavedChunkSurface.decode(withStarts(bytes,-2,3),-2,3,-16,16).starts().equals(List.of(new StructureIndex.Start("minecraft:village_plains",-2,3,-25,64,true))),"real start only, references and invalid excluded");
         try{SavedChunkSurface.decode(withStarts(bytes,-1,3),-2,3,-16,16);throw new AssertionError("mismatched start");}catch(IOException expected){}
+        // Selected compound keys must still reject malformed modified UTF,
+        // even if the key would otherwise be ignored.
+        var malformedKey=new ByteArrayOutputStream();
+        malformedKey.write(bytes,0,bytes.length-1);
+        try(var out=new DataOutputStream(malformedKey)){
+            out.writeByte(1);out.writeShort(1);out.writeByte(0xff);out.writeByte(0);out.writeByte(0);
+        }
+        try{SavedChunkSurface.decode(malformedKey.toByteArray(),-2,3,-16,16);throw new AssertionError("malformed ignored key");}catch(IOException expected){}
+        // DataInputStream accepts two-byte modified UTF for ASCII characters.
+        // An alternate encoding of a selected key must not bypass duplicate checking.
+        var duplicateKey=new ByteArrayOutputStream();
+        duplicateKey.write(bytes,0,bytes.length-1);
+        try(var out=new DataOutputStream(duplicateKey)){
+            out.writeByte(3);out.writeShort(5);out.writeByte(0xc1);out.writeByte(0xb8);out.writeBytes("Pos");out.writeInt(-2);out.writeByte(0);
+        }
+        try{SavedChunkSurface.decode(duplicateKey.toByteArray(),-2,3,-16,16);throw new AssertionError("alternate encoding duplicate key");}catch(IOException expected){}
         var padded=new byte[bytes.length+19];System.arraycopy(bytes,0,padded,11,bytes.length);
         check(SavedChunkSurface.decode(padded,11,bytes.length,-2,3,-16,16).column(0)
             .equals(SavedChunkSurface.decode(bytes,-2,3,-16,16).column(0)),"decode immutable byte slice without copying");
