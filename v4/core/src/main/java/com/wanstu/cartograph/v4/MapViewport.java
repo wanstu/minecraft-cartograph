@@ -6,7 +6,12 @@ import static com.wanstu.cartograph.v4.RegionPageStore.Key;
 /** North-up reference view planner. It controls presentation only, never geographic discovery. */
 public final class MapViewport {
     private MapViewport(){}
-    public record Plan(int lod,List<Key> keys){public Plan{keys=List.copyOf(keys);}}
+    public record Plan(int lod,List<Key> keys){
+        public Plan{keys=List.copyOf(keys);}
+        /** Preserve immutable plan identity if both coverage and priority order
+         * are unchanged. Camera projection itself must still be refreshed. */
+        public Plan reuse(Plan previous){return equals(previous)?previous:this;}
+    }
     public static Plan plan(double x,double z,double scale,int width,int height,int maxPages){
         if(!Double.isFinite(x)||!Double.isFinite(z)||!Double.isFinite(scale)||scale<=0||
             Math.abs(x)>30_000_000||Math.abs(z)>30_000_000||width<1||height<1||maxPages<4)

@@ -32,6 +32,7 @@ final class V4MapScreen extends Screen {
     private MapCamera camera,lastCamera;
     private MapProjection projection;
     private MapViewport.Plan plan;
+    private final MapProjection.MinimumScaleCache zoomLimit=new MapProjection.MinimumScaleCache();
     private int lastWidth,lastHeight;
     private MapRayPicker.Hit picked;
     private record DrawnMarker(Marker marker,int x,int y,int radius){}
@@ -58,7 +59,7 @@ final class V4MapScreen extends Screen {
     private static double clamp(double v){return Math.max(-29_999_999,Math.min(29_999_999,v));}
     private double minScale(){
         double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
-        return Math.max(3.0/1024,new MapProjection(camera).minimumScale(Math.max(1,width),Math.max(1,height),minY,maxY,camera.elevationDegrees()==90?384:64));
+        return Math.max(3.0/1024,zoomLimit.get(camera,Math.max(1,width),Math.max(1,height),minY,maxY,camera.elevationDegrees()==90?384:64));
     }
     private void setCamera(MapCamera c){
         camera=new MapCamera(clamp(c.x()),c.y(),clamp(c.z()),c.pixelsPerBlock(),c.yawDegrees(),c.elevationDegrees());
@@ -70,7 +71,7 @@ final class V4MapScreen extends Screen {
         if(plan==null||!camera.equals(lastCamera)||width!=lastWidth||height!=lastHeight){
             projection=new MapProjection(camera);
             double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
-            plan=projection.plan(width,height,minY,maxY,camera.elevationDegrees()==90?384:64);
+            plan=projection.plan(width,height,minY,maxY,camera.elevationDegrees()==90?384:64).reuse(plan);
             lastCamera=camera;lastWidth=width;lastHeight=height;
         }
     }

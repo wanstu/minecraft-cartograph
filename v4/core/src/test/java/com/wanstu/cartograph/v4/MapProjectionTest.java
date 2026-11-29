@@ -18,6 +18,32 @@ public final class MapProjectionTest{
             var key=new RegionPageStore.Key(plan.lod(),(int)Math.floor(w.x()/size),(int)Math.floor(w.z()/size));
             check(plan.keys().size()<=64&&plan.keys().contains(key),"bounded actual visibility");
         }
+        var limitCache=new MapProjection.MinimumScaleCache();
+        var initial=new MapCamera(17,72,35,4,15,45);
+        var previous=new MapProjection(initial).plan(960,540,-64,320,64);
+        int retained=0;
+        for(int i=0;i<1000;i++){
+            var moved=new MapCamera(initial.x()+i*.00001,initial.y(),initial.z(),4,15,45);
+            var projection=new MapProjection(moved);
+            var fresh=projection.plan(960,540,-64,320,64);
+            var reused=fresh.reuse(previous);
+            check(reused.equals(fresh),"plan content and priority identical");
+            if(reused==previous)retained++;
+            previous=reused;
+            check(limitCache.get(moved,960,540,-64,320,64)==projection.minimumScale(960,540,-64,320,64),"translated limit parity");
+        }
+        check(retained>990,"small pans retain stable ordered plan");
+        var a=new RegionPageStore.Key(0,0,0);var b=new RegionPageStore.Key(0,1,0);
+        var ordered=new MapViewport.Plan(0,List.of(a,b));
+        var reversed=new MapViewport.Plan(0,List.of(b,a));
+        check(reversed.reuse(ordered)==reversed,"priority change invalidates identity");
+        for(int pitch:new int[]{30,45,60,90})for(int yaw:new int[]{0,45,90})
+            for(int width:new int[]{320,3840})for(int height:new int[]{240,2160})
+                for(int maxY:new int[]{320,512})for(int budget:new int[]{64,384}){
+                    var c=new MapCamera(1,64,2,1,yaw,pitch);
+                    check(limitCache.get(c,width,height,-64,maxY,budget)==new MapProjection(c).minimumScale(width,height,-64,maxY,budget),"limit dependency invalidation");
+                }
+        System.out.println("PASS: stable ordered plans reused "+retained+"/1000 small pans; zoom limit parity and priority invalidation");
         int count=0;
         for(int[] size:new int[][]{{480,248},{1920,991},{3840,2160},{7680,2160},{320,1600}})
             for(int pitch:new int[]{30,45,60,90})for(int yaw=0;yaw<360;yaw+=5)

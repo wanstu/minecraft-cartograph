@@ -31,6 +31,21 @@ public final class MapProjection {
         }
         return new Bounds(x0,z0,x1,z1);
     }
+    /** Render-thread cache. The limit depends only on orientation, viewport,
+     * height range and page budget, not camera translation or zoom. */
+    public static final class MinimumScaleCache {
+        private record Inputs(double yaw,double pitch,int width,int height,double minY,double maxY,int maxPages){}
+        private Inputs inputs;
+        private double limit;
+        public double get(MapCamera camera,int width,int height,double minY,double maxY,int maxPages){
+            if(inputs!=null&&inputs.yaw==camera.yawDegrees()&&inputs.pitch==camera.elevationDegrees()
+                    &&inputs.width==width&&inputs.height==height&&inputs.minY==minY&&inputs.maxY==maxY
+                    &&inputs.maxPages==maxPages)return limit;
+            double next=new MapProjection(camera).minimumScale(width,height,minY,maxY,maxPages);
+            inputs=new Inputs(camera.yawDegrees(),camera.elevationDegrees(),width,height,minY,maxY,maxPages);
+            return limit=next;
+        }
+    }
     /** Conservative zoom limit at LOD10, including rotation, tilt, height padding
      * and a full page of alignment slack on each axis. */
     public double minimumScale(int width,int height,double minY,double maxY,int maxPages){
