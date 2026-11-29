@@ -20,6 +20,28 @@ public final class MapTileCoverage {
             if(!out.add(p))break;
         return Set.copyOf(out);
     }
+    /** Render-thread memo for one bounded visible plan. Invalidate on every
+     * observation revision, atlas publication or style change. Store only
+     * immutable patches, never raster/texture references. */
+    public static final class ResolutionCache {
+        private List<Key> visible;
+        private long revision,publication;
+        private MapRaster.Style style;
+        private final Map<Key,List<Patch>> resolved=new HashMap<>();
+        public void begin(List<Key> visible,long revision,long publication,MapRaster.Style style){
+            if(this.visible==visible&&this.revision==revision&&this.publication==publication&&this.style==style)return;
+            clear();
+            this.visible=visible;this.revision=revision;this.publication=publication;this.style=style;
+        }
+        public List<Patch> resolve(Key target,Lookup lookup,Set<Key> branches){
+            if(visible==null)throw new IllegalStateException("No active coverage plan");
+            return resolved.computeIfAbsent(target,k->{
+                if(!visible.contains(k))throw new IllegalArgumentException("Coverage key outside plan");
+                return MapTileCoverage.resolve(k,lookup,branches);
+            });
+        }
+        public void clear(){resolved.clear();visible=null;style=null;}
+    }
     /** Nearest available ancestor, clipped to target; unknown exact pages never use fallback. */
     public static List<Patch> resolve(Key target,Lookup lookup){
         return resolve(target,lookup,Set.of());

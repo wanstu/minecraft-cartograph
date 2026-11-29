@@ -35,7 +35,7 @@ final class V4MapSession implements AutoCloseable {
     String pressureStatus(){return "Budget "+workBudget.pressure()+" | planes "+planes.size()+" | slots "+slots.size();}
     private List<Key> previousVisible;
     private List<Key> requested=List.of(),uploadOrder=List.of();
-    private long uploads;
+    private long uploads,publicationRevision;
     private int drawCalls,exactPages,fallbackPages,quads;
     // Last uploaded observations, independent of the asynchronous CPU invalidation queue.
     // Bounded by atlas residency, never used across styles or dimensions.
@@ -72,17 +72,18 @@ final class V4MapSession implements AutoCloseable {
         if(r!=null&&r.empty())return MapTileCoverage.State.EMPTY;
         return readyRaster(k)!=null?MapTileCoverage.State.READY:MapTileCoverage.State.MISSING;
     }
-    private long branchRevision=-1,branchUploads=-1;
+    private long branchRevision=-1,branchPublication=-1;
     private MapRaster.Style branchStyle;
     private Set<Key> branchCache=Set.of();
+    private final MapTileCoverage.ResolutionCache coverageCache=new MapTileCoverage.ResolutionCache();
     private Set<Key> coverageBranches(){
         long revision=pages.revision();
-        if(branchRevision==revision&&branchUploads==uploads&&branchStyle==style)return branchCache;
+        if(branchRevision==revision&&branchPublication==publicationRevision&&branchStyle==style)return branchCache;
         Set<Key> known=new HashSet<>();
         for(var e:published.entrySet())if(slots.ready(key(e.getValue()),style))known.add(e.getKey());
         pages.addEmptyKeys(known);
         branchCache=MapTileCoverage.branches(known);
-        branchRevision=revision;branchUploads=uploads;branchStyle=style;
+        branchRevision=revision;branchPublication=publicationRevision;branchStyle=style;
         return branchCache;
     }
     /** Parent preview first; visible exact tiles next. Neighbor ring is CPU prefetch only. */
@@ -96,21 +97,22 @@ final class V4MapSession implements AutoCloseable {
             uploadOrder=requested.stream().filter(urgent::contains).toList();
         }
         pages.tick(requested,uploadOrder);
-        published.entrySet().removeIf(e->{
+        if(published.entrySet().removeIf(e->{
             var fresh=pages.get(e.getKey());
             if(fresh!=null&&fresh.empty()){slots.discard(e.getKey());return true;}
             return slots.slot(key(e.getValue()))==null;
-        });
+        }))publicationRevision++;
         boolean raised=camera!=null&&camera.elevationDegrees()!=90;
         boolean samePresentation=presentedStyle==style&&presentedRaised==raised;
         Set<MapAtlasSlots.Page> protectedKeys=new HashSet<>(),previewKeys=new LinkedHashSet<>();
         var branches=coverageBranches();
+        coverageCache.begin(visible,pages.revision(),publicationRevision,style);
         for(Key k:visible){
             var r=readyRaster(k);
             if(r!=null){var tk=key(r);protectedKeys.add(tk);slots.touch(tk);}
             // Retain existing parent previews unless exact coverage is already uploaded.
             if(state(k)==MapTileCoverage.State.MISSING){
-                for(var patch:MapTileCoverage.resolve(k,this::state,branches)){
+                for(var patch:coverageCache.resolve(k,this::state,branches)){
                     var source=readyRaster(patch.source());
                     if(source!=null){var tk=key(source);previewKeys.add(tk);slots.touch(tk);}
                 }
@@ -134,7 +136,10 @@ final class V4MapSession implements AutoCloseable {
             if(raster==null)raster=published.get(k);
             if(raster==null||raster.empty()||pages.get(k)==null&&slots.slot(key(raster))==null)continue;
             var key=key(raster);
-            if(slots.ready(key,style)){published.put(k,raster);continue;}
+            if(slots.ready(key,style)){
+                if(published.put(k,raster)!=raster)publicationRevision++;
+                continue;
+            }
             var old=published.get(k);
             // Flat quads keep their UV/address; replacing pixels is atomic on the
             // render thread. Relief needs old pixels until its new VBO is drawable.
@@ -146,7 +151,7 @@ final class V4MapSession implements AutoCloseable {
             var image=texture.getPixels();
             for(int i=0;i<1024;i++)image.setPixelRGBA(ox+i%EDGE,oy+i/EDGE,abgr(raster.argb(style,i)));
             texture.bind();image.upload(0,ox,oy,ox,oy,EDGE,EDGE,false,false);
-            slots.uploaded(key,slot,style);published.put(k,raster);protectedKeys.add(key);budget--;uploads++;
+            slots.uploaded(key,slot,style);published.put(k,raster);protectedKeys.add(key);budget--;uploads++;publicationRevision++;
         }
     }
     private record Part(Key target,MapTileCoverage.Patch patch,MapRaster raster,int slot){}
@@ -166,7 +171,7 @@ final class V4MapSession implements AutoCloseable {
     private List<Part> anchorDependencies=List.of();
     private List<Part> retained=List.of();
     private List<Key> lastDrawKeys;
-    private long lastRevision=-1,lastUploads=-1;
+    private long lastRevision=-1,lastPublication=-1;
     private boolean lastRaised;
     private MapRaster.Style lastStyle;
     private MapCamera lastRenderedCamera;
@@ -175,16 +180,17 @@ final class V4MapSession implements AutoCloseable {
     /** Compare actual drawable dependencies, not camera position or unrelated cache arrivals. */
     private void refresh(List<Key> visible,boolean raised){
         long rev=pages.revision();
-        if(lastDrawKeys==visible&&lastRevision==rev&&lastUploads==uploads&&lastRaised==raised&&lastStyle==style)return;
+        if(lastDrawKeys==visible&&lastRevision==rev&&lastPublication==publicationRevision&&lastRaised==raised&&lastStyle==style)return;
         boolean modeChanged=lastRaised!=raised;
-        lastDrawKeys=visible;lastRevision=rev;lastUploads=uploads;lastRaised=raised;lastStyle=style;
+        lastDrawKeys=visible;lastRevision=rev;lastPublication=publicationRevision;lastRaised=raised;lastStyle=style;
         List<Key> ordered=new ArrayList<>(visible);
         ordered.sort(Comparator.comparingInt(Key::lod).thenComparingInt(Key::x).thenComparingInt(Key::z));
         List<Part> next=new ArrayList<>();
         int exact=0,fallback=0,upper=0;
         var branches=coverageBranches();
+        coverageCache.begin(visible,rev,publicationRevision,style);
         for(Key k:ordered){
-            var patches=MapTileCoverage.resolve(k,this::state,branches);
+            var patches=coverageCache.resolve(k,this::state,branches);
             boolean isExact=patches.size()==1&&patches.getFirst().source().equals(k);
             if(isExact)exact++;else if(!patches.isEmpty())fallback++;
             for(var patch:patches){
@@ -571,7 +577,7 @@ final class V4MapSession implements AutoCloseable {
         shoreDependencies=List.of();shorePages=List.of();landformPages=List.of();
         meshes.close();retained=List.of();wantedGroups=List.of();protectedGroups=Set.of();drawnParts=List.of();clearAnchors();
         for(var plane:planes.values())Minecraft.getInstance().getTextureManager().release(plane.id());
-        planes.clear();slots.clear();published.clear();presentedGroups=List.of();
+        coverageCache.clear();planes.clear();slots.clear();published.clear();presentedGroups=List.of();
         pages.close();branchCache=Set.of();requested=List.of();uploadOrder=List.of();previousVisible=null;lastDrawKeys=null;lastRenderedCamera=null;
     }
 }

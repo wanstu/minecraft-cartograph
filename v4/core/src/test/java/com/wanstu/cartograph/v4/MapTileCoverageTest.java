@@ -26,6 +26,39 @@ public final class MapTileCoverageTest{
         var wanted=requests(visible,12);
         check(wanted.size()==12&&wanted.containsAll(visible)&&wanted.getFirst().equals(parent)&&new HashSet<>(wanted).size()==12,"bounded parent and neighbor plan");
         check(requests(visible,3).equals(visible),"exact coverage at budget");
+        // Repeated unchanged frames must reuse sparse fallback work, but
+        // fresh empty evidence, texture uploads and style/plan changes must not.
+        {
+            var memo=new MapTileCoverage.ResolutionCache();
+            var sparse=new HashMap<Key,State>();
+            sparse.put(grand,State.READY);
+            int[] lookups={0};
+            Lookup counted=k->{lookups[0]++;return sparse.getOrDefault(k,State.MISSING);};
+            var style=MapRaster.Style.SATELLITE_MODERN;
+            var plan=List.of(target);
+            memo.begin(plan,1,1,style);
+            var first=memo.resolve(target,counted,Set.of());
+            int initial=lookups[0];
+            for(int frame=0;frame<1000;frame++){
+                memo.begin(plan,1,1,style);
+                check(memo.resolve(target,counted,Set.of())==first,"same immutable coverage");
+            }
+            check(lookups[0]==initial,"unchanged frames do not resolve again");
+            sparse.put(target,State.EMPTY);memo.begin(plan,2,1,style);
+            check(memo.resolve(target,counted,Set.of()).isEmpty(),"empty revision invalidates preview");
+            sparse.put(target,State.READY);memo.begin(plan,2,2,style);
+            check(memo.resolve(target,counted,Set.of()).getFirst().source().equals(target),"upload invalidates");
+            sparse.remove(target);memo.begin(plan,2,2,MapRaster.Style.values()[1]);
+            check(memo.resolve(target,counted,Set.of()).getFirst().source().equals(grand),"style invalidates");
+            sparse.clear();memo.begin(List.of(target),2,2,MapRaster.Style.values()[1]);
+            check(memo.resolve(target,counted,Set.of()).isEmpty(),"new plan invalidates");
+            try{memo.resolve(child,counted,Set.of());throw new AssertionError("outside plan");}
+            catch(IllegalArgumentException expected){}
+            memo.clear();
+            try{memo.resolve(target,counted,Set.of());throw new AssertionError("closed memo");}
+            catch(IllegalStateException expected){}
+            System.out.println("Coverage memo: 1000 unchanged resolves avoided, initial lookup count="+initial);
+        }
         // Randomized world-space UV mapping, including negative pages and every LOD difference.
         Random random=new Random(20261127);
         for(int i=0;i<10000;i++){
