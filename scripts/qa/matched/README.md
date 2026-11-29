@@ -1,0 +1,21 @@
+# Matched performance QA (disposable fixture only)
+
+This independent client-side NeoForge 1.21.1 test mod is not Cartograph and must never be placed in the user's actual instance. Compile with Java 21 and the existing 21.1.265 native compile classpath (including NeoForge and client classes), not by adding it to production sources:
+
+```sh
+mkdir -p build/matched-qa/classes
+javac -proc:none -cp "$NATIVE_CP" -d build/matched-qa/classes scripts/qa/matched/MatchedPerformanceQa.java
+jar --create --file build/matched-qa/cartograph-matched-qa.jar \
+  -C build/matched-qa/classes . -C scripts/qa/matched META-INF
+```
+
+Prepare two independent copies of the same frozen ControlledQA fixture. Both game-directory basenames must begin with cartograph-matched-qa- and each must contain a .disposable-cartograph-qa marker file. Copy identical observer JAR into both. Baseline has no Cartograph or other map mod; candidate differs only by the current uninstrumented Cartograph V4 production JAR. Never reuse a world modified by a previous run as the other group's initial fixture. Record hashes of original world, options, configs, non-Cartograph JARs and observer; use the same native GPU/display, JVM heap, CPU limit, resolution, view 32/sim 12 and FPS cap, no external input. Pass -Dcartograph.qa.matched=baseline or candidate to the corresponding instance. Do not start either when another game/test JVM is occupying resources.
+
+After the world opens, warmup 30s; record 20s world-first; wait 8s (candidate opens map using M; baseline stays in world); record 20s second; wait 8s (candidate closes map); record 20s world-return; stop and save. Frame intervals are measured in RenderFrameEvent.Post; server tick timing spans Pre to Post observer callbacks, not all engine work or scheduler delay. Both use the identical observer, bounded arrays and no screenshot readback. Report includes count, mean, p95/p99/max and ticks >50ms. A complete result requires PASS and all phases; no map coverage claim. A separate check must verify the process exit code, saves and errors. Compare archive/live pressure independently; first pass may be collection-active. Repeat from fresh copies with reversed order; verify settled behavior separately rather than silently comparing a cold candidate with a warmed baseline.
+
+```sh
+python3 scripts/qa/matched/compare.py baseline.log candidate.log
+python3 scripts/qa/matched/test_compare.py
+```
+
+The comparator rejects incomplete, failed or differently configured runs, but cannot verify the fixture manifest, GPU clock/driver parity, mod hashes, archive state, or whether the user sees every rendered frame. No acceptance verdict until actual matched runs complete.

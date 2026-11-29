@@ -1,0 +1,19 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+[[mods]]
+modId="cartograph_matched_qa"
+version="1"
+displayName="Cartograph Matched QA (disposable only)"
+[[dependencies.cartograph_matched_qa]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.265,)"
+ordering="NONE"
+side="CLIENT"
+[[dependencies.cartograph_matched_qa]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="CLIENT"
