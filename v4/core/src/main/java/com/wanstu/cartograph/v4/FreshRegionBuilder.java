@@ -210,6 +210,12 @@ public final class FreshRegionBuilder implements AutoCloseable {
         final Columns[] leaves;
         // One exact-sized raw buffer per recursive level. The codec returns an owned copy.
         byte[] rawScratch;
+        // Reused per recursion level, rather than per page. IDs are assigned
+        // in exactly the previous row-major encounter order.
+        final int[] slotScratch=new int[N];
+        final LinkedHashMap<FeatureDictionary.Feature,Integer> palette=new LinkedHashMap<>();
+        final HeaderBuffer header=new HeaderBuffer();
+        final DataOutputStream headerOut=new DataOutputStream(header);
         int count;
         Packed(Key key){
             this.key=key;
@@ -292,42 +298,44 @@ public final class FreshRegionBuilder implements AutoCloseable {
             }
             return pos;
         }
+        private static final class HeaderBuffer extends ByteArrayOutputStream{
+            void copyTo(byte[] target){System.arraycopy(buf,0,target,0,count);}
+        }
         byte[] encode()throws IOException{
             int lod=key.lod(),cw=countWidth(lod),sw=colorWidth(lod);
             boolean dense=count==N;
             int stride=stride(lod)-(dense?2:0);
-            Map<FeatureDictionary.Feature,Integer> palette=new LinkedHashMap<>();
+            palette.clear();
             if(lod==0){
                 FeatureDictionary.Feature last=null;
+                int id=0;
                 for(int slot=0;slot<N;slot++){
-                    Columns c=chunkAt(slot);if(c==null)continue;
-                    var f=c.features[columnAt(slot)];
-                    if(f!=null&&f!=last){palette.computeIfAbsent(f,k->palette.size()+1);last=f;}
+                    Columns c=chunkAt(slot);
+                    var f=c==null?null:c.features[columnAt(slot)];
+                    if(f==null){slotScratch[slot]=0;continue;}
+                    if(f!=last){id=palette.computeIfAbsent(f,k->palette.size()+1);last=f;}
+                    slotScratch[slot]=id;
                 }
             }
-            ByteArrayOutputStream head=new ByteArrayOutputStream();
-            try(var out=new DataOutputStream(head)){
-                out.writeInt(MAGIC);out.writeInt(VERSION);out.writeInt(lod);out.writeInt(key.x());out.writeInt(key.z());out.writeLong(1);
-                out.writeInt(palette.size());
-                for(var f:palette.keySet()){out.writeUTF(f.materialKey());out.writeUTF(f.biomeKey());out.writeByte(f.terrain().ordinal());}
-                out.writeInt(count);
-            }
-            byte[] prefix=head.toByteArray();
-            int length=prefix.length+count*stride;
+            header.reset();
+            var out=headerOut;
+            out.writeInt(MAGIC);out.writeInt(VERSION);out.writeInt(lod);out.writeInt(key.x());out.writeInt(key.z());out.writeLong(1);
+            out.writeInt(palette.size());
+            for(var f:palette.keySet()){out.writeUTF(f.materialKey());out.writeUTF(f.biomeKey());out.writeByte(f.terrain().ordinal());}
+            out.writeInt(count);
+            int base=header.size(),length=base+count*stride;
             if(rawScratch==null||rawScratch.length!=length)rawScratch=new byte[length];
             byte[] body=rawScratch;
             // All planes below are fully overwritten for both dense and sparse pages.
-            System.arraycopy(prefix,0,body,0,prefix.length);
-            int n=count,row=0,base=prefix.length;
-            FeatureDictionary.Feature previous=null;int previousId=0;
+            header.copyTo(body);
+            int n=count,row=0;
             if(lod==0){
                 for(int i=0;i<N;i++){
+                    int id=slotScratch[i];if(id==0)continue;
                     Columns c=chunkAt(i);int col=columnAt(i);
-                    if(c==null||c.features[col]==null)continue;
                     int p=base+row++;
                     if(!dense){field(body,p,n,i,2);p+=2*n;}
-                    var f=c.features[col];if(f!=previous){previous=f;previousId=palette.get(f);}
-                    field(body,p,n,previousId,2);p+=2*n;
+                    field(body,p,n,id,2);p+=2*n;
                     field(body,p,n,c.surface[col],4);p+=4*n;
                     field(body,p,n,c.ground[col],4);p+=4*n;
                     field(body,p,n,c.depth[col],2);p+=2*n;
@@ -338,7 +346,7 @@ public final class FreshRegionBuilder implements AutoCloseable {
             }else{
                 // Dense pages dominate fresh builds. Encode contiguous channels directly,
                 // and use a single sparse slot list for partially observed pages.
-                int[] slots=dense?null:new int[n];
+                int[] slots=dense?null:slotScratch;
                 int pos=base;
                 if(!dense){
                     for(int i=0;i<N;i++)if(data[KNOWN][i]!=0){
