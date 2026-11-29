@@ -56,3 +56,24 @@ installs the identical observer in both, sets 32/12/60 and 1024x640 options,
 then runs preflight and saves its manifest outside the game directories. It
 never edits the source. Existing outputs are rejected; interrupted outputs
 are retained for inspection. Repeat runs require fresh independent copies.
+
+## Execute a matched pair on DADM
+
+Start only when DADM has no other Java workload and at least 5 GiB available
+RAM. Use the existing private-gpu-display.sh wrapper (authenticated display
+:139, verified native GPU). Within that display run:
+
+    python3 scripts/qa/matched/run_pair.py MANIFEST NEW_RESULTS_DIR \
+      --java JAVA21 --classpath DIRECT_CLASSPATH \
+      --vm-args CLIENT_VM_ARGS --game-args CLIENT_PROGRAM_ARGS
+
+Use the previously verified native client launcher inputs. Both groups use
+the same launcher, 4 GiB heap maximum and 3 active CPUs. The runner checks
+the frozen manifest, rechecks each fixture immediately before launch,
+rejects conflicting launcher settings, monitors foreign Java processes,
+and runs the groups sequentially. It requires clean process exit, all QA
+phases and a save marker after PASS, checks runtime settings and rejects
+known critical errors before writing comparison.json. Logs are outside
+the fixtures. On interruption only its own child process group is stopped.
+Reverse the order with --reverse on a newly prepared pair. A single pair
+does not establish causal overhead, coverage, or settled performance.
