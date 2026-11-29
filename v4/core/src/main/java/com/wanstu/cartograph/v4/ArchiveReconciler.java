@@ -9,7 +9,7 @@ import static com.wanstu.cartograph.v4.ActiveChunkScheduler.Position;
 
 /** Bounded saved-world reconciliation, run exclusively by the world IO owner. */
 final class ArchiveReconciler implements AutoCloseable {
-    record Progress(long decoded,long unchanged,long committed,long deferred,long sourceErrors,boolean discovered,int pending,int waitingActive,String lastSourceError,long protectedConflicts,String lastConflict){}
+    record Progress(long decoded,long unchanged,long committed,long deferred,long sourceErrors,boolean discovered,int pending,int waitingActive,String lastSourceError,long protectedConflicts,String lastConflict,long sourceChanges){}
     private record Candidate(Path file,int rx,int rz,int x,int z,SavedDirtyIndex.Work work){}
     private record Ready(Candidate candidate,byte[] hash,Entry[] columns,boolean alreadyMatches,List<StructureIndex.Start> starts){}
     private record Prepared(Candidate candidate,byte[] hash,AnvilRegionReader.Encoded encoded){}
@@ -21,6 +21,7 @@ final class ArchiveReconciler implements AutoCloseable {
         final Set<Position> newRetry=new LinkedHashSet<>();
         final LiveArchiveGate gate;
         final Map<Path,AnvilRegionReader.SourceStamp> sourceStamps=new HashMap<>();
+        final Set<Path> invalidatedSources=new HashSet<>();
         final Decoded[] results;
         final List<CompletableFuture<Void>> jobs=new ArrayList<>();
         Batch(LiveArchiveGate gate,int max){this.gate=gate;results=new Decoded[max];}
@@ -49,7 +50,23 @@ final class ArchiveReconciler implements AutoCloseable {
     private int sinceFlush;
     private long decoded,unchanged,committed,deferred,errors;
     private String lastSourceError="",lastConflict="";
-    private long protectedConflicts;
+    private long protectedConflicts,sourceChanges;
+    private static final long CHANGE_COOLDOWN=TimeUnit.MILLISECONDS.toNanos(250);
+    private final java.util.function.LongSupplier clock;
+    // Session-local, bounded. Skips never acknowledge work; the durable dirty
+    // index remains the authority for retry after concurrent region writes.
+    private final LinkedHashMap<Path,Long> changedUntil=new LinkedHashMap<>(16,.75f,true);
+    private boolean cooling(Path path){
+        Long until=changedUntil.get(path);
+        if(until==null)return false;
+        if(clock.getAsLong()-until<0)return true;
+        changedUntil.remove(path);return false;
+    }
+    private void sourceChanged(Path path){
+        sourceChanges++;
+        changedUntil.put(path,clock.getAsLong()+CHANGE_COOLDOWN);
+        while(changedUntil.size()>MAX_FAILED_REGIONS){var it=changedUntil.keySet().iterator();it.next();it.remove();}
+    }
     // Negative comparisons are session-local and bounded. They never acknowledge dirty work.
     private record Conflict(byte[] hash,long pageRevision,long structureRevision,String reason){}
     private final LinkedHashMap<Position,Conflict> conflicts=new LinkedHashMap<>(16,.75f,true);
@@ -67,10 +84,14 @@ final class ArchiveReconciler implements AutoCloseable {
         this(regions,index,minY,height,mapper,null,()->{});
     }
     ArchiveReconciler(Path regions,Path index,int minY,int height,OfflineRegionBackfill.Mapper mapper,StructureIndex structures,Runnable structureChanged)throws IOException{
+        this(regions,index,minY,height,mapper,structures,structureChanged,System::nanoTime);
+    }
+    ArchiveReconciler(Path regions,Path index,int minY,int height,OfflineRegionBackfill.Mapper mapper,StructureIndex structures,Runnable structureChanged,java.util.function.LongSupplier clock)throws IOException{
+        this.clock=Objects.requireNonNull(clock);
         this.regions=regions;this.minY=minY;this.height=height;this.mapper=Objects.requireNonNull(mapper);this.structures=structures;this.structureChanged=structureChanged;
         fingerprints=new SourceFingerprints(index);
     }
-    Progress progress(SavedDirtyIndex dirty){return new Progress(decoded,unchanged,committed,deferred,errors,discovered&&pending==null,dirty.size(),dirty.waitingActive(),lastSourceError,protectedConflicts,lastConflict);}
+    Progress progress(SavedDirtyIndex dirty){return new Progress(decoded,unchanged,committed,deferred,errors,discovered&&pending==null,dirty.size(),dirty.waitingActive(),lastSourceError,protectedConflicts,lastConflict,sourceChanges);}
     private Candidate dirty(SavedDirtyIndex.Work w){
         int x=w.position().x(),z=w.position().z(),rx=Math.floorDiv(x,32),rz=Math.floorDiv(z,32);
         return new Candidate(regions.resolve("r."+rx+"."+rz+".mca"),rx,rz,x,z,w);
@@ -161,10 +182,14 @@ final class ArchiveReconciler implements AutoCloseable {
         // Reuse a read-only channel within this bounded turn. Each candidate still
         // checks its current Anvil identity before and after reading.
         Map<Path,AnvilRegionReader> readers=new HashMap<>();
+        Set<Path> changedThisTurn=batch.invalidatedSources;
         try{
             for(Candidate c:candidates){
                 if(!seen.add(new Position(c.x,c.z)))continue;
                 if(c.work!=null&&gate.parkIfActive(c.work.position())){dirty.park(c.work);deferred++;continue;}
+                if(changedThisTurn.contains(c.file)||cooling(c.file)){
+                    deferred++;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;
+                }
                 if(!gate.begin(c.x,c.z)){
                     deferred++;
                     if(c.work!=null){if(gate.parkIfActive(c.work.position()))dirty.park(c.work);else retry.add(c.work);}
@@ -179,7 +204,10 @@ final class ArchiveReconciler implements AutoCloseable {
                         var identity=reader.identity(c.x,c.z);
                         if(identity==null){deferred++;if(c.work!=null)retry.add(c.work);continue;}
                         encoded=reader.encoded(identity);
-                        if(!reader.isCurrent())throw new IOException("Region changed while reading batch");
+                        if(!reader.isCurrent())throw new AnvilRegionReader.SourceChangedException("Region changed while reading batch");
+                    }catch(AnvilRegionReader.SourceChangedException e){
+                        if(changedThisTurn.add(c.file))sourceChanged(c.file);
+                        deferred++;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;
                     }catch(IOException e){sourceError("region read "+c.x+","+c.z,e);if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
                     byte[] hash=encoded.fingerprint();
                     long revision=world.chunkPageRevision(c.x,c.z);
@@ -223,8 +251,12 @@ final class ArchiveReconciler implements AutoCloseable {
         var gate=batch.gate;var ack=batch.ack;var retry=batch.retry;var newRetry=batch.newRetry;
         Map<RegionShard.Id,List<Ready>> batches=new LinkedHashMap<>();
         try{
-            Set<Path> changed=new HashSet<>();
-            for(var item:batch.sourceStamps.entrySet())try{if(!item.getValue().isCurrent())changed.add(item.getKey());}catch(IOException e){changed.add(item.getKey());sourceError("region validation",e);}
+            Set<Path> changed=new HashSet<>(batch.invalidatedSources);
+            for(var item:batch.sourceStamps.entrySet())try{
+                if(!item.getValue().isCurrent()){
+                    if(changed.add(item.getKey()))sourceChanged(item.getKey());
+                }
+            }catch(IOException e){changed.add(item.getKey());sourceError("region validation",e);}
             for(int i=0;i<batch.prepared.size();i++){
                 var p=batch.prepared.get(i);Candidate c=p.candidate;byte[] hash=p.hash;
                 var position=new Position(c.x,c.z);

@@ -71,12 +71,20 @@ public final class ArchiveAsyncTest{
             Path target4=root.resolve("geo4"),source=regions.resolve("r.-1.0.mca");
             var world4=new WorldGeography(target4,2,8,4*1024*1024,4*1024*1024);
             var dirty4=new SavedDirtyIndex(target4);var gate4=new LiveArchiveGate();
-            try(var archive=ArchiveReconcilerTest.open(regions,target4)){
+            var clock=new java.util.concurrent.atomic.AtomicLong();
+            try(var archive=new ArchiveReconciler(regions,target4.resolve("source"),-16,16,
+                    snap->FreshRegionBuilder.Columns.fromEntries(ArchiveReconcilerTest.map(snap)),null,()->{},clock::get)){
                 archive.stepAsync(world4,dirty4,gate4,16,delayed);
                 var modified=Files.getLastModifiedTime(source);
                 Files.setLastModifiedTime(source,java.nio.file.attribute.FileTime.fromMillis(modified.toMillis()+5000));
                 jobs.remove().run();
-                check(archive.stepAsync(world4,dirty4,gate4,16,delayed).committed()==0&&dirty4.size()==1,"changed region during decode retries");
+                var changed=archive.stepAsync(world4,dirty4,gate4,16,delayed);
+                check(changed.committed()==0&&dirty4.size()==1&&changed.sourceErrors()==0&&changed.sourceChanges()==1,"changed region during decode retries");
+                for(int i=0;i<50;i++){
+                    var cooled=archive.stepAsync(world4,dirty4,gate4,16,delayed);
+                    check(jobs.isEmpty()&&dirty4.size()==1&&cooled.sourceChanges()==1,"cooldown preserves durable work without decoding");
+                }
+                clock.set(TimeUnit.MILLISECONDS.toNanos(250));
                 archive.stepAsync(world4,dirty4,gate4,16,delayed);jobs.remove().run();
                 check(archive.stepAsync(world4,dirty4,gate4,16,delayed).committed()==1&&dirty4.size()==0,"changed region recovered");
             }

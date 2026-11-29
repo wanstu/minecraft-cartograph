@@ -12,6 +12,10 @@ import java.util.zip.*;
 /** Read-only modern Anvil region access. No Minecraft chunk tickets or world writes. */
 public final class AnvilRegionReader implements AutoCloseable {
     public static final int SECTOR=4096, SLOTS=1024, MAX_NBT=32*1024*1024;
+    /** A positive observation of source identity change, distinct from unreadable or corrupt data. */
+    static final class SourceChangedException extends IOException{
+        SourceChangedException(String message){super(message);}
+    }
     public record SavedChunk(int x,int z,int sector,int sectors,long timestamp){}
     public record Payload(SavedChunk identity,byte[] nbt){}
     public record Encoded(SavedChunk identity,int codec,byte[] bytes){
@@ -50,7 +54,7 @@ public final class AnvilRegionReader implements AutoCloseable {
         BasicFileAttributes after;
         try{
             after=Files.readAttributes(path,BasicFileAttributes.class);
-            if(!sameFile(before,after)||opened.size()!=after.size())throw new IOException("Region changed while opening");
+            if(!sameFile(before,after)||opened.size()!=after.size())throw new SourceChangedException("Region changed while opening");
         }catch(IOException|RuntimeException ex){try{opened.close();}catch(IOException close){ex.addSuppressed(close);}throw ex;}
         channel=opened;fileKey=after.fileKey();openedSize=after.size();openedModified=after.lastModifiedTime();openedCreated=after.creationTime();
     }
@@ -92,7 +96,7 @@ public final class AnvilRegionReader implements AutoCloseable {
     }
     /** Frozen import fast path: one header-sized slot table, no per-slot stat calls. */
     SavedChunk[] discoverSlots()throws IOException{
-        if(!isCurrent())throw new IOException("Region changed before discovery");
+        if(!isCurrent())throw new SourceChangedException("Region changed before discovery");
         // Minecraft can leave empty region placeholders. No allocated chunks
         // exist at this observation; nonempty truncated headers still fail.
         long size=openedSize;
@@ -225,7 +229,7 @@ public final class AnvilRegionReader implements AutoCloseable {
         return encoded(expected,false);
     }
     private Encoded encoded(SavedChunk expected,boolean verify)throws IOException{
-        if(verify&&!expected.equals(identity(expected.x,expected.z)))throw new IOException("Region identity changed");
+        if(verify&&!expected.equals(identity(expected.x,expected.z)))throw new SourceChangedException("Region identity changed");
         long offset=(long)expected.sector*SECTOR;
         ByteBuffer h=ByteBuffer.allocate(5);read(h,offset);
         int length=h.getInt(),compression=h.get()&255;
@@ -240,7 +244,7 @@ public final class AnvilRegionReader implements AutoCloseable {
         }else{
             ByteBuffer data=ByteBuffer.allocate(length-1);read(data,offset+5);compressed=data.array();
         }
-        if(verify&&!expected.equals(identity(expected.x,expected.z)))throw new IOException("Region changed while reading");
+        if(verify&&!expected.equals(identity(expected.x,expected.z)))throw new SourceChangedException("Region changed while reading");
         if(codec<1||codec>3)throw new IOException("Unsupported Anvil compression "+codec);
         return new Encoded(expected,codec,compressed);
     }
