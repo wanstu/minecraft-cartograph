@@ -78,18 +78,16 @@ final class V4MapScreen extends Screen {
             session.io!=CartographV4Dev.localPresentation(minecraft.getSingleplayerServer())){
             if(frameTiming!=null)frameTiming.reset();return;
         }
-        long frameStarted=frameTiming==null?0:System.nanoTime();
         renderMap(graphics,mouseX,mouseY,partialTick);
-        if(frameTiming!=null){
-            var stats=frameTiming.frame(frameStarted,System.nanoTime());
-            if(stats!=null)TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
-        }
     }
     @Override public void removed(){if(frameTiming!=null)frameTiming.reset();super.removed();}
     private void renderMap(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
+        long frameStarted=frameTiming==null?0:System.nanoTime();
         updatePlan();long mapStarted=System.nanoTime();session.prepare(plan.keys());
+        long prepared=frameTiming==null?0:System.nanoTime();
         session.draw(graphics,plan.keys(),camera,projection,width,height,hud());
-        session.recordWork(System.nanoTime()-mapStarted);
+        long drawn=System.nanoTime();
+        session.recordWork(drawn-mapStarted);
         labelLayout.begin(hud());pendingLabels.clear();
         drawRegions(graphics,mouseX,mouseY);
         if(minecraft!=null&&minecraft.player!=null){
@@ -138,6 +136,10 @@ final class V4MapScreen extends Screen {
             contextMenu.render(graphics,font,ui.width(),ui.height(),mx,my,session.icons);
             session.icons.flush(graphics);graphics.flush();
         }finally{graphics.pose().popPose();}
+        if(frameTiming!=null){
+            var stats=frameTiming.frame(frameStarted,mapStarted,prepared,drawn,System.nanoTime());
+            if(stats!=null)TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
+        }
     }
     private static String tr(String key,Object... args){return Component.translatable("cartograph_v4.hud."+key,args).getString();}
     private void activate(Action action){
