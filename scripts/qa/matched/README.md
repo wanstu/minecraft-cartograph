@@ -19,3 +19,25 @@ python3 scripts/qa/matched/test_compare.py
 ```
 
 The comparator rejects incomplete, failed or differently configured runs, but cannot verify the fixture manifest, GPU clock/driver parity, mod hashes, archive state, or whether the user sees every rendered frame. No acceptance verdict until actual matched runs complete.
+
+
+## Frozen fixture preflight
+
+Before launching either game, run:
+
+```sh
+python3 scripts/qa/matched/preflight.py "$BASELINE_ROOT" "$CANDIDATE_ROOT" \
+  --candidate-sha "$REVIEWED_PRODUCTION_SHA256" \
+  --observer-sha "$OBSERVER_SHA256" > build/matched-qa/fixture-manifest.json
+python3 scripts/qa/matched/test_preflight.py
+```
+
+Both directories must be disposable, independently copied and stopped. The check
+hashes every regular file and compares all directory paths; only the explicit V4
+candidate JAR may differ. It rejects symlinks, hardlinks, mismatched options,
+extra saves, unknown Cartograph-class-bearing JARs, and known test hooks in the
+candidate. It requires a ControlledQA save with region data. Do not put the
+manifest inside either fixture. A pass does not prove the absence of every
+third-party map mod, an unchanged fixture after launch, or identical launch
+arguments; inspect the mod inventory and runtime configuration separately.
+The script does not copy, delete or modify either fixture.
