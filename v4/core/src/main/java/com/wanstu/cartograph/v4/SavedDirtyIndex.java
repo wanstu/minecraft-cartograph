@@ -69,6 +69,18 @@ public final class SavedDirtyIndex {
             pending.put(e.getKey(),e.getValue().token());it.remove();
         }
     }
+    /** Discovery retries must not supersede an existing durable handoff,
+     * or repeatedly wake its active/proto wait. Real new handoffs still mark. */
+    void markMissing(Collection<Position> positions)throws IOException{
+        ready();
+        if(positions.size()>MAX_BATCH)throw new IllegalArgumentException("Batch");
+        var missing=new LinkedHashSet<Position>();
+        for(Position p:positions){
+            Objects.requireNonNull(p);
+            if(!pending.containsKey(p)&&!parked.containsKey(p)&&!proto.containsKey(p))missing.add(p);
+        }
+        if(!missing.isEmpty())mark(List.copyOf(missing));
+    }
     /** Acknowledgement is returned only after the batch is forced to disk. */
     public List<Work> mark(List<Position> positions)throws IOException{
         ready();Objects.requireNonNull(positions);

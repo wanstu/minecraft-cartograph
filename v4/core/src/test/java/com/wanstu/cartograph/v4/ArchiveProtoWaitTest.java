@@ -34,8 +34,21 @@ public final class ArchiveProtoWaitTest {
                 check(dirty.flushes()==flushes&&dirty.current(original),"durable token unchanged");
                 var reopened=new SavedDirtyIndex(target);
                 check(reopened.current(original)&&reopened.peek(1).size()==1,"restart conservatively retries");
+                long initialDecodes=p.protoDecoded(),initialReuses=p.protoReused();
+                check(initialDecodes==1,"one initial decode");
+                // Keep the same compressed bytes over ten retry intervals.
+                // New discovery retries must not replace or wake this token.
+                for(int i=1;i<=10;i++){
+                    dirty.markMissing(List.of(pos,pos));
+                    check(dirty.current(original)&&dirty.waitingProto()==1,"discovery preserves sleeping handoff");
+                    clock.set(TimeUnit.SECONDS.toNanos(i*60L));
+                    p=archive.step(world,dirty,gate,16);
+                    check(p.protoDecoded()==initialDecodes&&p.protoReused()==initialReuses+i&&p.waitingProto()==1,"unchanged proto skips decode");
+                }
+                check(dirty.flushes()==flushes&&dirty.current(original),"no duplicate durable writes");
+                // Header timestamp and slot remain the same, but payload changes.
                 ArchiveReconcilerTest.write(file,full);
-                clock.set(TimeUnit.SECONDS.toNanos(60));
+                clock.set(TimeUnit.SECONDS.toNanos(660));
                 p=archive.step(world,dirty,gate,16);
                 check(p.pending()==0&&p.waitingProto()==0&&p.committed()==1&&p.sourceErrors()==0,"generated source collected after deadline");
                 check(world.matchesChunk(-2,3,ArchiveReconcilerTest.map(SavedChunkSurface.decode(full,-2,3,-16,16))),"exact terrain recovery");
@@ -47,6 +60,15 @@ public final class ArchiveProtoWaitTest {
             check(!dirty.current(a)&&dirty.current(b)&&dirty.waitingProto()==0&&dirty.peek(1).equals(List.of(b)),"new mark wakes with fresh token");
             check(!dirty.acknowledge(a)&&dirty.current(b),"old token cannot acknowledge");
             check(dirty.waitProto(b,0)&&dirty.acknowledge(b)&&dirty.size()==0,"ack clears parked token");
+            // A genuine new discovery retry gets a durable token, but a
+            // duplicate retry never supersedes active or runnable work.
+            dirty.markMissing(List.of(pos,pos));
+            var first=dirty.peek(1).getFirst();long before=dirty.flushes();
+            dirty.markMissing(List.of(pos));
+            check(dirty.current(first)&&dirty.flushes()==before,"duplicate runnable retry");
+            dirty.park(first);dirty.markMissing(List.of(pos));
+            check(dirty.waitingActive()==1&&dirty.current(first)&&dirty.flushes()==before,"active wait preserved");
+            dirty.wake(pos);check(dirty.acknowledge(first),"wake original token");
             // Bounded admission and wake budget; no loss on saturation.
             for(int i=0;i<4097;i+=256){
                 var positions=new ArrayList<Position>();
@@ -58,7 +80,7 @@ public final class ArchiveProtoWaitTest {
             dirty.wakeProto(TimeUnit.SECONDS.toNanos(60),32);
             check(dirty.size()==4097&&dirty.waitingProto()==4064&&dirty.peek(256).size()==33,"bounded wake");
             check(new SavedDirtyIndex(target).size()==4097,"all durable tokens retained");
-            System.out.println("PASS: 1000 idle steps zero additional proto reads/flushes; 60s recheck recovers full terrain; restart/new-token safety; 4096 bounded waits and 32 wake budget");
+            System.out.println("PASS: 1000 idle steps zero reads/flushes; ten unchanged proto rechecks zero decodes; changed payload recovers full terrain; duplicate retry preserves token; restart/new-token safety; 4096 bounded waits and 32 wake budget");
         }finally{ScaleTest.delete(root);}
     }
 }

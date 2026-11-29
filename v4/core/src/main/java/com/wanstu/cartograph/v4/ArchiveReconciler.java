@@ -9,7 +9,7 @@ import static com.wanstu.cartograph.v4.ActiveChunkScheduler.Position;
 
 /** Bounded saved-world reconciliation, run exclusively by the world IO owner. */
 final class ArchiveReconciler implements AutoCloseable {
-    record Progress(long decoded,long unchanged,long committed,long deferred,long sourceErrors,boolean discovered,int pending,int waitingActive,String lastSourceError,long protectedConflicts,String lastConflict,long sourceChanges,int waitingProto){}
+    record Progress(long decoded,long unchanged,long committed,long deferred,long sourceErrors,boolean discovered,int pending,int waitingActive,String lastSourceError,long protectedConflicts,String lastConflict,long sourceChanges,int waitingProto,long protoDecoded,long protoReused){}
     private record Candidate(Path file,int rx,int rz,int x,int z,SavedDirtyIndex.Work work){}
     private record Ready(Candidate candidate,byte[] hash,Entry[] columns,boolean alreadyMatches,List<StructureIndex.Start> starts){}
     private record Prepared(Candidate candidate,byte[] hash,AnvilRegionReader.Encoded encoded){}
@@ -51,7 +51,16 @@ final class ArchiveReconciler implements AutoCloseable {
     private int sinceFlush;
     private long decoded,unchanged,committed,deferred,errors;
     private String lastSourceError="",lastConflict="";
-    private long protectedConflicts,sourceChanges;
+    private long protectedConflicts,sourceChanges,protoDecoded,protoReused;
+    // Cache only a proven negative classification of the exact encoded
+    // payload. Read and hash again at each eligibility check; no metadata-only
+    // skip, durable acknowledgement, or assumption that a chunk stays proto.
+    private static final int MAX_PROTO_HASHES=4096;
+    private final LinkedHashMap<Position,byte[]> protoHashes=new LinkedHashMap<>(16,.75f,true);
+    private void rememberProto(Position p,byte[] hash){
+        protoHashes.put(p,hash);
+        while(protoHashes.size()>MAX_PROTO_HASHES)protoHashes.remove(protoHashes.keySet().iterator().next());
+    }
     private static final long CHANGE_COOLDOWN=TimeUnit.MILLISECONDS.toNanos(250);
     private final java.util.function.LongSupplier clock;
     // Session-local, bounded. Skips never acknowledge work; the durable dirty
@@ -92,7 +101,7 @@ final class ArchiveReconciler implements AutoCloseable {
         this.regions=regions;this.minY=minY;this.height=height;this.mapper=Objects.requireNonNull(mapper);this.structures=structures;this.structureChanged=structureChanged;
         fingerprints=new SourceFingerprints(index);resumeHint=new ArchiveResumeHint(index);
     }
-    Progress progress(SavedDirtyIndex dirty){return new Progress(decoded,unchanged,committed,deferred,errors,discovered&&pending==null,dirty.size(),dirty.waitingActive(),lastSourceError,protectedConflicts,lastConflict,sourceChanges,dirty.waitingProto());}
+    Progress progress(SavedDirtyIndex dirty){return new Progress(decoded,unchanged,committed,deferred,errors,discovered&&pending==null,dirty.size(),dirty.waitingActive(),lastSourceError,protectedConflicts,lastConflict,sourceChanges,dirty.waitingProto(),protoDecoded,protoReused);}
     private Candidate dirty(SavedDirtyIndex.Work w){
         int x=w.position().x(),z=w.position().z(),rx=Math.floorDiv(x,32),rz=Math.floorDiv(z,32);
         return new Candidate(regions.resolve("r."+rx+"."+rz+".mca"),rx,rz,x,z,w);
@@ -213,6 +222,14 @@ final class ArchiveReconciler implements AutoCloseable {
                         deferred++;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;
                     }catch(IOException e){sourceError("region read "+c.x+","+c.z,e);if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
                     byte[] hash=encoded.fingerprint();
+                    var pos=new Position(c.x,c.z);
+                    byte[] priorProto=protoHashes.get(pos);
+                    if(priorProto!=null&&Arrays.equals(priorProto,hash)&&gate.valid(c.x,c.z)){
+                        protoReused++;deferred++;
+                        if(c.work!=null&&!dirty.waitProto(c.work,clock.getAsLong()))retry.add(c.work);
+                        continue;
+                    }
+                    protoHashes.remove(pos);
                     long revision=world.chunkPageRevision(c.x,c.z);
                     long structureRevision=structures==null?0:structures.revision();
                     Position position=new Position(c.x,c.z);
@@ -245,7 +262,7 @@ final class ArchiveReconciler implements AutoCloseable {
         finally{for(var reader:readers.values())try{reader.close();}catch(IOException ex){sourceError("region reader close",ex);}}
     }
     private void settle(SavedDirtyIndex dirty,Batch batch)throws IOException{
-        if(!batch.newRetry.isEmpty())dirty.mark(List.copyOf(batch.newRetry));
+        if(!batch.newRetry.isEmpty())dirty.markMissing(batch.newRetry);
         dirty.acknowledgeBatch(batch.ack);
         for(var w:batch.retry)dirty.rotate(w);
         batch.newRetry.clear();batch.ack.clear();batch.retry.clear();
@@ -275,7 +292,8 @@ final class ArchiveReconciler implements AutoCloseable {
                     if(mapped==null)throw new IOException("Unmapped saved chunk");
                     columns=mapped.toEntries();starts=source.starts();decoded++;
                 }catch(SavedChunkSurface.NotFullyGeneratedException ex){
-                    deferred++;
+                    deferred++;protoDecoded++;
+                    rememberProto(position,hash);
                     // A discovery-only protochunk is not collectable. A durable
                     // handoff, however, must remain outstanding until verified.
                     if(c.work!=null&&!dirty.waitProto(c.work,clock.getAsLong()))retry.add(c.work);
