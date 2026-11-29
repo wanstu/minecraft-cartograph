@@ -53,7 +53,9 @@ public final class ParallelBootstrapTest{
                 var page=io.read(KEY,new Key(10,0,0)).get(5,TimeUnit.SECONDS).data();
                 check(page.entryAt(0).stats().known()==48*255L&&page.entryAt(1).stats().known()==48*255L,"both shards exact coverage");
             }finally{release.countDown();check(io.close(15,TimeUnit.SECONDS),"close");}
-            check(Thread.getAllStackTraces().keySet().stream().noneMatch(t->t.isAlive()&&t.getName().equals("cartograph-v4-shard-bootstrap")),"workers terminated");
+            check(threads.stream().filter(t->t.getName().equals("cartograph-v4-shard-bootstrap")).count()==2&&threads.stream().noneMatch(Thread::isAlive),"actual bootstrap and decode threads joined");
+            check(Thread.getAllStackTraces().keySet().stream().noneMatch(t->t.isAlive()&&
+                (t.getName().equals("cartograph-v4-shard-bootstrap")||t.getName().equals("cartograph-v4-archive-decode"))),"workers terminated");
             var both=new WorldIoService(root.resolve("both"),2,32);
             try{
                 check(both.bootstrapShards(KEY,regions,-16,16,LiveShardBootstrapTest.MAPPER,ids,true).get(30,TimeUnit.SECONDS)==96,"both publish at low pressure");

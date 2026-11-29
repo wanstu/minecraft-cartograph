@@ -38,6 +38,29 @@ public final class WorldIoService {
     /** First fatal geography error, preserved through subsequent cleanup. */
     public Throwable failureCause(){return failure.get();}
     private volatile Thread ownerThread;
+    // Executor termination is signalled from inside its last worker, before
+    // that Java thread actually exits. Track worker identities for bounded joins.
+    private final List<Thread> backgroundThreads=new ArrayList<>();
+    private Thread backgroundThread(Runnable task,String name){
+        Thread t=new Thread(task,name);t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);
+        synchronized(backgroundThreads){
+            backgroundThreads.removeIf(old->old.getState()==Thread.State.TERMINATED);
+            backgroundThreads.add(t);
+        }
+        return t;
+    }
+    private boolean joinBackground(long deadline)throws InterruptedException{
+        List<Thread> threads;
+        synchronized(backgroundThreads){threads=List.copyOf(backgroundThreads);}
+        for(Thread t:threads){
+            if(t.isAlive()){
+                long remaining=deadline-System.nanoTime();if(remaining<=0)return false;
+                TimeUnit.NANOSECONDS.timedJoin(t,remaining);
+                if(t.isAlive())return false;
+            }
+        }
+        return true;
+    }
     public WorldIoService(Path root,int dimensionLimit,int queueLimit){
         this(root,dimensionLimit,queueLimit,TimeUnit.MILLISECONDS.toNanos(200));
     }
@@ -49,10 +72,10 @@ public final class WorldIoService {
         if(dimensionLimit<1||queueLimit<1)throw new IllegalArgumentException("IO limits");
         this.dimensionLimit=dimensionLimit;
         bootstrapWorker=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(2),r->{
-            Thread t=new Thread(r,"cartograph-v4-shard-bootstrap");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;
+            return backgroundThread(r,"cartograph-v4-shard-bootstrap");
         });
         archiveDecode=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(Math.max(2,dimensionLimit*2)),r->{
-            Thread t=new Thread(r,"cartograph-v4-archive-decode");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;
+            return backgroundThread(r,"cartograph-v4-archive-decode");
         });
         io=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(queueLimit),r->{
             Thread t=new Thread(()->{try{r.run();}finally{
@@ -365,6 +388,6 @@ public final class WorldIoService {
         if(remaining<=0||!archiveDecode.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
         remaining=end-System.nanoTime();
         if(remaining<=0||!bootstrapWorker.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
-        return (t==null||!t.isAlive())&&!failed();
+        return (t==null||!t.isAlive())&&joinBackground(end)&&!failed();
     }
 }
