@@ -401,7 +401,7 @@ final class V4MapSession implements AutoCloseable {
     }
     /** Static world-relative vertices. Each camera movement changes just the affine transform. */
     void draw(GuiGraphics graphics,List<Key> visible,MapCamera camera,MapProjection projection,int width,int height,MapHudLayout hud){
-        drawCalls=quads=0;lastRenderedCamera=null;drawnParts=List.of();
+        drawCalls=quads=exactPages=fallbackPages=0;lastRenderedCamera=null;drawnParts=List.of();
         Plane plane=planes.get(style);
         if(plane==null){presentedGroups=List.of();clearAnchors();clearSeams();return;}
         boolean raised=camera.elevationDegrees()!=90;
@@ -554,6 +554,11 @@ final class V4MapSession implements AutoCloseable {
         return "Contours "+contours.segments()+" | VBO "+contours.uploads()+(contours.limited()?" | budget limited":"");
     }
     int drawCalls(){return drawCalls;}
+    MapCoverageStatus coverageStatus(List<Key> visible){
+        Set<Key> exact=new HashSet<>(),preview=new HashSet<>();
+        for(var p:drawnParts)(p.target.equals(p.patch.source())?exact:preview).add(p.target);
+        return MapCoverageStatus.count(visible,exact,preview,k->{var r=pages.get(k);return r!=null&&r.empty();});
+    }
     int exactPages(){return exactPages;}
     int fallbackPages(){return fallbackPages;}
     int quads(){return quads;}

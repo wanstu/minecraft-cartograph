@@ -16,6 +16,7 @@ final class V4MapScreen extends Screen {
     private static final org.slf4j.Logger TIMING_LOG=org.slf4j.LoggerFactory.getLogger("cartograph.v4.frames");
     private final MapFrameTiming frameTiming=Boolean.getBoolean("cartograph.v4.frameTiming")?new MapFrameTiming():null;
     private int slowOverlayReports;
+    private long hudTextNanos,hudControlsNanos,hudIconsNanos,hudTooltipNanos;
     private final V4MapSession session;
     private final V4LayerPanel layerPanel;
     private final V4DisplayPanel displayPanel;
@@ -119,9 +120,14 @@ final class V4MapScreen extends Screen {
                 slowOverlayReports++;
                 TIMING_LOG.info("V4 slow overlay (ns): symbols={} labels={} hud={} markers={} labelsVisible={}",
                     symbolsDone-drawn,labelsDone-symbolsDone,finished-labelsDone,drawnMarkers.size(),visibleLabels.size());
+                TIMING_LOG.info("V4 slow overlay HUD detail (ns): textAndPanels={} controls={} icons={} tooltip={}",
+                    hudTextNanos,hudControlsNanos,hudIconsNanos,hudTooltipNanos);
             }
             var stats=frameTiming.frame(frameStarted,mapStarted,prepared,drawn,finished);
-            if(stats!=null)TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
+            if(stats!=null){
+                TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
+                TIMING_LOG.info("V4 map coverage LOD {}: {} | {}",plan.lod(),session.coverageStatus(plan.keys()),session.pages.metrics());
+            }
         }
     }
     private void drawMapSymbols(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
@@ -185,6 +191,7 @@ final class V4MapScreen extends Screen {
     }
     private static void panel(GuiGraphics g,MapHudLayout.Rect r,int color){if(r.w()>0&&r.h()>0)g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),color);}
     private void drawHud(GuiGraphics g,int mx,int my,int width,int height){
+        long hudStarted=frameTiming==null?0:System.nanoTime();
         var layout=hud();
         panel(g,layout.header(),0xef192329);panel(g,layout.status(),0xe9192329);
         int available=Math.max(1,width-38);
@@ -210,6 +217,7 @@ final class V4MapScreen extends Screen {
         // All toolbar backgrounds/borders use the same GUI render type and pose.
         // Preserve their original order, and finish them before the icon atlas
         // switches shaders. Never batch across text, tooltips or modal layers.
+        long hudTextDone=frameTiming==null?0:System.nanoTime();
         if(!layout.controls().isEmpty())g.drawManaged(()->{
             for(var control:layout.controls()){
                 var r=control.bounds();boolean hover=r.contains(mx,my);
@@ -218,6 +226,7 @@ final class V4MapScreen extends Screen {
                 g.renderOutline(r.x(),r.y(),r.w(),r.h(),0xff627b8a);
             }
         });
+        long hudControlsDone=frameTiming==null?0:System.nanoTime();
         Action hovered=null;MapHudLayout.Rect hoverRect=null;
         for(var control:layout.controls()){
             var r=control.bounds();
@@ -225,11 +234,16 @@ final class V4MapScreen extends Screen {
             if(r.contains(mx,my)){hovered=control.action();hoverRect=r;}
         }
         session.icons.flush(g);
+        long hudIconsDone=frameTiming==null?0:System.nanoTime();
         if(hovered!=null&&!layerPanel.isOpen()&&!viewPanel.isOpen()&&!contextMenu.isOpen()&&!displayPanel.isOpen()){
             String label=font.plainSubstrByWidth(tr(hovered.name().toLowerCase(Locale.ROOT)),Math.max(1,width-12));
             int w=font.width(label)+8,x=Math.max(0,Math.min(width-w,hoverRect.x()+hoverRect.w()+4)),y=Math.max(32,Math.min(height-35,hoverRect.y()));
             if(hoverRect.x()>width/2)x=Math.max(0,hoverRect.x()-w-4);
             g.fill(x,y,x+w,y+15,0xff182229);g.drawString(font,label,x+4,y+4,0xffe4eef4);
+        }
+        if(frameTiming!=null){
+            hudTextNanos=hudTextDone-hudStarted;hudControlsNanos=hudControlsDone-hudTextDone;
+            hudIconsNanos=hudIconsDone-hudControlsDone;hudTooltipNanos=System.nanoTime()-hudIconsDone;
         }
     }
     void centerOn(Marker m){setCamera(new MapCamera(m.x(),m.y(),m.z(),camera.pixelsPerBlock(),camera.yawDegrees(),camera.elevationDegrees()));}
