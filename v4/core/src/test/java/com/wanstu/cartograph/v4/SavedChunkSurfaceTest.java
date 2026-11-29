@@ -85,6 +85,19 @@ public final class SavedChunkSurfaceTest{
             out.writeByte(3);out.writeShort(5);out.writeByte(0xc1);out.writeByte(0xb8);out.writeBytes("Pos");out.writeInt(-2);out.writeByte(0);
         }
         try{SavedChunkSurface.decode(duplicateKey.toByteArray(),-2,3,-16,16);throw new AssertionError("alternate encoding duplicate key");}catch(IOException expected){}
+        // Duplicate section header fields must still be rejected after removing maps.
+        byte[] sectionY={1,0,1,89,(byte)-1};
+        int yAt=-1;
+        for(int i=0;i<=bytes.length-sectionY.length;i++){
+            if(Arrays.equals(bytes,i,i+sectionY.length,sectionY,0,sectionY.length)){yAt=i;break;}
+        }
+        check(yAt>=0,"section Y fixture");
+        var duplicateY=new ByteArrayOutputStream();
+        duplicateY.write(bytes,0,yAt);duplicateY.write(sectionY);duplicateY.write(bytes,yAt,bytes.length-yAt);
+        try{SavedChunkSurface.decode(duplicateY.toByteArray(),-2,3,-16,16);throw new AssertionError("duplicate section Y");}catch(IOException expected){}
+        var missingY=new ByteArrayOutputStream();
+        missingY.write(bytes,0,yAt);missingY.write(bytes,yAt+sectionY.length,bytes.length-yAt-sectionY.length);
+        try{SavedChunkSurface.decode(missingY.toByteArray(),-2,3,-16,16);throw new AssertionError("missing section Y");}catch(IOException expected){}
         var padded=new byte[bytes.length+19];System.arraycopy(bytes,0,padded,11,bytes.length);
         check(SavedChunkSurface.decode(padded,11,bytes.length,-2,3,-16,16).column(0)
             .equals(SavedChunkSurface.decode(bytes,-2,3,-16,16).column(0)),"decode immutable byte slice without copying");

@@ -35,6 +35,9 @@ public final class SavedChunkSurface {
     }
     /** Raw NBT compound span; unused underground palettes need no object tree. */
     private record Slice(int offset,int length){}
+    /** Only three fields are retained per vertical section. The palette
+     * payloads are still validated/skipped before the surface is selected. */
+    private record SectionHeader(Object y,Object block,Object biome){}
     private static Map<String,Object> paletteCompound(Object value,byte[] nbt)throws IOException{
         if(value==null)return null;
         if(!(value instanceof Slice slice))throw new IOException("Expected palette compound");
@@ -94,13 +97,14 @@ public final class SavedChunkSurface {
             }
             Section[] sections=new Section[sectionCount];
             for(Object o:list(root.get("sections"))){
-                Map<String,Object> s=compound(o);int sy=number(s,"Y");
+                if(!(o instanceof SectionHeader s)||!(s.y instanceof Number y))throw new IOException("Missing numeric Y");
+                int sy=y.intValue();
                 if(sy<baseSection||sy>=Math.floorDiv(maxY,16))continue;
                 int slot=sy-baseSection;
                 if(seen[slot])throw new IOException("Duplicate section");
                 seen[slot]=true;
                 if(!needed[slot])continue;
-                Map<String,Object> block=paletteCompound(s.get("block_states"),nbt),biome=paletteCompound(s.get("biomes"),nbt);
+                Map<String,Object> block=paletteCompound(s.block,nbt),biome=paletteCompound(s.biome,nbt);
                 String[] states=null,biomes=null;Bits si=null,bi=null;
                 if(block!=null){
                     List<?> palette=list(block.get("palette"));
@@ -280,11 +284,6 @@ public final class SavedChunkSurface {
                 else if(depth==0&&key.equals("structures")&&type==10)value=compound(depth+1,STARTS);
                 else if(depth==1&&key.equals("starts")&&type==10)value=structureStarts(depth+1);
                 else if(depth==3&&key.equals("Children")&&type==9)value=structurePieces(depth+1);
-                else if(keep==SECTION&&(key.equals("block_states")||key.equals("biomes"))&&type==10){
-                    int start=length-in.available();
-                    skip(type,depth+1);
-                    value=new Slice(start,length-in.available()-start);
-                }
                 else value=value(type,depth+1);
                 if(m.put(key,value)!=null)throw new IOException("Duplicate NBT key");
             }
@@ -309,9 +308,26 @@ public final class SavedChunkSurface {
         private List<?> sections(int depth)throws IOException{
             visit(depth);int type=in.readUnsignedByte(),n=count(1);
             if(type!=10||n>512)throw new IOException("Section list");
-            List<Object> l=new ArrayList<>(n);
-            for(int i=0;i<n;i++)l.add(compound(depth+1,SECTION));
+            List<SectionHeader> l=new ArrayList<>(n);
+            for(int i=0;i<n;i++)l.add(sectionHeader(depth+1));
             return l;
+        }
+        private SectionHeader sectionHeader(int depth)throws IOException{
+            visit(depth);Object y=null,block=null,biome=null;int seen=0;
+            while(true){
+                int type=in.readUnsignedByte();if(type==0)return new SectionHeader(y,block,biome);
+                String key=in.readSelectedUTF(SECTION);
+                if(key==null){skip(type,depth+1);continue;}
+                int field=switch(key){case "Y"->1;case "block_states"->2;case "biomes"->4;default->throw new AssertionError(key);};
+                Object item;
+                if(field!=1&&type==10){
+                    int start=length-in.available();
+                    skip(type,depth+1);item=new Slice(start,length-in.available()-start);
+                }else item=value(type,depth+1);
+                if((seen&field)!=0)throw new IOException("Duplicate NBT key");
+                seen|=field;
+                switch(field){case 1->y=item;case 2->block=item;case 4->biome=item;default->throw new AssertionError(field);}
+            }
         }
         private Object value(int type,int depth)throws IOException{
             visit(depth);
