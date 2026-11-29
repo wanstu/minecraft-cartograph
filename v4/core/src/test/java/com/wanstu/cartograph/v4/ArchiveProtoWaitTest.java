@@ -1,0 +1,64 @@
+package com.wanstu.cartograph.v4;
+
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import static com.wanstu.cartograph.v4.ActiveChunkScheduler.Position;
+
+public final class ArchiveProtoWaitTest {
+    static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+    public static void main(String[] args)throws Exception{
+        Path root=Files.createTempDirectory("cv4-proto-wait-");
+        try{
+            Path regions=Files.createDirectory(root.resolve("region")),target=root.resolve("geo");
+            Path file=regions.resolve("r.-1.0.mca");
+            byte[] proto=SavedChunkSurfaceTest.fixture("minecraft:initialize_light");
+            byte[] full=SavedChunkSurfaceTest.fixture();
+            ArchiveReconcilerTest.write(file,proto);
+            var world=new WorldGeography(target,2,8,4*1024*1024,4*1024*1024);
+            var dirty=new SavedDirtyIndex(target);var gate=new LiveArchiveGate();
+            var clock=new AtomicLong(0);
+            Position pos=new Position(-2,3);
+            var original=dirty.mark(List.of(pos)).getFirst();
+            try(var archive=new ArchiveReconciler(regions,target.resolve("source"),-16,16,
+                    s->FreshRegionBuilder.Columns.fromEntries(ArchiveReconcilerTest.map(s)),null,()->{},clock::get)){
+                var p=ArchiveReconcilerTest.drain(archive,world,dirty,gate);
+                check(p.pending()==1&&p.waitingProto()==1&&p.waitingActive()==0&&p.committed()==0,"proto parked without ack");
+                long deferred=p.deferred(),flushes=dirty.flushes();
+                for(int i=0;i<1000;i++){
+                    clock.set(TimeUnit.MILLISECONDS.toNanos(i*50L));
+                    p=archive.step(world,dirty,gate,16);
+                    check(p.deferred()==deferred&&p.pending()==1&&p.waitingProto()==1,"no repeated proto reads");
+                }
+                check(dirty.flushes()==flushes&&dirty.current(original),"durable token unchanged");
+                var reopened=new SavedDirtyIndex(target);
+                check(reopened.current(original)&&reopened.peek(1).size()==1,"restart conservatively retries");
+                ArchiveReconcilerTest.write(file,full);
+                clock.set(TimeUnit.SECONDS.toNanos(60));
+                p=archive.step(world,dirty,gate,16);
+                check(p.pending()==0&&p.waitingProto()==0&&p.committed()==1&&p.sourceErrors()==0,"generated source collected after deadline");
+                check(world.matchesChunk(-2,3,ArchiveReconcilerTest.map(SavedChunkSurface.decode(full,-2,3,-16,16))),"exact terrain recovery");
+                check(new SavedDirtyIndex(target).size()==0,"durable ack only after full commit");
+            }
+            // New handoff supersedes a sleeping token immediately.
+            var a=dirty.mark(List.of(pos)).getFirst();check(dirty.waitProto(a,0),"park");
+            var b=dirty.mark(List.of(pos)).getFirst();
+            check(!dirty.current(a)&&dirty.current(b)&&dirty.waitingProto()==0&&dirty.peek(1).equals(List.of(b)),"new mark wakes with fresh token");
+            check(!dirty.acknowledge(a)&&dirty.current(b),"old token cannot acknowledge");
+            check(dirty.waitProto(b,0)&&dirty.acknowledge(b)&&dirty.size()==0,"ack clears parked token");
+            // Bounded admission and wake budget; no loss on saturation.
+            for(int i=0;i<4097;i+=256){
+                var positions=new ArrayList<Position>();
+                for(int j=i;j<Math.min(i+256,4097);j++)positions.add(new Position(j,100));
+                for(var w:dirty.mark(positions))
+                    check(dirty.waitProto(w,0)==(w.position().x()<4096),"bounded proto wait");
+            }
+            check(dirty.size()==4097&&dirty.waitingProto()==4096&&dirty.peek(1).size()==1,"saturation stays runnable");
+            dirty.wakeProto(TimeUnit.SECONDS.toNanos(60),32);
+            check(dirty.size()==4097&&dirty.waitingProto()==4064&&dirty.peek(256).size()==33,"bounded wake");
+            check(new SavedDirtyIndex(target).size()==4097,"all durable tokens retained");
+            System.out.println("PASS: 1000 idle steps zero additional proto reads/flushes; 60s recheck recovers full terrain; restart/new-token safety; 4096 bounded waits and 32 wake budget");
+        }finally{ScaleTest.delete(root);}
+    }
+}

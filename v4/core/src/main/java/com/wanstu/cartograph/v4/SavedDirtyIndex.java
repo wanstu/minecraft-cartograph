@@ -19,6 +19,12 @@ public final class SavedDirtyIndex {
     private final Map<Position,Long> pending=new LinkedHashMap<>();
     // Runtime-only parking. The durable log still retains all unacknowledged work.
     private final Map<Position,Long> parked=new HashMap<>();
+    // Runtime-only delayed recheck of explicitly non-full saved sources.
+    // All tokens remain in the durable log; reopen conservatively retries.
+    private record ProtoWait(long token,long since){}
+    private static final int MAX_PROTO_WAIT=4096;
+    private static final long PROTO_DELAY=java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
+    private final LinkedHashMap<Position,ProtoWait> proto=new LinkedHashMap<>();
     private final Thread owner=Thread.currentThread();
     private long sequence,flushes;
     private boolean failed;
@@ -29,10 +35,11 @@ public final class SavedDirtyIndex {
     }
     private void owner(){if(Thread.currentThread()!=owner)throw new IllegalStateException("Dirty index IO owner");}
     private void ready()throws IOException{owner();if(failed)throw new IOException("Reopen dirty index after failed transaction");}
-    public int size(){owner();return pending.size()+parked.size();}
+    public int size(){owner();return pending.size()+parked.size()+proto.size();}
     int waitingActive(){owner();return parked.size();}
+    int waitingProto(){owner();return proto.size();}
     public long flushes(){owner();return flushes;}
-    public boolean current(Work work){owner();return Objects.equals(pending.get(work.position),work.token)||Objects.equals(parked.get(work.position),work.token);}
+    public boolean current(Work work){owner();return Objects.equals(pending.get(work.position),work.token)||Objects.equals(parked.get(work.position),work.token)||proto.containsKey(work.position)&&proto.get(work.position).token()==work.token;}
     public List<Work> peek(int max){
         owner();if(max<0||max>MAX_BATCH)throw new IllegalArgumentException("Batch");
         List<Work> result=new ArrayList<>();
@@ -47,6 +54,21 @@ public final class SavedDirtyIndex {
         owner();if(Objects.equals(pending.get(w.position),w.token)){pending.remove(w.position);parked.put(w.position,w.token);}
     }
     void wake(Position p){owner();Long token=parked.remove(p);if(token!=null)pending.put(p,token);}
+    boolean waitProto(Work work,long now){
+        owner();
+        if(!Objects.equals(pending.get(work.position),work.token)||proto.size()>=MAX_PROTO_WAIT)return false;
+        pending.remove(work.position);proto.put(work.position,new ProtoWait(work.token,now));return true;
+    }
+    void wakeProto(long now,int max){
+        owner();
+        if(max<0||max>MAX_BATCH)throw new IllegalArgumentException("Batch");
+        var it=proto.entrySet().iterator();
+        for(int i=0;i<max&&it.hasNext();i++){
+            var e=it.next();
+            if(now-e.getValue().since()<PROTO_DELAY)break;
+            pending.put(e.getKey(),e.getValue().token());it.remove();
+        }
+    }
     /** Acknowledgement is returned only after the batch is forced to disk. */
     public List<Work> mark(List<Position> positions)throws IOException{
         ready();Objects.requireNonNull(positions);
@@ -55,7 +77,7 @@ public final class SavedDirtyIndex {
         long token=sequence;
         for(Position p:positions){Objects.requireNonNull(p);token=Math.incrementExact(token);result.add(new Work(p,token));}
         append(result,false);
-        for(Work w:result){parked.remove(w.position);pending.remove(w.position);pending.put(w.position,w.token);}
+        for(Work w:result){parked.remove(w.position);proto.remove(w.position);pending.remove(w.position);pending.put(w.position,w.token);}
         sequence=token;return List.copyOf(result);
     }
     /** Only after matching geographic data is committed durably. Old receipts are harmless. */
@@ -73,7 +95,7 @@ public final class SavedDirtyIndex {
             if(current(work)&&seen.add(work.position))matched.add(work);
         }
         append(matched,true);
-        for(Work work:matched){pending.remove(work.position);parked.remove(work.position);}
+        for(Work work:matched){pending.remove(work.position);parked.remove(work.position);proto.remove(work.position);}
         return matched.size();
     }
     private static int crc(byte[] body){CRC32C crc=new CRC32C();crc.update(body);return (int)crc.getValue();}

@@ -32,7 +32,7 @@ public final class WorldIoService {
     private final Map<String,LiveArchiveGate> gates=new ConcurrentHashMap<>();
     private final Map<String,PresentationChanges> presentations=new ConcurrentHashMap<>();
     private final Map<String,java.util.concurrent.atomic.AtomicLong> structureRevisions=new ConcurrentHashMap<>();
-    public record ArchiveProgress(long decoded,long unchanged,long committed,long deferred,long sourceErrors,boolean discovered,int pending,int waitingActive,String lastSourceError,long protectedConflicts,String lastConflict,long sourceChanges){}
+    public record ArchiveProgress(long decoded,long unchanged,long committed,long deferred,long sourceErrors,boolean discovered,int pending,int waitingActive,String lastSourceError,long protectedConflicts,String lastConflict,long sourceChanges,int waitingProto){}
     private final java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
     private void recordFailure(Throwable error){failure.compareAndSet(null,error);}
     /** First fatal geography error, preserved through subsequent cleanup. */
@@ -152,7 +152,7 @@ public final class WorldIoService {
             if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
             if(dimension.equals(bootstrapDimension.get()))throw new RejectedExecutionException("Cold shard bootstrap active");
             var p=d.archive.stepAsync(d.world,d.dirty,gate(dimension),max,archiveDecode);
-            var result=new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict(),p.sourceChanges());
+            var result=new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict(),p.sourceChanges(),p.waitingProto());
             return new ArchiveTurn(result,d.archive.decodePending(),d.archive.decodeReady());
         });
     }
@@ -192,7 +192,7 @@ public final class WorldIoService {
             var p=turn.progress();
             boolean advanced=previous==null||p.committed()>previous.committed()||p.unchanged()>previous.unchanged();
             boolean sourceError=previous!=null&&p.sourceErrors()>previous.sourceErrors();
-            if(!turn.decoding()&&(p.discovered()&&(p.pending()<=p.waitingActive()||!advanced)||sourceError&&!advanced)){
+            if(!turn.decoding()&&(p.discovered()&&(p.pending()<=p.waitingActive()+p.waitingProto()||!advanced)||sourceError&&!advanced)){
                 result.complete(p);return;
             }
             // No polling thread and no busy wait. Every continuation re-enters
@@ -229,7 +229,7 @@ public final class WorldIoService {
                         var d=open(dimension);
                         if(d.archive==null)return null;
                         var p=d.archive.progress(d.dirty);
-                        return new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict(),p.sourceChanges());
+                        return new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict(),p.sourceChanges(),p.waitingProto());
                     }).thenCompose(progress->progress==null?archiveBurst(dimension,regions,minY,height,mapper,max):CompletableFuture.completedFuture(progress));
                 });
         });

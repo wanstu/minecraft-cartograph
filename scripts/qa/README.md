@@ -39,3 +39,10 @@ still running; a saved log is evidence only of its recorded samples. This is an
 archive-idle gate for one dimension, not proof all geography is collected or
 that live block updates have stopped. Check live queue metrics independently
 before measuring settled frame performance.
+
+The archive gate also reports archive_quiet separately from archive_idle.
+Quiet permits explicitly counted waitingProto tokens, provided all other
+criteria and counter stability hold. Neither status proves full world coverage.
+The CLI exit code continues to use the stricter archive_idle criterion.
+When available, deferred is included in counter stability to reject ongoing
+unsuccessful retry activity.

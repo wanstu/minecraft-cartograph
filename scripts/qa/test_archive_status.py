@@ -23,6 +23,15 @@ class ArchiveStatusTest(unittest.TestCase):
     def test_pending(self):
         self.assertFalse(status([progress(pending=5)]*3)['archive_idle'])
 
+    def test_proto_wait_is_quiet_not_complete(self):
+        result = status([progress(pending=6, waitingProto=2, deferred=10)]*3)
+        self.assertFalse(result['archive_idle'])
+        self.assertTrue(result['archive_quiet'])
+
+    def test_runnable_and_retry_not_quiet(self):
+        self.assertFalse(status([progress(pending=7, waitingProto=2)]*3)['archive_quiet'])
+        self.assertFalse(status([progress(pending=6, waitingProto=2, deferred=i) for i in range(3)])['archive_quiet'])
+
     def test_source_failures(self):
         self.assertFalse(status([progress(sourceErrors=1)]*3)['archive_idle'])
         self.assertFalse(status([progress(protectedConflicts=1)]*3)['archive_idle'])

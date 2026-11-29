@@ -224,7 +224,7 @@ public final class CartographV4Dev {
                 try{
                     var next=archive.join();
                     boolean madeProgress=progress==null||next.committed()>progress.committed()||next.unchanged()>progress.unchanged();
-                    archiveBackoff.completed(tick,next.discovered(),next.pending()>next.waitingActive(),madeProgress,progress!=null&&next.sourceErrors()>progress.sourceErrors());
+                    archiveBackoff.completed(tick,next.discovered(),next.pending()>next.waitingActive()+next.waitingProto(),madeProgress,progress!=null&&next.sourceErrors()>progress.sourceErrors());
                     progress=next;
                 }catch(CompletionException e){archiveBackoff.failed(tick);}
                 archive=null;

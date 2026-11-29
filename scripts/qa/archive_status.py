@@ -8,7 +8,7 @@ import json
 import re
 
 LINE = re.compile(r'V4 archive ([^: ]+:[^: ]+): ArchiveProgress\[')
-FIELDS = re.compile(r'\b(decoded|unchanged|committed|sourceErrors|pending|waitingActive|protectedConflicts|sourceChanges|discovered)=(\d+|true|false)(?=,|\])')
+FIELDS = re.compile(r'\b(decoded|unchanged|committed|sourceErrors|pending|waitingActive|waitingProto|deferred|protectedConflicts|sourceChanges|discovered)=(\d+|true|false)(?=,|\])')
 REQUIRED = set('decoded unchanged committed sourceErrors pending waitingActive protectedConflicts sourceChanges discovered'.split())
 
 
@@ -21,7 +21,7 @@ def status(lines, dimension='minecraft:overworld', windows=3):
         if not m or m.group(1) != dimension:
             continue
         fields = dict(FIELDS.findall(line[m.end():]))
-        if fields.keys() != REQUIRED:
+        if not REQUIRED <= fields.keys():
             # Never infer idle from a missing or truncated progress record.
             records.clear()
             continue
@@ -41,9 +41,15 @@ def status(lines, dimension='minecraft:overworld', windows=3):
             reasons.append('source errors or protected conflicts')
         if any(r != latest for r in records):
             reasons.append('archive counters still changing')
+    # Quiet is not completion. A proto wait retains its durable token and
+    # may become runnable later. Keep the original strict idle gate separate.
+    quiet_reasons = [r for r in reasons if r != 'inactive pending work or inconsistent counts']
+    if any(r['pending'] != r['waitingActive'] + r.get('waitingProto', 0) for r in records):
+        quiet_reasons.append('runnable pending work or inconsistent counts')
     return {'dimension': dimension, 'samples': len(records),
             'required_samples': windows, 'archive_idle': not reasons,
-            'reasons': reasons, 'latest': latest}
+            'reasons': reasons, 'archive_quiet': not quiet_reasons,
+            'quiet_reasons': quiet_reasons, 'latest': latest}
 
 
 def main():
