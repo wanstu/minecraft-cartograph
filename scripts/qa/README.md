@@ -25,3 +25,17 @@ Use analyze-map-samples.py with a tab-separated capture log containing phase, mo
     python3 scripts/qa/analyze-map-samples.py coverage-samples.tsv --pixels 252000
 
 The report exposes sample gaps, dark-pixel counts and changed samples by phase. It does not certify all presented frames, detect every flash, distinguish legitimate dark terrain from rendering defects, or prove whole-world coverage.
+
+## Archive idle gate
+
+    python3 scripts/qa/archive_status.py client.log --dimension minecraft:overworld --windows 3
+    python3 scripts/qa/test_archive_status.py
+
+Exit 0 requires consecutive identical archive counters, completed discovery, no
+pending work outside active chunks, and no recorded source errors or protected
+conflicts. Exit 1 indicates insufficient evidence or remaining work. The caller
+must use a log from the current live QA session and confirm the process is
+still running; a saved log is evidence only of its recorded samples. This is an
+archive-idle gate for one dimension, not proof all geography is collected or
+that live block updates have stopped. Check live queue metrics independently
+before measuring settled frame performance.
