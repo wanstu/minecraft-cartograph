@@ -252,6 +252,7 @@ public final class CartographV4Dev {
         long tick,tickStarted;
         boolean ioFailureLogged;
         final CaptureWorkBudget work=new CaptureWorkBudget();
+        final RuntimeTimingWindow timing=Boolean.getBoolean("cartograph.v4.runtimeTiming")?new RuntimeTimingWindow():null;
         Runtime(MinecraftServer server){
             this.server=server;
             io=new WorldIoService(server.getWorldPath(LevelResource.ROOT).resolve("cartograph-v4-dev"),3,128);
@@ -260,12 +261,18 @@ public final class CartographV4Dev {
         void tick(){
             long started=tickStarted;
             tickStarted=0;
+            long captureStarted=timing!=null?System.nanoTime():0;
             try{tickWork();}
             finally{
                 // Feed the full measured tick, including our post-tick collection
                 // and submission overhead, into the next tick's budget.
                 if(started!=0)work.sample(Math.max(0,System.nanoTime()-started),io.queued());
                 io.archivePressure(work.level());
+                if(timing!=null&&started!=0){
+                    long end=System.nanoTime();
+                    if(timing.add(Math.max(0,end-started),Math.max(0,end-captureStarted),io.queued(),work.level()))
+                        LOG.info("V4 runtime timing (ns): {}",timing.drain());
+                }
             }
         }
         private void tickWork(){
