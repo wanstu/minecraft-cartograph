@@ -87,3 +87,10 @@ validate execution ordering and manifest guards, not real client performance.
 If an old private display has residual socket/lock files, choose a free
 number in 130–149 with CARTOGRAPH_QA_DISPLAY_NUMBER (e.g. 140). The wrapper
 and runner require the same number and never remove another display's locks.
+
+An explicitly selected idle Gradle daemon may be retained with
+`--idle-gradle-pid PID`. The runner verifies daemon command line, process
+start identity, and last logged idle marker, and monitors new log bytes for
+any build start throughout both runs. Other Java processes remain forbidden.
+This is not permission to stop the daemon or to run concurrent builds.
+Generated launcher argument-file comments are stripped before execution.

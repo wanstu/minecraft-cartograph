@@ -16,12 +16,62 @@ MIN_AVAILABLE_KIB = 5 * 1024 * 1024
 SOFTWARE = re.compile(r"llvmpipe|softpipe|software rasterizer|swrast", re.I)
 
 
+class IdleGradleGuard:
+    """Explicitly selected idle daemon only; reject any new build during a pair."""
+    MARKER=re.compile(rb"Marking the daemon as (busy|idle),")
+    def __init__(self,pid,proc=Path("/proc"),gradle_home=None):
+        self.pid=pid
+        self.proc=proc/str(pid)
+        args=(self.proc/"cmdline").read_bytes().split(b"\0")
+        if b"org.gradle.launcher.daemon.bootstrap.GradleDaemon" not in args:
+            raise ValueError("allowed PID is not a Gradle daemon")
+        i=args.index(b"org.gradle.launcher.daemon.bootstrap.GradleDaemon")
+        version=args[i+1].decode() if i+1<len(args) else ""
+        if not re.fullmatch(r"\d+(?:\.\d+)+",version):
+            raise ValueError("invalid Gradle daemon version")
+        self.args=args
+        self.identity=self.start_time()
+        self.log=(gradle_home or Path.home()/".gradle")/"daemon"/version/f"daemon-{pid}.out.log"
+        with self.log.open("rb") as f:
+            st=os.fstat(f.fileno())
+            self.inode=(st.st_dev,st.st_ino)
+            data=f.read()
+            self.offset=f.tell()
+        marks=self.MARKER.findall(data)
+        if not marks or marks[-1]!=b"idle":
+            raise ValueError("Gradle daemon idle state not proven")
+        self.tail=b""
+    def start_time(self):
+        return (self.proc/"stat").read_text().rsplit(")",1)[1].split()[19]
+    def verify(self):
+        try:
+            if self.start_time()!=self.identity or (self.proc/"cmdline").read_bytes().split(b"\0")!=self.args:
+                raise ValueError("Gradle daemon identity changed")
+        except FileNotFoundError:
+            # Natural daemon exit is harmless; a reused PID is not.
+            if self.proc.exists():raise ValueError("Gradle daemon identity unavailable")
+        with self.log.open("rb") as f:
+            st=os.fstat(f.fileno())
+            if (st.st_dev,st.st_ino)!=self.inode or st.st_size<self.offset:
+                raise ValueError("Gradle daemon log replaced or truncated")
+            f.seek(self.offset)
+            data=self.tail+f.read()
+            self.offset=f.tell()
+        if b"Marking the daemon as busy," in data or b"Executing build with daemon context" in data:
+            raise ValueError("Gradle daemon started a build during QA")
+        self.tail=data[-128:]
+
+IDLE_GRADLE=None
+
+
 def foreign_java(own_pid=None):
     pids = []
+    if IDLE_GRADLE is not None:IDLE_GRADLE.verify()
     for f in Path("/proc").glob("[0-9]*/comm"):
         try:
             if f.read_text().strip() == "java" and int(f.parent.name) != own_pid:
-                pids.append(int(f.parent.name))
+                pid=int(f.parent.name)
+                if IDLE_GRADLE is None or pid!=IDLE_GRADLE.pid:pids.append(pid)
         except (FileNotFoundError, ProcessLookupError):
             pass
     return pids
@@ -58,7 +108,7 @@ def verify_frozen(root, manifest, mode):
 
 
 def read_args(path):
-    return shlex.split(Path(path).read_text(),comments=False,posix=True)
+    return shlex.split(Path(path).read_text(),comments=True,posix=True)
 
 
 def launch_template(classpath, vm_args, game_args):
@@ -165,11 +215,16 @@ def main():
     parser.add_argument("--vm-args",required=True)
     parser.add_argument("--game-args",required=True)
     parser.add_argument("--reverse",action="store_true")
+    parser.add_argument("--idle-gradle-pid",type=int,help="explicit idle daemon; any new build invalidates run")
     args=parser.parse_args()
     def interrupted(signum,frame):
         raise KeyboardInterrupt("QA interrupted")
     signal.signal(signal.SIGTERM,interrupted)
-    try: print(json.dumps(run(args),indent=2))
+    global IDLE_GRADLE
+    try:
+        if args.idle_gradle_pid is not None:
+            IDLE_GRADLE=IdleGradleGuard(args.idle_gradle_pid)
+        print(json.dumps(run(args),indent=2))
     except (OSError,ValueError,subprocess.SubprocessError,KeyboardInterrupt) as exc:
         parser.exit(2,f"matched run stopped: {exc}\n")
 

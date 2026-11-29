@@ -5,12 +5,36 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from run_pair import host_gate, launch_template, launch_command, verify_log, verify_frozen, run
+from run_pair import IdleGradleGuard, host_gate, launch_template, launch_command, verify_log, verify_frozen, run
 import test_preflight
 from preflight import WORLD
 from test_compare import fixture
 
 class RunnerTest(unittest.TestCase):
+    def test_explicit_idle_gradle_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);proc=root/"proc";pid=123
+            d=proc/str(pid);d.mkdir(parents=True)
+            (d/"cmdline").write_bytes(b"java\0org.gradle.launcher.daemon.bootstrap.GradleDaemon\09.2.1\0")
+            # /proc stat fields 3..22
+            (d/"stat").write_text("123 (java) "+" ".join(["S"]+["0"]*18+["100"]))
+            logs=root/"gradle"/"daemon"/"9.2.1";logs.mkdir(parents=True)
+            log=logs/"daemon-123.out.log"
+            log.write_bytes(b"Marking the daemon as busy,\nMarking the daemon as idle,\n")
+            guard=IdleGradleGuard(pid,proc,root/"gradle")
+            guard.verify()
+            with log.open("ab") as f:f.write(b"Marking the daemon as bu")
+            guard.verify()
+            with log.open("ab") as f:f.write(b"sy,\nMarking the daemon as idle,\n")
+            with self.assertRaisesRegex(ValueError,"started a build"):guard.verify()
+            fresh=IdleGradleGuard(pid,proc,root/"gradle")
+            (d/"stat").write_text("123 (java) "+" ".join(["S"]+["0"]*18+["101"]))
+            with self.assertRaisesRegex(ValueError,"identity changed"):fresh.verify()
+            log.write_bytes(b"Marking the daemon as busy,\n")
+            with self.assertRaisesRegex(ValueError,"idle state not proven"):IdleGradleGuard(pid,proc,root/"gradle")
+            (d/"cmdline").write_bytes(b"java\0minecraft\0")
+            with self.assertRaisesRegex(ValueError,"not a Gradle daemon"):IdleGradleGuard(pid,proc,root/"gradle")
+
     def test_foreign_java_rejected(self):
         with patch("run_pair.foreign_java",return_value=[123]):
             with self.assertRaisesRegex(ValueError,"other Java"):
@@ -42,8 +66,9 @@ class RunnerTest(unittest.TestCase):
             jar=root/"lib.jar";jar.touch()
             cp=root/"cp";cp.write_text(str(jar))
             vm=root/"vm";vm.write_text("-Dtest=true")
-            game=root/"args";game.write_text("--gameDir .")
+            game=root/"args";game.write_text("# Main Class\nMain\n# Program Arguments\n--gameDir .")
             self.assertEqual(launch_template(cp,vm,game)[0],[str(jar)])
+            self.assertEqual(launch_template(cp,vm,game)[2],["Main","--gameDir","."])
             game.write_text("--gameDir /somewhere")
             with self.assertRaisesRegex(ValueError,"current game directory"):
                 launch_template(cp,vm,game)
