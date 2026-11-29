@@ -192,14 +192,23 @@ final class V4MapScreen extends Screen {
                 picked==null?"Pick —":"Pick "+(int)Math.floor(picked.world().x())+" "+(int)Math.floor(picked.world().y())+" "+(int)Math.floor(picked.world().z())+" | LOD "+picked.lod()};
             for(int i=0;i<lines.length&&i*11+14<=d.h();i++)g.drawString(font,font.plainSubstrByWidth(lines[i],Math.max(1,d.w()-12)),d.x()+6,d.y()+5+i*11,0xffc3d4df);
         }
+        // GuiGraphics normally flushes each fill; renderOutline issues four fills.
+        // All toolbar backgrounds/borders use the same GUI render type and pose.
+        // Preserve their original order, and finish them before the icon atlas
+        // switches shaders. Never batch across text, tooltips or modal layers.
+        if(!layout.controls().isEmpty())g.drawManaged(()->{
+            for(var control:layout.controls()){
+                var r=control.bounds();boolean hover=r.contains(mx,my);
+                boolean active=control.action()==Action.LAYERS&&layerPanel.isOpen()||control.action()==Action.VIEW&&viewPanel.isOpen()||control.action()==Action.SETTINGS&&displayPanel.isOpen()||control.action()==Action.DIAGNOSTICS&&diagnostics;
+                panel(g,r,active?0xff405a69:hover?0xff374954:0xeb202e37);
+                g.renderOutline(r.x(),r.y(),r.w(),r.h(),0xff627b8a);
+            }
+        });
         Action hovered=null;MapHudLayout.Rect hoverRect=null;
         for(var control:layout.controls()){
-            var r=control.bounds();boolean hover=r.contains(mx,my);
-            boolean active=control.action()==Action.LAYERS&&layerPanel.isOpen()||control.action()==Action.VIEW&&viewPanel.isOpen()||control.action()==Action.SETTINGS&&displayPanel.isOpen()||control.action()==Action.DIAGNOSTICS&&diagnostics;
-            panel(g,r,active?0xff405a69:hover?0xff374954:0xeb202e37);
-            g.renderOutline(r.x(),r.y(),r.w(),r.h(),0xff627b8a);
+            var r=control.bounds();
             session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(16,r.w()-4)),0xffe4eef4);
-            if(hover){hovered=control.action();hoverRect=r;}
+            if(r.contains(mx,my)){hovered=control.action();hoverRect=r;}
         }
         session.icons.flush(g);
         if(hovered!=null&&!layerPanel.isOpen()&&!viewPanel.isOpen()&&!contextMenu.isOpen()&&!displayPanel.isOpen()){
