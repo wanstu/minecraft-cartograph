@@ -13,6 +13,8 @@ import org.lwjgl.glfw.GLFW;
 
 /** One camera for flat and raised maps; angle changes never alter geography. */
 final class V4MapScreen extends Screen {
+    private static final org.slf4j.Logger TIMING_LOG=org.slf4j.LoggerFactory.getLogger("cartograph.v4.frames");
+    private final MapFrameTiming frameTiming=Boolean.getBoolean("cartograph.v4.frameTiming")?new MapFrameTiming():null;
     private final V4MapSession session;
     private final V4LayerPanel layerPanel;
     private final V4DisplayPanel displayPanel;
@@ -44,7 +46,7 @@ final class V4MapScreen extends Screen {
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
     }
-    @Override protected void init(){gesture.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();hud=null;}
+    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();gesture.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();hud=null;}
     @Override public boolean isPauseScreen(){return false;}
     private MapHudLayout hud(){
         var ui=ui();
@@ -73,7 +75,18 @@ final class V4MapScreen extends Screen {
     @Override public void render(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         graphics.fill(0,0,width,height,0xff242b30);
         if(minecraft.level==null||!session.dimension.equals(minecraft.level.dimension().location().toString())||
-            session.io!=CartographV4Dev.localPresentation(minecraft.getSingleplayerServer()))return;
+            session.io!=CartographV4Dev.localPresentation(minecraft.getSingleplayerServer())){
+            if(frameTiming!=null)frameTiming.reset();return;
+        }
+        long frameStarted=frameTiming==null?0:System.nanoTime();
+        renderMap(graphics,mouseX,mouseY,partialTick);
+        if(frameTiming!=null){
+            var stats=frameTiming.frame(frameStarted,System.nanoTime());
+            if(stats!=null)TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
+        }
+    }
+    @Override public void removed(){if(frameTiming!=null)frameTiming.reset();super.removed();}
+    private void renderMap(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         updatePlan();long mapStarted=System.nanoTime();session.prepare(plan.keys());
         session.draw(graphics,plan.keys(),camera,projection,width,height,hud());
         session.recordWork(System.nanoTime()-mapStarted);
