@@ -20,13 +20,34 @@ final class V4IconAtlas implements AutoCloseable {
     private final List<Draw> pending=new ArrayList<>(256);
     private void ensure(){
         if(id!=null)return;
+        boolean timing=Boolean.getBoolean("cartograph.v4.frameTiming");
+        long started=timing?System.nanoTime():0;
+        byte[] masks=loadMasks();
         var image=new NativeImage(W,H,true);
         for(var icon:MapIcons.Icon.values()){
-            byte[] alpha=MapIcons.raster(icon);int ox=icon.ordinal()%MapIcons.COLUMNS*STRIDE+2,oy=icon.ordinal()/MapIcons.COLUMNS*STRIDE+2;
-            for(int y=0;y<EDGE;y++)for(int x=0;x<EDGE;x++)image.setPixelRGBA(ox+x,oy+y,((alpha[y*EDGE+x]&255)<<24)|0xffffff);
+            int offset=icon.ordinal()*EDGE*EDGE,ox=icon.ordinal()%MapIcons.COLUMNS*STRIDE+2,oy=icon.ordinal()/MapIcons.COLUMNS*STRIDE+2;
+            for(int y=0;y<EDGE;y++)for(int x=0;x<EDGE;x++)image.setPixelRGBA(ox+x,oy+y,((masks[offset+y*EDGE+x]&255)<<24)|0xffffff);
         }
+        long rasterized=timing?System.nanoTime():0;
         var texture=new DynamicTexture(image);texture.setFilter(true,false);
         id=Minecraft.getInstance().getTextureManager().register("cartograph_v4_icons",texture);
+        if(timing)org.slf4j.LoggerFactory.getLogger("cartograph.v4.frames").info(
+            "V4 icon atlas init (ns): raster={} texture={}",rasterized-started,System.nanoTime()-rasterized);
+    }
+    private static byte[] loadMasks(){
+        int length=MapIcons.Icon.values().length*EDGE*EDGE;
+        // Private bundled resource, independent of the user's resource packs.
+        try(var in=V4IconAtlas.class.getResourceAsStream("/cartograph-v4/icon-masks.cv4")){
+            if(in!=null){
+                byte[] bytes=in.readNBytes(length+1);
+                if(bytes.length==length)return bytes;
+            }
+        }catch(java.io.IOException ignored){}
+        org.slf4j.LoggerFactory.getLogger("cartograph.v4.frames").warn("V4 bundled icon masks unavailable; using vector fallback");
+        byte[] result=new byte[length];
+        for(var icon:MapIcons.Icon.values())
+            System.arraycopy(MapIcons.raster(icon),0,result,icon.ordinal()*EDGE*EDGE,EDGE*EDGE);
+        return result;
     }
     void draw(MapIcons.Icon icon,int cx,int cy,int size,int argb){
         if(size>0&&pending.size()<512)pending.add(new Draw(icon,cx,cy,size,argb,1,0));

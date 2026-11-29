@@ -15,6 +15,7 @@ import org.lwjgl.glfw.GLFW;
 final class V4MapScreen extends Screen {
     private static final org.slf4j.Logger TIMING_LOG=org.slf4j.LoggerFactory.getLogger("cartograph.v4.frames");
     private final MapFrameTiming frameTiming=Boolean.getBoolean("cartograph.v4.frameTiming")?new MapFrameTiming():null;
+    private int slowOverlayReports;
     private final V4MapSession session;
     private final V4LayerPanel layerPanel;
     private final V4DisplayPanel displayPanel;
@@ -46,7 +47,7 @@ final class V4MapScreen extends Screen {
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
     }
-    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();gesture.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();hud=null;}
+    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();hud=null;}
     @Override public boolean isPauseScreen(){return false;}
     private MapHudLayout hud(){
         var ui=ui();
@@ -93,8 +94,10 @@ final class V4MapScreen extends Screen {
         // rectangle order (including overlapping regions), then submit icons.
         graphics.drawManaged(()->drawMapSymbols(graphics,mouseX,mouseY,partialTick));
         session.icons.flush(graphics);
+        long symbolsDone=frameTiming==null?0:System.nanoTime();
         drawMapLabels(graphics);
         session.drawContourLabels(graphics,camera,projection,width,height,hud(),labelLayout);
+        long labelsDone=frameTiming==null?0:System.nanoTime();
         var ui=ui();int mx=(int)Math.floor(ui.logical(mouseX)),my=(int)Math.floor(ui.logical(mouseY));
         graphics.flush();graphics.pose().pushPose();
         try{
@@ -111,7 +114,13 @@ final class V4MapScreen extends Screen {
             session.icons.flush(graphics);graphics.flush();
         }finally{graphics.pose().popPose();}
         if(frameTiming!=null){
-            var stats=frameTiming.frame(frameStarted,mapStarted,prepared,drawn,System.nanoTime());
+            long finished=System.nanoTime();
+            if(finished-drawn>50_000_000L&&slowOverlayReports<8){
+                slowOverlayReports++;
+                TIMING_LOG.info("V4 slow overlay (ns): symbols={} labels={} hud={} markers={} labelsVisible={}",
+                    symbolsDone-drawn,labelsDone-symbolsDone,finished-labelsDone,drawnMarkers.size(),visibleLabels.size());
+            }
+            var stats=frameTiming.frame(frameStarted,mapStarted,prepared,drawn,finished);
             if(stats!=null)TIMING_LOG.info("V4 map frame timing (ns): {}",stats);
         }
     }
