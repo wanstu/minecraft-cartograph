@@ -41,3 +41,18 @@ manifest inside either fixture. A pass does not prove the absence of every
 third-party map mod, an unchanged fixture after launch, or identical launch
 arguments; inspect the mod inventory and runtime configuration separately.
 The script does not copy, delete or modify either fixture.
+
+## Create a cold matched pair
+
+Use prepare.py only on a stopped existing disposable build/.../game fixture:
+
+    python3 scripts/qa/matched/prepare.py SOURCE_GAME SOURCE_WORLD NEW_OUTPUT \
+      --candidate PRODUCTION_JAR --observer QA_JAR \
+      --candidate-sha PRODUCTION_SHA256 --observer-sha QA_SHA256
+
+It copies the same world into ControlledQA, omits the old V4 cache and session
+lock from the copied world, replaces the prior V4 JAR only in the candidate,
+installs the identical observer in both, sets 32/12/60 and 1024x640 options,
+then runs preflight and saves its manifest outside the game directories. It
+never edits the source. Existing outputs are rejected; interrupted outputs
+are retained for inspection. Repeat runs require fresh independent copies.

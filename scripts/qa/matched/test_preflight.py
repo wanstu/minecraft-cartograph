@@ -29,7 +29,9 @@ class PreflightTest(unittest.TestCase):
 
     @staticmethod
     def jar(path, member):
-        with zipfile.ZipFile(path,"w") as jar: jar.writestr(member,b"fixture")
+        with zipfile.ZipFile(path,"w") as jar:
+            jar.writestr("com/wanstu/cartograph/",b"")
+            jar.writestr(member,b"fixture")
 
     def check(self):
         return compare(self.b,self.c,self.ch,self.oh)

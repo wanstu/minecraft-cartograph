@@ -82,7 +82,7 @@ def check_mods(root, files, candidate):
             entries = jar.namelist()
             # Reject old Cartograph or QA instrumentation under unexpected filenames.
             if rel != CANDIDATE and any(
-                    name.startswith("com/wanstu/cartograph/") and
+                    name.endswith(".class") and name.startswith("com/wanstu/cartograph/") and
                     not (rel == OBSERVER and name.startswith("com/wanstu/cartograph/qa/"))
                     for name in entries):
                 raise ValueError(f"unexpected Cartograph classes: {rel}")
