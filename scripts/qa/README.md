@@ -17,3 +17,11 @@ Run `python3 scripts/qa/analyze-server-soak.py /path/to/resources.jsonl` against
 ## Runtime tick timing log analyzer
 
 Run pwsh -NoProfile -File scripts/qa/analyze-runtime-timing.ps1 -Log <server.log> -MinWindows 3 -RequireArchive for the opt-in runtime timing candidate. Requires complete 200-tick windows, server startup and stop markers, and nonzero observed archive commits when requested. Reports means and worst individual-window percentiles, not pooled percentiles, and rejects geographic IO/shutdown errors, source errors and decreasing commit counters. Exit 2 means incomplete or flagged; malformed samples are errors. A stop marker is not proof of clean process exit; separately check the runner exit code, final save, archive coverage, and baseline comparison. Tested with complete, incomplete, IO-error and malformed synthetic logs.
+
+## Map window sample analysis
+
+Use analyze-map-samples.py with a tab-separated capture log containing phase, monotonic_s, near_black_pixels and changed_pixels. Near-black pixels have all RGB channels below 20; changed pixels count pixels differing from the preceding sample (first sample uses -1). For the full-pack QA central 840x300 ROI:
+
+    python3 scripts/qa/analyze-map-samples.py coverage-samples.tsv --pixels 252000
+
+The report exposes sample gaps, dark-pixel counts and changed samples by phase. It does not certify all presented frames, detect every flash, distinguish legitimate dark terrain from rendering defects, or prove whole-world coverage.
