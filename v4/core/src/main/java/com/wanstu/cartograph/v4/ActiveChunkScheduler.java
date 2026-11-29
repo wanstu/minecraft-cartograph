@@ -47,6 +47,9 @@ public final class ActiveChunkScheduler implements Source {
     private long now,sequence,dirtyStarts,reviewStarts,staleReceipts;
     private int consecutiveDirty,reserved,paused;
     private Position focus;
+    // Absolute lookup keys belong to the current focus, not to mutable chunk
+    // states. Reuse them across polls; eligibility is still checked every time.
+    private Position[] localKeys=new Position[0];
     private boolean preferLocal=true,preferMutation=true;
     private static final List<Position> LOCAL_OFFSETS=localOffsets();
     private static List<Position> localOffsets(){
@@ -56,13 +59,23 @@ public final class ActiveChunkScheduler implements Source {
         return List.copyOf(offsets);
     }
     /** Scheduling hint only, independent of viewport and capture eligibility. */
-    public void focus(Position position){owner();focus=position;}
+    public void focus(Position position){
+        owner();if(Objects.equals(focus,position))return;
+        focus=position;localKeys=new Position[0];
+    }
     private State localDue(){
         if(focus==null)return null;
-        for(Position offset:LOCAL_OFFSETS){
-            long x=(long)focus.x+offset.x,z=(long)focus.z+offset.z;
-            if(x<Integer.MIN_VALUE||x>Integer.MAX_VALUE||z<Integer.MIN_VALUE||z>Integer.MAX_VALUE)continue;
-            State s=active.get(new Position((int)x,(int)z));
+        if(localKeys.length==0){
+            var keys=new ArrayList<Position>(LOCAL_OFFSETS.size());
+            for(Position offset:LOCAL_OFFSETS){
+                long x=(long)focus.x+offset.x,z=(long)focus.z+offset.z;
+                if(x<Integer.MIN_VALUE||x>Integer.MAX_VALUE||z<Integer.MIN_VALUE||z>Integer.MAX_VALUE)continue;
+                keys.add(new Position((int)x,(int)z));
+            }
+            localKeys=keys.toArray(Position[]::new);
+        }
+        for(Position key:localKeys){
+            State s=active.get(key);
             if(s!=null&&!s.paused&&s.dirty&&s.ticket==null&&s.due<=now)return s;
         }
         return null;

@@ -129,14 +129,14 @@ final class MinecraftSurfaceFacts {
         return new CapturePump.Capture(){
             final BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
             final CaptureFactCache facts=new CaptureFactCache();
+            final int min=level.getMinBuildHeight(),baseX=ticket.chunkX()*16,baseZ=ticket.chunkZ()*16;
             public boolean valid(){return level.getChunkSource().getChunkNow(ticket.chunkX(),ticket.chunkZ())==chunk;}
             public RegionPageStore.Entry column(int i){
-                int x=i&15,z=i>>>4,min=level.getMinBuildHeight();
+                int x=i&15,z=i>>>4;
                 int y=chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
                 if(y<min)return null;
                 int relief=chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
-                int floor=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,x,z);
-                pos.set(ticket.chunkX()*16+x,y,ticket.chunkZ()*16+z);
+                pos.set(baseX+x,y,baseZ+z);
                 BlockState state=chunk.getBlockState(pos);
                 // Raw quart biome from the observed chunk, exactly as stored in its NBT.
                 // Level.getBiome interpolates across neighboring quart cells and may
@@ -145,7 +145,13 @@ final class MinecraftSurfaceFacts {
                     Math.floorDiv(y,4),Math.floorDiv(pos.getZ(),4)).unwrapKey().orElseThrow().location(),ResourceLocation::toString);
                 String material=keys.materials.get(state,MinecraftSurfaceFacts::material);
                 MapColor color=state.getMapColor(EmptyBlockGetter.INSTANCE,pos);
-                int depth=color==MapColor.WATER&&floor>=min?Math.max(0,y-floor):0;
+                int depth=0;
+                // The floor contributes only to a water column. Never evaluate
+                // an unused heightmap for dry terrain.
+                if(color==MapColor.WATER){
+                    int floor=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,x,z);
+                    if(floor>=min)depth=Math.max(0,y-floor);
+                }
                 var terrain=terrain(color);
                 int rgb=color.col;
                 return facts.entry(material,biome,terrain,y,

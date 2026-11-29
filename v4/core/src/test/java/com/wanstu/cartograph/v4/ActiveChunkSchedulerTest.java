@@ -151,6 +151,7 @@ public final class ActiveChunkSchedulerTest {
         for(int z=-3;z<=3;z++)for(int x=-3;x<=3;x++)focused.loaded(x,z,true);
         focused.focus(new ActiveChunkScheduler.Position(0,0));
         for(int i=0;i<20;i++){
+            focused.focus(new ActiveChunkScheduler.Position(0,0));
             var near=focused.poll();
             check(Math.abs(near.chunkX())<=3&&Math.abs(near.chunkZ())<=3,"bounded local priority");
             if(i==0)check(near.chunkX()==0&&near.chunkZ()==0,"player chunk first");
@@ -166,6 +167,21 @@ public final class ActiveChunkSchedulerTest {
         focused.focus(null);
         while((global=focused.poll())!=null)focused.finish(global,Outcome.COMMITTED);
         check(focused.metrics().queuedDirty()==0&&focused.metrics().queuedReview()==70,"all active work still completed");
+        // Cached coordinates must never cache eligibility, or survive focus movement.
+        var moving=new ActiveChunkScheduler(t->null,1000,10,8);
+        moving.focus(new ActiveChunkScheduler.Position(0,0));
+        moving.loaded(0,0,true);moving.loaded(-200,0,true);
+        var initial=moving.poll();check(initial.chunkX()==0,"initial focus");
+        moving.finish(initial,Outcome.COMMITTED);
+        moving.focus(new ActiveChunkScheduler.Position(100,100));
+        moving.loaded(100,100,true);moving.loaded(-199,0,true);
+        var oldestMoving=moving.poll();check(oldestMoving.chunkX()==-200,"global turn after focus change");
+        moving.finish(oldestMoving,Outcome.COMMITTED);
+        var moved=moving.poll();check(moved.chunkX()==100&&moved.chunkZ()==100,"new focus keys");
+        moving.finish(moved,Outcome.COMMITTED);
+        moving.focus(null);
+        var remainingMoving=moving.poll();check(remainingMoving.chunkX()==-199,"cleared focus preserves global work");
+        moving.finish(remainingMoving,Outcome.COMMITTED);
         // Remote surface mutations must not wait behind every new chunk. Actual
         // mutation priority respects due/cooldown and leaves global discovery fair.
         var remote=new ActiveChunkScheduler(t->null,1000,10,8);
