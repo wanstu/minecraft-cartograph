@@ -427,16 +427,31 @@ public final class RegionPageStore {
                     rows[dest]=body[src];
                 ByteBuffer cells=ByteBuffer.wrap(rows,0,count*stride);
                 Entry[] entries=new Entry[EDGE*EDGE];
+                // Repeated exact encoded facts are common in terrain. Reuse a
+                // validated immutable entry instead of allocating a leaf,
+                // aggregate and histogram for every identical adjacent cell.
+                // Sparse slot indices are deliberately not part of the fact.
+                int previousOffset=-1, factBytes=stride-(dense?0:2);
+                Entry previous=null;
                 for(int i=0;i<count;i++){
-                    int slot=dense?i:Short.toUnsignedInt(cells.getShort()),feature=lod==0?Short.toUnsignedInt(cells.getShort()):0;
+                    int slot=dense?i:Short.toUnsignedInt(cells.getShort());
+                    if(slot>=entries.length||entries[slot]!=null)throw new IOException("Invalid or duplicate slot");
+                    int offset=cells.position();
+                    if(previousOffset>=0&&Arrays.equals(rows,previousOffset,previousOffset+factBytes,rows,offset,offset+factBytes)){
+                        entries[slot]=previous;
+                        cells.position(offset+factBytes);
+                        previousOffset=offset;
+                        continue;
+                    }
+                    int feature=lod==0?Short.toUnsignedInt(cells.getShort()):0;
                     if(feature>=palette.size())throw new IOException("Feature index");
                     if(key.lod()==0){
                         if(feature==0)throw new IOException("Missing leaf feature");
                         Entry e=Entry.leaf(palette.get(feature),cells.getInt(),cells.getInt(),
                             Short.toUnsignedInt(cells.getShort()),Short.toUnsignedInt(cells.getShort()),
                             Short.toUnsignedInt(cells.getShort()),Short.toUnsignedInt(cells.getShort()));
-                        if(slot>=entries.length||entries[slot]!=null)throw new IOException("Invalid or duplicate slot");
-                        entries[slot]=e;
+                        entries[slot]=previous=e;
+                        previousOffset=offset;
                         continue;
                     }
                     long known=getUnsigned(cells,cw),sc=getUnsigned(cells,cw),gc=getUnsigned(cells,cw),wet=getUnsigned(cells,cw);
@@ -445,8 +460,8 @@ public final class RegionPageStore {
                     int min=cells.getInt(),max=cells.getInt();long[] h=new long[CLASSES];
                     for(int j=0;j<CLASSES;j++)h[j]=getUnsigned(cells,cw);
                     Entry e=new Entry(new Aggregate(known,sc,gc,ss,gs,r,g,b,wet,depth,min,max,h),palette.get(feature));
-                    if(slot>=entries.length||entries[slot]!=null)throw new IOException("Invalid or duplicate slot");
-                        entries[slot]=e;
+                    entries[slot]=previous=e;
+                    previousOffset=offset;
                 }
                 return new Page(key,revision,entries);
             }

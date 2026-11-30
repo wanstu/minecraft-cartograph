@@ -49,6 +49,22 @@ public final class PageCodecTest {
             dense.remove(511);
             var sparsePage=new Page(denseKey,10,dense);
             check(sparsePage.equals(RegionPageStore.decode(RegionPageStore.encode(sparsePage),denseKey)),"sparse transition "+lod);
+            // Exact repeated records share immutable objects; changes in any
+            // channel and sparse slot identities must remain independent.
+            var repeated=new java.util.HashMap<Integer,Entry>();
+            Entry first=dense.get(0),other=dense.get(1);
+            for(int i=0;i<1024;i++)repeated.put(i,i==512?other:first);
+            var repeatedPage=new Page(denseKey,11,repeated);
+            var decoded=RegionPageStore.decode(RegionPageStore.encode(repeatedPage),denseKey);
+            check(decoded.equals(repeatedPage),"repeated exact page "+lod);
+            check(decoded.entryAt(0)==decoded.entryAt(511)&&decoded.entryAt(512)!=decoded.entryAt(511)
+                &&decoded.entryAt(513)==decoded.entryAt(1023),"exact immutable record reuse "+lod);
+            repeated.remove(256);
+            var repeatedSparse=new Page(denseKey,12,repeated);
+            decoded=RegionPageStore.decode(RegionPageStore.encode(repeatedSparse),denseKey);
+            check(decoded.equals(repeatedSparse)&&decoded.entryAt(256)==null
+                &&decoded.entryAt(255)==decoded.entryAt(257),"sparse exact record reuse "+lod);
+
         }        System.out.println("PASS: exact unsigned widths, all LODs, dense/sparse transitions, extreme leaf, deterministic codec and truncated payload rejection");
     }
 }
