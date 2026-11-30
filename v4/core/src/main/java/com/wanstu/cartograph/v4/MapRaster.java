@@ -53,9 +53,23 @@ public final class MapRaster {
         float[] surface=new float[N],ground=new float[N];byte[] coverage=new byte[N],shore=new byte[N];BitSet completeGround=new BitSet(N),completeSurface=new BitSet(N);
         Arrays.fill(surface,Float.NaN);Arrays.fill(ground,Float.NaN);
         long area=1L<<(2*source.key().lod());
+        Aggregate previous=null;int previousSlot=-1;
         for(int i=0;i<N;i++){
             var e=source.entryAt(i);if(e==null)continue;
-            var a=e.stats();long known=a.known();
+            var a=e.stats();
+            // Exact immutable aggregate identity within this page proves
+            // all palette inputs, coverage and heights identical. Spatial
+            // relief, shore geometry and symbols are still built per page.
+            if(a==previous){
+                for(int[] style:pixels)style[i]=style[previousSlot];
+                surface[i]=surface[previousSlot];ground[i]=ground[previousSlot];
+                coverage[i]=coverage[previousSlot];shore[i]=shore[previousSlot];
+                if(completeGround.get(previousSlot))completeGround.set(i);
+                if(completeSurface.get(previousSlot))completeSurface.set(i);
+                continue;
+            }
+            previous=a;previousSlot=i;
+            long known=a.known();
             int alpha=(int)Math.max(1,(known*255+area/2)/area);
             coverage[i]=(byte)alpha;
             if(a.groundCount()==area)completeGround.set(i);
