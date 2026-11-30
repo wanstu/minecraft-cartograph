@@ -36,6 +36,9 @@ public final class SavedDirtyIndex {
     private void owner(){if(Thread.currentThread()!=owner)throw new IllegalStateException("Dirty index IO owner");}
     private void ready()throws IOException{owner();if(failed)throw new IOException("Reopen dirty index after failed transaction");}
     public int size(){owner();return pending.size()+parked.size()+proto.size();}
+    /** All durable work counts, including parked active and delayed proto work. */
+    boolean contains(Position p){owner();return pending.containsKey(p)||parked.containsKey(p)||proto.containsKey(p);}
+
     int waitingActive(){owner();return parked.size();}
     int waitingProto(){owner();return proto.size();}
     public long flushes(){owner();return flushes;}

@@ -19,9 +19,22 @@ public final class CachedLoadPriorityTest {
             try{
                 io.write(key,-2,0,complete).get(10,TimeUnit.SECONDS);
                 io.write(key,-1,0,partial).get(10,TimeUnit.SECONDS);
+                io.write(key,30,30,complete).get(10,TimeUnit.SECONDS);
             }finally{check(io.close(15,TimeUnit.SECONDS),"initial close");}
+            // A previous session recorded unfinished work despite complete map coverage.
+            Path dimension=root.resolve(HexFormat.of().formatHex(key.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            var durable=new SavedDirtyIndex(dimension);
+            var dirtyPosition=new ActiveChunkScheduler.Position(30,30);
+            var token=durable.mark(List.of(dirtyPosition)).getFirst();
+            check(durable.contains(dirtyPosition),"pending token visible");
+            durable.park(token);check(durable.contains(dirtyPosition),"parked token visible");
+            durable.wake(dirtyPosition);
+            check(durable.waitProto(token,0)&&durable.contains(dirtyPosition),"delayed token visible");
             io=new WorldIoService(root,1,16);
             try{
+                var dirtyProbe=new ActiveChunkScheduler.LoadProbe(dirtyPosition,1);
+                check(io.cachedLoadCoverage(key,List.of(dirtyProbe)).get(10,TimeUnit.SECONDS).isEmpty(),
+                    "known durable dirty chunk must not defer even with full coverage");
                 var scheduler=new ActiveChunkScheduler(t->null,12000,1,8);
                 var cached=scheduler.loadedForProbe(-2,0,false);
                 var incomplete=scheduler.loadedForProbe(-1,0,false);

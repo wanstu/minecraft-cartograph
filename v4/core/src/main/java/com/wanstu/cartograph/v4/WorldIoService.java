@@ -143,12 +143,19 @@ public final class WorldIoService {
         directory(dimension);if(probes.size()>64)throw new IllegalArgumentException("Probe batch");
         List<ActiveChunkScheduler.LoadProbe> batch=List.copyOf(probes);
         return submitRead(()->{
-            var world=open(dimension).world;
+            var d=open(dimension);
             var ordered=new ArrayList<>(batch);
-            ordered.sort(Comparator.comparingInt((ActiveChunkScheduler.LoadProbe p)->Math.floorDiv(p.position().x(),2))
+            // Stay within one shard before walking leaf pages. Interleaving
+            // widely separated Z coordinates would thrash the small shard cache.
+            ordered.sort(Comparator.comparingInt((ActiveChunkScheduler.LoadProbe p)->Math.floorDiv(p.position().x(),RegionShard.CHUNKS))
+                .thenComparingInt(p->Math.floorDiv(p.position().z(),RegionShard.CHUNKS))
+                .thenComparingInt(p->Math.floorDiv(p.position().x(),2))
                 .thenComparingInt(p->Math.floorDiv(p.position().z(),2)));
             var result=new ArrayList<ActiveChunkScheduler.LoadProbe>();
-            for(var p:ordered)if(world.hasCompleteChunk(p.position().x(),p.position().z()))result.add(p);
+            for(var p:ordered){
+                if(d.dirty.contains(p.position()))continue;
+                if(d.world.hasCompleteChunk(p.position().x(),p.position().z()))result.add(p);
+            }
             return List.copyOf(result);
         });
     }
