@@ -54,6 +54,42 @@ public final class ArchiveProtoWaitTest {
                 check(world.matchesChunk(-2,3,ArchiveReconcilerTest.map(SavedChunkSurface.decode(full,-2,3,-16,16))),"exact terrain recovery");
                 check(new SavedDirtyIndex(target).size()==0,"durable ack only after full commit");
             }
+            // Cross-session negative cache is exact and never clears durable work.
+            Path restartIndex=target.resolve("restart-negative");
+            ArchiveReconcilerTest.write(file,proto);
+            var token=dirty.mark(List.of(pos)).getFirst();
+            clock.set(0);
+            try(var archive=new ArchiveReconciler(regions,restartIndex,-16,16,
+                    s->FreshRegionBuilder.Columns.fromEntries(ArchiveReconcilerTest.map(s)),null,()->{},clock::get)){
+                var p=ArchiveReconcilerTest.drain(archive,world,dirty,gate);
+                check(p.protoDecoded()==1&&dirty.current(token),"initial persisted classification");
+            }
+            var reopenedDirty=new SavedDirtyIndex(target);
+            try(var archive=new ArchiveReconciler(regions,restartIndex,-16,16,
+                    s->FreshRegionBuilder.Columns.fromEntries(ArchiveReconcilerTest.map(s)),null,()->{},clock::get)){
+                var p=ArchiveReconcilerTest.drain(archive,world,reopenedDirty,new LiveArchiveGate());
+                check(p.protoDecoded()==0&&p.protoReused()>0&&p.waitingProto()==1
+                    &&reopenedDirty.current(token),"restart skips exact proto decode but retains durable work");
+            }
+            // Damage derived index. A CRC miss must force real decoding again.
+            Path negative=restartIndex.resolve("proto-status-v1--16-16/r.-1.0.cv4src");
+            byte[] damaged=Files.readAllBytes(negative);damaged[damaged.length-1]^=1;Files.write(negative,damaged);
+            reopenedDirty=new SavedDirtyIndex(target);
+            try(var archive=new ArchiveReconciler(regions,restartIndex,-16,16,
+                    s->FreshRegionBuilder.Columns.fromEntries(ArchiveReconcilerTest.map(s)),null,()->{},clock::get)){
+                var p=ArchiveReconcilerTest.drain(archive,world,reopenedDirty,new LiveArchiveGate());
+                check(p.protoDecoded()==1&&reopenedDirty.current(token),"damaged cache reclassifies");
+            }
+            ArchiveReconcilerTest.write(file,full);
+            reopenedDirty=new SavedDirtyIndex(target);
+            try(var archive=new ArchiveReconciler(regions,restartIndex,-16,16,
+                    s->FreshRegionBuilder.Columns.fromEntries(ArchiveReconcilerTest.map(s)),null,()->{},clock::get)){
+                var p=ArchiveReconcilerTest.drain(archive,world,reopenedDirty,new LiveArchiveGate());
+                check(p.protoReused()==0&&p.pending()==0&&p.sourceErrors()==0
+                    &&world.matchesChunk(-2,3,ArchiveReconcilerTest.map(SavedChunkSurface.decode(full,-2,3,-16,16))),
+                    "changed payload after restart is not excluded");
+            }
+            dirty=new SavedDirtyIndex(target);
             // New handoff supersedes a sleeping token immediately.
             var a=dirty.mark(List.of(pos)).getFirst();check(dirty.waitProto(a,0),"park");
             var b=dirty.mark(List.of(pos)).getFirst();

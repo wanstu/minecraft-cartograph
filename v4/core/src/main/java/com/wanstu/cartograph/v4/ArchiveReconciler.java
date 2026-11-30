@@ -55,9 +55,40 @@ final class ArchiveReconciler implements AutoCloseable {
     // Cache only a proven negative classification of the exact encoded
     // payload. Read and hash again at each eligibility check; no metadata-only
     // skip, durable acknowledgement, or assumption that a chunk stays proto.
+    // Separate, decoder-version and height scoped derived index. Revision 1
+    // denotes only a verified negative classification, not geographic coverage.
+    private SourceFingerprints persistedProto;
+    private static final long PROTO_CLASSIFICATION=1;
+    private int protoSinceFlush;
+    private boolean protoCacheFailed;
+    private void disableProtoCache(IOException error){
+        if(!protoCacheFailed)System.getLogger(ArchiveReconciler.class.getName()).log(
+            System.Logger.Level.WARNING,"Derived proto index unavailable; retaining normal verification",error);
+        protoCacheFailed=true;persistedProto=null;
+    }
+    private boolean knownProto(Position p,byte[] hash){
+        if(Arrays.equals(protoHashes.get(p),hash))return true;
+        if(persistedProto!=null)try{
+            if(persistedProto.matches(p.x(),p.z(),PROTO_CLASSIFICATION,hash)){
+                rememberProtoMemory(p,hash);return true;
+            }
+        }catch(IOException error){disableProtoCache(error);}
+        return false;
+    }
+    private void flushProto(){
+        if(persistedProto!=null)try{persistedProto.flush();protoSinceFlush=0;}
+        catch(IOException error){disableProtoCache(error);}
+    }
     private static final int MAX_PROTO_HASHES=4096;
     private final LinkedHashMap<Position,byte[]> protoHashes=new LinkedHashMap<>(16,.75f,true);
     private void rememberProto(Position p,byte[] hash){
+        rememberProtoMemory(p,hash);
+        if(persistedProto!=null)try{
+            persistedProto.record(p.x(),p.z(),PROTO_CLASSIFICATION,hash);
+            if(++protoSinceFlush>=128)flushProto();
+        }catch(IOException error){disableProtoCache(error);}
+    }
+    private void rememberProtoMemory(Position p,byte[] hash){
         protoHashes.put(p,hash);
         while(protoHashes.size()>MAX_PROTO_HASHES)protoHashes.remove(protoHashes.keySet().iterator().next());
     }
@@ -100,6 +131,8 @@ final class ArchiveReconciler implements AutoCloseable {
         this.clock=Objects.requireNonNull(clock);
         this.regions=regions;this.minY=minY;this.height=height;this.mapper=Objects.requireNonNull(mapper);this.structures=structures;this.structureChanged=structureChanged;
         fingerprints=new SourceFingerprints(index);resumeHint=new ArchiveResumeHint(index);
+        try{persistedProto=new SourceFingerprints(index.resolve("proto-status-v1-"+minY+"-"+height));}
+        catch(IOException error){disableProtoCache(error);}
     }
     Progress progress(SavedDirtyIndex dirty){return new Progress(decoded,unchanged,committed,deferred,errors,discovered&&pending==null,dirty.size(),dirty.waitingActive(),lastSourceError,protectedConflicts,lastConflict,sourceChanges,dirty.waitingProto(),protoDecoded,protoReused);}
     private Candidate dirty(SavedDirtyIndex.Work w){
@@ -223,8 +256,7 @@ final class ArchiveReconciler implements AutoCloseable {
                     }catch(IOException e){sourceError("region read "+c.x+","+c.z,e);if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;}
                     byte[] hash=encoded.fingerprint();
                     var pos=new Position(c.x,c.z);
-                    byte[] priorProto=protoHashes.get(pos);
-                    if(priorProto!=null&&Arrays.equals(priorProto,hash)&&gate.valid(c.x,c.z)){
+                    if(knownProto(pos,hash)&&gate.valid(c.x,c.z)){
                         protoReused++;deferred++;
                         if(c.work!=null&&!dirty.waitProto(c.work,clock.getAsLong()))retry.add(c.work);
                         continue;
@@ -410,6 +442,6 @@ final class ArchiveReconciler implements AutoCloseable {
     }
     @Override public void close()throws IOException{
         if(pending!=null){pending.release();pending.jobs.forEach(f->f.cancel(false));pending=null;}
-        try{if(cursor!=null)cursor.close();}finally{try{fingerprints.flush();}finally{resumeHint.flush();}}
+        try{if(cursor!=null)cursor.close();}finally{try{fingerprints.flush();}finally{try{resumeHint.flush();}finally{flushProto();}}}
     }
 }
