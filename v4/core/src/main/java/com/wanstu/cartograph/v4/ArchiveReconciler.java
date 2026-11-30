@@ -128,9 +128,13 @@ final class ArchiveReconciler implements AutoCloseable {
         this(regions,index,minY,height,mapper,structures,structureChanged,System::nanoTime);
     }
     ArchiveReconciler(Path regions,Path index,int minY,int height,OfflineRegionBackfill.Mapper mapper,StructureIndex structures,Runnable structureChanged,java.util.function.LongSupplier clock)throws IOException{
+        this(regions,index,minY,height,mapper,structures,structureChanged,clock,new SourceFingerprints(index));
+    }
+    /** Runtime shares the same owner-confined fingerprint index with live writes. */
+    ArchiveReconciler(Path regions,Path index,int minY,int height,OfflineRegionBackfill.Mapper mapper,StructureIndex structures,Runnable structureChanged,java.util.function.LongSupplier clock,SourceFingerprints fingerprints)throws IOException{
         this.clock=Objects.requireNonNull(clock);
         this.regions=regions;this.minY=minY;this.height=height;this.mapper=Objects.requireNonNull(mapper);this.structures=structures;this.structureChanged=structureChanged;
-        fingerprints=new SourceFingerprints(index);resumeHint=new ArchiveResumeHint(index);
+        this.fingerprints=Objects.requireNonNull(fingerprints);resumeHint=new ArchiveResumeHint(index);
         try{persistedProto=new SourceFingerprints(index.resolve("proto-status-v1-"+minY+"-"+height));}
         catch(IOException error){disableProtoCache(error);}
     }

@@ -87,6 +87,15 @@ final class SourceFingerprints {
             }
         }
     }
+    /** Structure-only live changes do not advance terrain revisions. Invalidate
+     * their matching source record durably before publishing the new metadata. */
+    void invalidateBeforeMetadataChange(int x,int z,long revision)throws IOException{
+        if(revision<=0)return;
+        Region key=Region.of(x,z);Page p=page(key);int i=slot(x,z);
+        if(p.revisions[i]!=revision||p.hashes[i]==null)return;
+        p.revisions[i]=0;p.hashes[i]=null;p.dirty=true;
+        flush(key,p);
+    }
     long flushCount(){return flushes;}
     void flush()throws IOException{for(var e:cache.entrySet())flush(e.getKey(),e.getValue());}
     private void flush(Region key,Page p)throws IOException{

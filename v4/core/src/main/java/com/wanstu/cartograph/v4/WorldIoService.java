@@ -11,8 +11,14 @@ public final class WorldIoService {
     private static final class Dimension{
         final WorldGeography world;final SavedDirtyIndex dirty;final StructureIndex structures;ArchiveReconciler archive;
         final ColdShardCursor cold=new ColdShardCursor();int autoTurns;
-        Dimension(WorldGeography world,SavedDirtyIndex dirty,StructureIndex structures){this.world=world;this.dirty=dirty;this.structures=structures;}
-        void close()throws IOException{try{if(archive!=null)archive.close();}finally{try{cold.close();}finally{world.cancelCompactions();}}}
+        final SourceFingerprints fingerprints;
+        Dimension(WorldGeography world,SavedDirtyIndex dirty,StructureIndex structures,SourceFingerprints fingerprints){
+            this.world=world;this.dirty=dirty;this.structures=structures;this.fingerprints=fingerprints;
+        }
+        void close()throws IOException{
+            try{if(archive!=null)archive.close();else fingerprints.flush();}
+            finally{try{cold.close();}finally{world.cancelCompactions();}}
+        }
     }
     private final Path root;
     private final int dimensionLimit;
@@ -106,7 +112,7 @@ public final class WorldIoService {
         }
         Path path=root.resolve(directory(key));
         if(stageSwept.add(key))FreshRegionBuilder.sweepAbandonedStages(path);
-        d=new Dimension(new WorldGeography(path,4,32,8L*1024*1024,8L*1024*1024,presentationChanges(key)),new SavedDirtyIndex(path),new StructureIndex(path.resolve("structures-v2")));
+        d=new Dimension(new WorldGeography(path,4,32,8L*1024*1024,8L*1024*1024,presentationChanges(key)),new SavedDirtyIndex(path),new StructureIndex(path.resolve("structures-v2")),new SourceFingerprints(path.resolve("source-structures-v2")));
         dimensions.put(key,d);return d;
     }
     private <T> CompletableFuture<T> submit(Callable<T> operation){
@@ -145,14 +151,23 @@ public final class WorldIoService {
         List<StructureIndex.Start> facts=starts==null?null:List.copyOf(starts);
         var snapshot=new DiskGeographicPyramid.ChunkSnapshot(x,z,columns);
         return submit(()->{
-            var world=open(key).world;var id=RegionShard.Id.ofChunk(x,z);
+            var d=open(key);var world=d.world;var id=RegionShard.Id.ofChunk(x,z);
+            long before=world.chunkPageRevision(x,z);
             if(selected==null){
                 world.ensureShard(id);
                 world.updateChunks(id,List.of(snapshot));
             }else world.patchChunk(x,z,snapshot.columns(),selected);
+            long after=world.chunkPageRevision(x,z);
+            if(before>0&&before!=after){
+                int quadrant=1<<((x&1)+2*(z&1));
+                d.fingerprints.advanceUnchangedPage(x&~1,z&~1,before,after,quadrant);
+            }
             gate(key).committed(x,z);
-            if(facts!=null)try{if(open(key).structures.replace(x,z,facts))structureCounter(key).incrementAndGet();}
-            catch(IOException ex){throw new java.io.UncheckedIOException(ex);}
+            if(facts!=null)try{
+                if(before==after&&after>0&&!d.structures.matches(x,z,facts))
+                    d.fingerprints.invalidateBeforeMetadataChange(x,z,after);
+                if(d.structures.replace(x,z,facts))structureCounter(key).incrementAndGet();
+            }catch(IOException ex){throw new java.io.UncheckedIOException(ex);}
             return GeographicWorker.WriteResult.COMMITTED;
         });
     }
@@ -189,7 +204,7 @@ public final class WorldIoService {
             OfflineRegionBackfill.Mapper mapper,int max){
         return submit(()->{
             var d=open(dimension);
-            if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
+            if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet(),System::nanoTime,d.fingerprints);
             if(dimension.equals(bootstrapDimension.get()))throw new RejectedExecutionException("Cold shard bootstrap active");
             var p=d.archive.stepAsync(d.world,d.dirty,gate(dimension),max,archiveDecode);
             var result=new ArchiveProgress(p.decoded(),p.unchanged(),p.committed(),p.deferred(),p.sourceErrors(),p.discovered(),p.pending(),p.waitingActive(),p.lastSourceError(),p.protectedConflicts(),p.lastConflict(),p.sourceChanges(),p.waitingProto(),p.protoDecoded(),p.protoReused());
@@ -294,7 +309,7 @@ public final class WorldIoService {
             if(d.archive!=null&&d.archive.decodePending())return new BootstrapAdmission(d,List.of());
             var selected=new ArrayList<RegionShard.Id>();
             for(var id:requested)if(!d.world.hasShard(id))selected.add(id);
-            if(!selected.isEmpty()&&d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet());
+            if(!selected.isEmpty()&&d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet(),System::nanoTime,d.fingerprints);
             return new BootstrapAdmission(d,List.copyOf(selected));
         }).whenComplete((admission,admissionError)->{
             if(admissionError!=null){bootstrapDimension.compareAndSet(dimension,null);result.completeExceptionally(admissionError);return;}
