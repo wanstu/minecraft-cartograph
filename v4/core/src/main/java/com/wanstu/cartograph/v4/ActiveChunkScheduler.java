@@ -114,12 +114,28 @@ public final class ActiveChunkScheduler implements Source {
         s.cacheProbeEligible=true;
         return new LoadProbe(p,s.revision);
     }
+    private State eligibleProbe(LoadProbe probe){
+        State s=active.get(probe.position());
+        return s!=null&&s.revision==probe.revision()&&s.cacheProbeEligible&&s.dirty
+            &&s.ticket==null&&!s.paused&&!s.mutation&&!s.baseline&&s.unavailableFailures==0?s:null;
+    }
+    /** Remove obsolete optional probes before allocating an IO task. Limit
+     * both examined and admitted probes independently to bound tick work. */
+    public List<LoadProbe> takeCurrentLoadProbes(Deque<LoadProbe> pending,int maxScan,int maxBatch){
+        owner();Objects.requireNonNull(pending);
+        if(maxScan<1||maxBatch<1||maxBatch>64)throw new IllegalArgumentException("Probe budget");
+        var batch=new ArrayList<LoadProbe>(Math.min(maxBatch,pending.size()));
+        for(int i=0;i<maxScan&&batch.size()<maxBatch&&!pending.isEmpty();i++){
+            LoadProbe probe=pending.removeFirst();
+            if(eligibleProbe(probe)!=null)batch.add(probe);
+        }
+        return batch;
+    }
     /** Coverage is NOT source identity. It only permits bounded delayed full
      * verification; the outstanding review survives unload and shutdown. */
     public boolean deferCachedLoad(LoadProbe probe){
-        owner();State s=active.get(probe.position());
-        if(s==null||s.revision!=probe.revision()||!s.cacheProbeEligible||!s.dirty
-            ||s.ticket!=null||s.paused||s.mutation||s.baseline||s.unavailableFailures!=0)return false;
+        owner();State s=eligibleProbe(probe);
+        if(s==null)return false;
         removeQueued(s);s.dirty=false;s.cacheProbeEligible=false;s.cacheReview=true;pendingCacheReviews++;
         long spread=Math.min(1200,reviewInterval);
         long mix=((long)s.pos.x*0x9E3779B9L)^((long)s.pos.z*0x85EBCA6BL);

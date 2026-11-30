@@ -189,9 +189,8 @@ public final class CartographV4Dev {
                 loadProbe=null;
             }
             if(loadProbe==null&&!loadProbes.isEmpty()&&!io.failed()&&io.queued()<=2){
-                var batch=new ArrayList<ActiveChunkScheduler.LoadProbe>(64);
-                while(batch.size()<64&&!loadProbes.isEmpty())batch.add(loadProbes.removeFirst());
-                loadProbe=io.cachedLoadCoverage(key,batch);
+                var batch=scheduler.takeCurrentLoadProbes(loadProbes,128,64);
+                if(!batch.isEmpty())loadProbe=io.cachedLoadCoverage(key,batch);
             }
         }
 
