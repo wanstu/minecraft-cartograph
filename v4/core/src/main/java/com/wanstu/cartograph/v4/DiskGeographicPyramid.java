@@ -9,6 +9,36 @@ public final class DiskGeographicPyramid {
     private final RegionPageStore store;
     private final int maxLod;
     private static final int SLOTS=EDGE*EDGE;
+    // Bounded per-shard cache of immutable child-stat identities. Identity
+    // matches prove exact inputs, even when child features differ. Null is
+    // explicit absence. No mutable page or coordinate is retained.
+    static final class ParentFacts{
+        private static final int SIZE=256;
+        private record Fact(Aggregate a,Aggregate b,Aggregate c,Aggregate d,Entry result){}
+        private final Fact[] slots=new Fact[SIZE];
+        private final ArrayList<Aggregate> children=new ArrayList<>(4);
+        private static Aggregate stats(Entry e){return e==null?null:e.stats();}
+        Entry merge(Entry e0,Entry e1,Entry e2,Entry e3){
+            Aggregate a=stats(e0),b=stats(e1),c=stats(e2),d=stats(e3);
+            if(a==null&&b==null&&c==null&&d==null)return null;
+            int hash=System.identityHashCode(a);
+            hash=31*hash+System.identityHashCode(b);
+            hash=31*hash+System.identityHashCode(c);
+            hash=31*hash+System.identityHashCode(d);
+            int i=(hash^(hash>>>16))&(SIZE-1);
+            Fact f=slots[i];
+            if(f!=null&&f.a==a&&f.b==b&&f.c==c&&f.d==d)return f.result;
+            children.clear();
+            if(a!=null)children.add(a);
+            if(b!=null)children.add(b);
+            if(c!=null)children.add(c);
+            if(d!=null)children.add(d);
+            Entry result=new Entry(Aggregate.merge(children),null);
+            slots[i]=new Fact(a,b,c,d,result);
+            return result;
+        }
+    }
+    private final ParentFacts parentFacts=new ParentFacts();
     public DiskGeographicPyramid(RegionPageStore store,int maxLod){
         if(maxLod<0||maxLod>10)throw new IllegalArgumentException("LOD");
         this.store=Objects.requireNonNull(store);this.maxLod=maxLod;
@@ -101,7 +131,6 @@ public final class DiskGeographicPyramid {
         if(pages.values().stream().noneMatch(p->!p.changed.isEmpty()))return 0;
         List<Page> writes=new ArrayList<>();
         BitSet parents=new BitSet(SLOTS/4);
-        ArrayList<Aggregate> children=new ArrayList<>(4);
         for(int level=0;level<=maxLod&&!pages.isEmpty();level++){
             Map<Key,WorkPage> next=new HashMap<>();
             for(WorkPage p:pages.values()){
@@ -117,12 +146,8 @@ public final class DiskGeographicPyramid {
                     parents.set((i/EDGE/2)*half+(i%EDGE/2));
                 for(int i=parents.nextSetBit(0);i>=0;i=parents.nextSetBit(i+1)){
                     int x=i%half,z=i/half,slot=(z*2)*EDGE+x*2;
-                    children.clear();
-                    for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
-                        Entry e=p.data[slot+dz*EDGE+dx];if(e!=null)children.add(e.stats());
-                    }
-                    Aggregate a=Aggregate.merge(children);
-                    parent.put((offsetZ+z)*EDGE+offsetX+x,a==null?null:new Entry(a,null));
+                    Entry aggregate=parentFacts.merge(p.data[slot],p.data[slot+1],p.data[slot+EDGE],p.data[slot+EDGE+1]);
+                    parent.put((offsetZ+z)*EDGE+offsetX+x,aggregate);
                 }
             }
             pages=next;
