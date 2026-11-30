@@ -145,26 +145,68 @@ public final class WorldIoService {
         catch(RejectedExecutionException e){result.completeExceptionally(e);}
         return result;
     }
-    /** Optional bounded batch: no save access, chunk generation or writes.
-     * Dirty saved-source tokens are deliberately not acknowledged by this hint. */
-    public CompletableFuture<List<ActiveChunkScheduler.LoadProbe>> cachedLoadCoverage(String dimension,List<ActiveChunkScheduler.LoadProbe> probes){
-        directory(dimension);if(probes.size()>64)throw new IllegalArgumentException("Probe batch");
+    /** Exact cross-session reuse hint. Complete map coverage alone is not
+     * evidence that the saved chunk still matches it: require the current
+     * compressed Anvil payload hash AND the exact durable leaf-page revision
+     * recorded only after a successful archive/live reconciliation. Any
+     * missing, corrupt, dirty, incomplete or changing source falls back to capture. */
+    public CompletableFuture<List<ActiveChunkScheduler.LoadProbe>> cachedLoadSources(
+            String dimension,Path regions,List<ActiveChunkScheduler.LoadProbe> probes){
+        directory(dimension);Objects.requireNonNull(regions);
+        if(probes.size()>64)throw new IllegalArgumentException("Probe batch");
         List<ActiveChunkScheduler.LoadProbe> batch=List.copyOf(probes);
         return submitRead(()->{
             var d=open(dimension);
             var ordered=new ArrayList<>(batch);
-            // Stay within one shard before walking leaf pages. Interleaving
-            // widely separated Z coordinates would thrash the small shard cache.
-            ordered.sort(Comparator.comparingInt((ActiveChunkScheduler.LoadProbe p)->Math.floorDiv(p.position().x(),RegionShard.CHUNKS))
-                .thenComparingInt(p->Math.floorDiv(p.position().z(),RegionShard.CHUNKS))
+            ordered.sort(Comparator.comparingInt((ActiveChunkScheduler.LoadProbe p)->Math.floorDiv(p.position().x(),32))
+                .thenComparingInt(p->Math.floorDiv(p.position().z(),32))
                 .thenComparingInt(p->Math.floorDiv(p.position().x(),2))
                 .thenComparingInt(p->Math.floorDiv(p.position().z(),2)));
-            var result=new ArrayList<ActiveChunkScheduler.LoadProbe>();
-            for(var p:ordered){
-                if(d.dirty.contains(p.position()))continue;
-                if(d.world.hasCompleteChunk(p.position().x(),p.position().z()))result.add(p);
+            record RegionRead(AnvilRegionReader reader,List<ActiveChunkScheduler.LoadProbe> matches){}
+            Map<Path,RegionRead> readers=new LinkedHashMap<>();
+            Set<Path> invalid=new HashSet<>();
+            long sourceBytes=0;
+            try{
+                for(var probe:ordered){
+                    var position=probe.position();
+                    if(d.dirty.contains(position)||!d.world.hasCompleteChunk(position.x(),position.z()))continue;
+                    long revision=d.world.chunkPageRevision(position.x(),position.z());
+                    if(revision<=0)continue;
+                    Path file=regions.resolve("r."+Math.floorDiv(position.x(),32)+"."+Math.floorDiv(position.z(),32)+".mca");
+                    if(invalid.contains(file))continue;
+                    RegionRead region=readers.get(file);
+                    if(region==null){
+                        // Fingerprint admission is optional; keep file handles and
+                        // compressed bytes bounded even for a 64-region burst.
+                        if(readers.size()>=8)continue;
+                        if(!java.nio.file.Files.isRegularFile(file)){invalid.add(file);continue;}
+                        try{region=new RegionRead(new AnvilRegionReader(file,Math.floorDiv(position.x(),32),
+                            Math.floorDiv(position.z(),32)),new ArrayList<>());readers.put(file,region);}
+                        catch(IOException|RuntimeException ex){invalid.add(file);continue;}
+                    }
+                    try{
+                        var identity=region.reader().identity(position.x(),position.z());
+                        if(identity==null)continue;
+                        long allocation=(long)identity.sectors()*AnvilRegionReader.SECTOR;
+                        if(sourceBytes+allocation>4L*1024*1024)continue;
+                        var encoded=region.reader().encoded(identity);
+                        sourceBytes+=encoded.byteLength();
+                        byte[] hash=encoded.fingerprint();
+                        if(d.fingerprints.matches(position.x(),position.z(),revision,hash))
+                            region.matches().add(probe);
+                    }catch(IOException|RuntimeException ex){invalid.add(file);}
+                }
+                var result=new ArrayList<ActiveChunkScheduler.LoadProbe>();
+                for(var entry:readers.entrySet()){
+                    Path file=entry.getKey();var region=entry.getValue();
+                    try{
+                        if(!invalid.contains(file)&&region.reader().isCurrent())result.addAll(region.matches());
+                    }catch(IOException ignored){/* source changed: conservatively recapture */}
+                }
+                return List.copyOf(result);
+            }finally{
+                for(var region:readers.values())try{region.reader().close();}catch(IOException ignored){}
             }
-            return List.copyOf(result);
         });
     }
     public LiveArchiveGate gate(String dimension){directory(dimension);return gates.computeIfAbsent(dimension,k->new LiveArchiveGate());}

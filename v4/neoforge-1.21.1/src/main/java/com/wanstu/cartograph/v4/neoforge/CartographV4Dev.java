@@ -190,7 +190,7 @@ public final class CartographV4Dev {
             }
             if(loadProbe==null&&!loadProbes.isEmpty()&&!io.failed()&&io.queued()<=2){
                 var batch=scheduler.takeCurrentLoadProbes(loadProbes,128,64);
-                if(!batch.isEmpty())loadProbe=io.cachedLoadCoverage(key,batch);
+                if(!batch.isEmpty())loadProbe=io.cachedLoadSources(key,regions,batch);
             }
         }
 
