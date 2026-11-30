@@ -43,14 +43,14 @@ public final class ArchiveBurstTest{
             };
             try{
                 var burst=io.archiveBurst(key,regions,-16,16,mapper,8);
-                check(entered.await(5,TimeUnit.SECONDS),"first asynchronous commit reached");
+                check(entered.await(5,TimeUnit.SECONDS),"first asynchronous mapping reached");
                 check(io.archiveBurst(key,regions,-16,16,mapper,8)==burst,"duplicate burst coalesced");
                 var read=io.read(key,Key.of(new GeographicPyramid.Cell(0,0,0)));
                 var readAt=new AtomicInteger();
                 var readReceipt=read.thenRun(()->readAt.set(mapped.get()));
-                release.countDown();
                 readReceipt.get(5,TimeUnit.SECONDS);
-                check(readAt.get()==8,"normal read serviced between archive batches");
+                check(readAt.get()<8,"normal read serviced while mapping is blocked");
+                release.countDown();
                 var progress=burst.get(5,TimeUnit.SECONDS);
                 long prior=progress.committed(),largest=prior;
                 int calls=1;
@@ -61,7 +61,7 @@ public final class ArchiveBurstTest{
                 check(progress.discovered()&&progress.committed()==48,"full burst-driven discovery and commit");
                 check(largest>8,"one admission completes multiple batches");
                 check(io.read(key,Key.of(new GeographicPyramid.Cell(0,0,0))).get(5,TimeUnit.SECONDS).data().size()>0,"durable map data");
-                System.out.println("PASS: completion-driven archive, 48 chunks, admissions="+calls+", largest admission="+largest+", map read between batches");
+                System.out.println("PASS: completion-driven archive, 48 chunks, admissions="+calls+", largest admission="+largest+", map read while mapping blocked");
             }finally{release.countDown();check(io.close(15,TimeUnit.SECONDS),"closed burst service");}
             check(Thread.getAllStackTraces().keySet().stream().noneMatch(t->t.isAlive()&&t.getName().equals("cartograph-v4-archive-decode")),"no decoder thread leak");
         }finally{ScaleTest.delete(root);}

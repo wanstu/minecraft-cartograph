@@ -13,7 +13,7 @@ final class ArchiveReconciler implements AutoCloseable {
     private record Candidate(Path file,int rx,int rz,int x,int z,SavedDirtyIndex.Work work){}
     private record Ready(Candidate candidate,byte[] hash,Entry[] columns,boolean alreadyMatches,List<StructureIndex.Start> starts){}
     private record Prepared(Candidate candidate,byte[] hash,AnvilRegionReader.Encoded encoded){}
-    private record Decoded(SavedChunkSurface.Snapshot snapshot,Exception error){}
+    private record Decoded(Entry[] columns,List<StructureIndex.Start> starts,Exception error){}
     private static final int PREPARED_BYTES=8*1024*1024;
     private static final class Batch{
         final List<Prepared> prepared=new ArrayList<>();
@@ -164,7 +164,7 @@ final class ArchiveReconciler implements AutoCloseable {
             final int lane=i;
             try{batch.jobs.add(CompletableFuture.runAsync(()->decodeRange(batch,lane,workers),executor));}
             catch(RejectedExecutionException ex){
-                for(int j=lane;j<batch.prepared.size();j+=workers)batch.results[j]=new Decoded(null,ex);
+                for(int j=lane;j<batch.prepared.size();j+=workers)batch.results[j]=new Decoded(null,null,ex);
             }
         }
         return progress(dirty);
@@ -173,8 +173,13 @@ final class ArchiveReconciler implements AutoCloseable {
         try(var decoder=new AnvilRegionReader.Decoder()){
             for(int i=lane;i<batch.prepared.size();i+=stride){
                 var p=batch.prepared.get(i);
-                try{batch.results[i]=new Decoded(decoder.decodeSurface(p.encoded,minY,height),null);}
-                catch(IOException|RuntimeException ex){batch.results[i]=new Decoded(null,ex);}
+                try{
+                    var source=decoder.decodeSurface(p.encoded,minY,height);
+                    var mapped=mapper.map(source);
+                    if(mapped==null)throw new IOException("Unmapped saved chunk");
+                    batch.results[i]=new Decoded(mapped.toEntries(),source.starts(),null);
+                }
+                catch(IOException|RuntimeException ex){batch.results[i]=new Decoded(null,null,ex);}
             }
         }
     }
@@ -323,10 +328,7 @@ final class ArchiveReconciler implements AutoCloseable {
                     if(result==null)throw new IOException("Archive decode worker did not complete");
                     if(result.error instanceof IOException ex)throw ex;
                     if(result.error instanceof RuntimeException ex)throw ex;
-                    var source=result.snapshot;
-                    var mapped=mapper.map(source);
-                    if(mapped==null)throw new IOException("Unmapped saved chunk");
-                    columns=mapped.toEntries();starts=source.starts();decoded++;
+                    columns=result.columns;starts=result.starts;decoded++;
                 }catch(SavedChunkSurface.NotFullyGeneratedException ex){
                     deferred++;protoDecoded++;
                     rememberProto(position,hash);

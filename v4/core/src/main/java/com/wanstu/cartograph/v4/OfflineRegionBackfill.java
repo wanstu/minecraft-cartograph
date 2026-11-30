@@ -9,6 +9,8 @@ import java.util.concurrent.atomic.*;
 /** Initial construction from a frozen, read-only save or test copy. Never overwrites live geography. */
 public final class OfflineRegionBackfill {
     private OfflineRegionBackfill(){}
+    /** May be called concurrently by bounded archive/initial-build workers.
+     * Must be thread-safe and must not access live Minecraft chunk state. */
     @FunctionalInterface public interface Mapper {
         FreshRegionBuilder.Columns map(SavedChunkSurface.Snapshot snapshot)throws IOException;
     }
