@@ -137,6 +137,21 @@ public final class WorldIoService {
         catch(RejectedExecutionException e){result.completeExceptionally(e);}
         return result;
     }
+    /** Optional bounded batch: no save access, chunk generation or writes.
+     * Dirty saved-source tokens are deliberately not acknowledged by this hint. */
+    public CompletableFuture<List<ActiveChunkScheduler.LoadProbe>> cachedLoadCoverage(String dimension,List<ActiveChunkScheduler.LoadProbe> probes){
+        directory(dimension);if(probes.size()>64)throw new IllegalArgumentException("Probe batch");
+        List<ActiveChunkScheduler.LoadProbe> batch=List.copyOf(probes);
+        return submitRead(()->{
+            var world=open(dimension).world;
+            var ordered=new ArrayList<>(batch);
+            ordered.sort(Comparator.comparingInt((ActiveChunkScheduler.LoadProbe p)->Math.floorDiv(p.position().x(),2))
+                .thenComparingInt(p->Math.floorDiv(p.position().z(),2)));
+            var result=new ArrayList<ActiveChunkScheduler.LoadProbe>();
+            for(var p:ordered)if(world.hasCompleteChunk(p.position().x(),p.position().z()))result.add(p);
+            return List.copyOf(result);
+        });
+    }
     public LiveArchiveGate gate(String dimension){directory(dimension);return gates.computeIfAbsent(dimension,k->new LiveArchiveGate());}
     public CompletableFuture<GeographicWorker.WriteResult> write(String dimension,int x,int z,Entry[] columns){
         return write(dimension,x,z,columns,null);

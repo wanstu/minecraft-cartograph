@@ -120,6 +120,19 @@ public final class WorldGeography {
         available();var id=RegionShard.Id.ofChunk(x,z);
         return published.contains(id)?open(id).revision(chunkPage(x,z)):0;
     }
+    /** Existing complete L0 coverage is a presentation hint only, never proof
+     * of unchanged source or an acknowledgement of saved-world dirty work. */
+    boolean hasCompleteChunk(int x,int z)throws IOException{
+        available();var id=RegionShard.Id.ofChunk(x,z);
+        if(!published.contains(id))return false;
+        var shard=open(id);Key key=chunkPage(x,z);
+        if(shard.revision(key)<=0)return false;
+        Page p=shard.readPage(key);
+        int ox=Math.floorMod(x,2)*16,oz=Math.floorMod(z,2)*16;
+        for(int dz=0;dz<16;dz++)for(int dx=0;dx<16;dx++)
+            if(p.entryAt((oz+dz)*32+ox+dx)==null)return false;
+        return true;
+    }
     public boolean matchesChunk(int x,int z,Entry[] columns)throws IOException{
         available();if(columns.length!=256)throw new IllegalArgumentException("Chunk columns");
         var id=RegionShard.Id.ofChunk(x,z);

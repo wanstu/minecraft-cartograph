@@ -12,6 +12,7 @@ import static com.wanstu.cartograph.v4.CapturePump.*;
 public final class ActiveChunkScheduler implements Source {
     public record Position(int x,int z){}
     public record InactiveDirty(Position position,long revision){}
+    public record LoadProbe(Position position,long revision){}
     @FunctionalInterface public interface LoadedCapture {
         /** Must use a non-loading lookup; return null if no longer available. */
         Capture begin(Ticket ticket);
@@ -21,11 +22,11 @@ public final class ActiveChunkScheduler implements Source {
         boolean offer(InactiveDirty dirty);
     }
     public record Metrics(int active,int queuedDirty,int queuedReview,int reserved,int inactivePending,
-                          long dirtyStarts,long reviewStarts,long staleReceipts,int paused,int pendingSaveReviews){}
+                          long dirtyStarts,long reviewStarts,long staleReceipts,int paused,int pendingSaveReviews,int pendingCacheReviews){}
     private static final class State {
         final Position pos;
         long revision,due,eligible;
-        boolean dirty,mutation,paused,saveReview,baseline;
+        boolean dirty,mutation,paused,saveReview,baseline,cacheProbeEligible,cacheReview;
         // Null means full capture; non-null is an exact union of observed columns.
         BitSet columns;
         int unavailableFailures;
@@ -47,7 +48,7 @@ public final class ActiveChunkScheduler implements Source {
     private final long reviewInterval,retryInterval;
     private final int dirtyBurst;
     private long now,sequence,dirtyStarts,reviewStarts,staleReceipts;
-    private int consecutiveDirty,reserved,paused,pendingSaveReviews;
+    private int consecutiveDirty,reserved,paused,pendingSaveReviews,pendingCacheReviews;
     private Position focus;
     // Absolute lookup keys belong to the current focus, not to mutable chunk
     // states. Reuse them across polls; eligibility is still checked every time.
@@ -100,6 +101,34 @@ public final class ActiveChunkScheduler implements Source {
     }
     /** Same-session verified clean unloads may skip immediate recapture; no persisted trust. */
     public void loadedObserved(int x,int z){owner();Position p=new Position(x,z);if(active.containsKey(p))return;loaded(x,z,!cleanUnloaded.containsKey(p));}
+    /** Existing saved chunks can be probed asynchronously for complete cached
+     * coverage. New chunks, inactive dirty handoffs and same-session clean
+     * reloads never need this optional scheduling hint. */
+    public LoadProbe loadedForProbe(int x,int z,boolean newChunk){
+        owner();Position p=new Position(x,z);
+        if(active.containsKey(p))return null;
+        boolean eligible=!newChunk&&!inactive.containsKey(p)&&!cleanUnloaded.containsKey(p);
+        loadedObserved(x,z);
+        State s=active.get(p);
+        if(!eligible||!s.dirty)return null;
+        s.cacheProbeEligible=true;
+        return new LoadProbe(p,s.revision);
+    }
+    /** Coverage is NOT source identity. It only permits bounded delayed full
+     * verification; the outstanding review survives unload and shutdown. */
+    public boolean deferCachedLoad(LoadProbe probe){
+        owner();State s=active.get(probe.position());
+        if(s==null||s.revision!=probe.revision()||!s.cacheProbeEligible||!s.dirty
+            ||s.ticket!=null||s.paused||s.mutation||s.baseline||s.unavailableFailures!=0)return false;
+        removeQueued(s);s.dirty=false;s.cacheProbeEligible=false;s.cacheReview=true;pendingCacheReviews++;
+        long spread=Math.min(1200,reviewInterval);
+        long mix=((long)s.pos.x*0x9E3779B9L)^((long)s.pos.z*0x85EBCA6BL);
+        schedule(s,plus(now,1+Math.floorMod(mix,spread)));
+        return true;
+    }
+    private void clearCacheReview(State s){
+        if(s.cacheReview){s.cacheReview=false;pendingCacheReviews--;}
+    }
     public boolean isActive(int x,int z){owner();return active.containsKey(new Position(x,z));}
     /** needsCapture is true when fresh facts are missing or saved-world identity is not verified. */
     public void loaded(int x,int z,boolean needsCapture){
@@ -127,6 +156,7 @@ public final class ActiveChunkScheduler implements Source {
     public void savedObserved(int x,int z){
         owner();State s=active.get(new Position(x,z));
         if(s==null||s.ticket!=null){markChanged(x,z,false);return;}
+        s.cacheProbeEligible=false;
         if(s.dirty){
             if(s.columns!=null)markChanged(x,z,false);
             return;
@@ -155,6 +185,7 @@ public final class ActiveChunkScheduler implements Source {
             // semantics: a later event must not be acknowledged by an older receipt.
             inactive.put(p,next());return;
         }
+        s.cacheProbeEligible=false;
         if(column<0||!s.baseline||s.saveReview||s.paused){
             s.columns=null;
         }else if(s.dirty){
@@ -208,12 +239,12 @@ public final class ActiveChunkScheduler implements Source {
         if(s.paused)paused--;
         if(s.ticket==null)removeQueued(s);else reserved--;
         // An unfinished periodic review may have found a bypassed modification.
-        if(s.dirty||s.ticket!=null||s.saveReview)inactive.put(p,next());
+        if(s.dirty||s.ticket!=null||s.saveReview||s.cacheReview)inactive.put(p,next());
         else{
             cleanUnloaded.put(p,Boolean.TRUE);
             while(cleanUnloaded.size()>CLEAN_LIMIT){var it=cleanUnloaded.keySet().iterator();it.next();it.remove();}
         }
-        clearSaveReview(s);
+        clearSaveReview(s);clearCacheReview(s);
     }
     /**
      * Shutdown phase, after lifecycle event intake and capture starts have stopped.
@@ -222,8 +253,8 @@ public final class ActiveChunkScheduler implements Source {
      */
     public void prepareShutdown(){
         owner();
-        for(State s:active.values())if(s.dirty||s.ticket!=null||s.saveReview)inactive.put(s.pos,next());
-        active.clear();dirtyQueue.clear();reviewQueue.clear();mutationQueue.clear();cleanUnloaded.clear();reserved=0;paused=0;pendingSaveReviews=0;
+        for(State s:active.values())if(s.dirty||s.ticket!=null||s.saveReview||s.cacheReview)inactive.put(s.pos,next());
+        active.clear();dirtyQueue.clear();reviewQueue.clear();mutationQueue.clear();cleanUnloaded.clear();reserved=0;paused=0;pendingSaveReviews=0;pendingCacheReviews=0;
     }
     /** Bounded handoff. The receiver must retain work until the matching saved revision is processed. */
     public int drainInactive(int max,SavedHandoff handoff){
@@ -282,7 +313,7 @@ public final class ActiveChunkScheduler implements Source {
             }
             preferLocal=!preferLocal;
         }
-        removeQueued(s);
+        removeQueued(s);s.cacheProbeEligible=false;
         if(s.dirty){dirtyStarts++;if(consecutiveDirty<dirtyBurst)consecutiveDirty++;}
         else{reviewStarts++;consecutiveDirty=0;}
         s.ticket=new Ticket(s.pos.x,s.pos.z,next());s.reservedRevision=s.revision;reserved++;
@@ -314,7 +345,7 @@ public final class ActiveChunkScheduler implements Source {
         if(s==null){staleReceipts++;return;}
         s.ticket=null;reserved--;
         s.dirty=outcome!=Outcome.COMMITTED||s.revision!=s.reservedRevision;
-        if(!s.dirty){s.baseline=true;s.columns=null;s.mutation=false;clearSaveReview(s);}
+        if(!s.dirty){s.baseline=true;s.columns=null;s.mutation=false;clearSaveReview(s);clearCacheReview(s);}
         else if(outcome!=Outcome.COMMITTED)s.columns=null;
         long delay=retryInterval;
         if(outcome==Outcome.UNAVAILABLE){
@@ -329,6 +360,6 @@ public final class ActiveChunkScheduler implements Source {
         schedule(s,s.dirty?s.eligible:plus(now,reviewInterval));
     }
     public Metrics metrics(){
-        owner();return new Metrics(active.size(),dirtyQueue.size(),reviewQueue.size(),reserved,inactive.size(),dirtyStarts,reviewStarts,staleReceipts,paused,pendingSaveReviews);
+        owner();return new Metrics(active.size(),dirtyQueue.size(),reviewQueue.size(),reserved,inactive.size(),dirtyStarts,reviewStarts,staleReceipts,paused,pendingSaveReviews,pendingCacheReviews);
     }
 }

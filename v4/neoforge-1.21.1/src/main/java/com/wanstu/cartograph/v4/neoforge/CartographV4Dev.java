@@ -60,7 +60,8 @@ public final class CartographV4Dev {
     }
     private static void loaded(ChunkEvent.Load e){
         if(e.getLevel() instanceof ServerLevel level&&e.getChunk() instanceof LevelChunk){
-            ChunkPos p=e.getChunk().getPos();onServer(level,r->{var d=r.dimension(level);d.gate.loaded(p.x,p.z);d.scheduler.loadedObserved(p.x,p.z);});
+            ChunkPos p=e.getChunk().getPos();boolean newChunk=e.isNewChunk();
+            onServer(level,r->{var d=r.dimension(level);d.gate.loaded(p.x,p.z);d.loaded(p.x,p.z,newChunk);});
         }
     }
     private static void unloaded(ChunkEvent.Unload e){
@@ -175,6 +176,25 @@ public final class CartographV4Dev {
     }
     private static final class Dimension {
         final ActiveChunkScheduler scheduler;
+        final ArrayDeque<ActiveChunkScheduler.LoadProbe> loadProbes=new ArrayDeque<>();
+        CompletableFuture<List<ActiveChunkScheduler.LoadProbe>> loadProbe;
+        void loaded(int x,int z,boolean newChunk){
+            var probe=scheduler.loadedForProbe(x,z,newChunk);
+            if(probe!=null&&loadProbes.size()<4096)loadProbes.addLast(probe);
+        }
+        void checkCachedLoads(WorldIoService io){
+            if(loadProbe!=null&&loadProbe.isDone()){
+                try{for(var probe:loadProbe.join())scheduler.deferCachedLoad(probe);}
+                catch(CompletionException|CancellationException ignored){/* optional hint; full capture remains queued */}
+                loadProbe=null;
+            }
+            if(loadProbe==null&&!loadProbes.isEmpty()&&!io.failed()&&io.queued()<=2){
+                var batch=new ArrayList<ActiveChunkScheduler.LoadProbe>(64);
+                while(batch.size()<64&&!loadProbes.isEmpty())batch.add(loadProbes.removeFirst());
+                loadProbe=io.cachedLoadCoverage(key,batch);
+            }
+        }
+
         final CapturePump pump;
         final DirtyHandoffQueue dirty=new DirtyHandoffQueue(128);
         CompletableFuture<Integer> handoff;
@@ -304,6 +324,7 @@ public final class CartographV4Dev {
             while(visited<all.size()&&visited<4&&columns>0&&System.nanoTime()-start<budget){
                 Dimension d=all.get(Math.floorMod(cursor++,all.size()));visited++;
                 d.transfer(io);
+                d.checkCachedLoads(io);
                 d.prioritizePlayers();
                 long remaining=budget-(System.nanoTime()-start);
                 if(remaining<=0)break;
@@ -324,7 +345,7 @@ public final class CartographV4Dev {
             }
         }
         void stop(){
-            for(Dimension d:dimensions.values()){d.pump.abandonPartial();d.scheduler.prepareShutdown();}
+            for(Dimension d:dimensions.values()){if(d.loadProbe!=null)d.loadProbe.cancel(false);d.loadProbes.clear();d.pump.abandonPartial();d.scheduler.prepareShutdown();}
             long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
             try{
                 for(Dimension d:dimensions.values()){

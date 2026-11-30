@@ -78,7 +78,7 @@ def verify_settled(lines):
         for dim in dims:
             c,a=s["capture"][dim],s["archive"][dim]
             try:
-                if int(c["queuedDirty"]) or int(c.get("pendingSaveReviews","0")) or int(c["inactivePending"]) or int(a["sourceErrors"]) or int(a["protectedConflicts"]) or a["discovered"]!="true" or int(a["waitingActive"]) or int(a["pending"])!=int(a["waitingProto"]):
+                if int(c["queuedDirty"]) or int(c.get("pendingSaveReviews","0")) or int(c.get("pendingCacheReviews","0")) or int(c["inactivePending"]) or int(a["sourceErrors"]) or int(a["protectedConflicts"]) or a["discovered"]!="true" or int(a["waitingActive"]) or int(a["pending"])!=int(a["waitingProto"]):
                     raise ValueError("collection not settled: "+dim)
                 fingerprint[dim]=(int(c["active"]),int(c["dirtyStarts"]),int(a["committed"]))
             except (KeyError,ValueError) as ex:
