@@ -42,8 +42,17 @@ public final class FreshRegionBuilder implements AutoCloseable {
         }
         public Entry[] toEntries(){
             Entry[] result=new Entry[256];
-            for(int i=0;i<256;i++)if(features[i]!=null)
-                result[i]=Entry.leaf(features[i],surface[i],ground[i],depth[i],red[i],green[i],blue[i]);
+            int previous=-1;
+            for(int i=0;i<256;i++)if(features[i]!=null){
+                // Reuse immutable exact facts. No spatial or approximate equality.
+                // Adjacent terrain columns commonly share every channel.
+                if(previous>=0&&features[i].equals(features[previous])&&surface[i]==surface[previous]
+                    &&ground[i]==ground[previous]&&depth[i]==depth[previous]&&red[i]==red[previous]
+                    &&green[i]==green[previous]&&blue[i]==blue[previous])
+                    result[i]=result[previous];
+                else result[i]=Entry.leaf(features[i],surface[i],ground[i],depth[i],red[i],green[i],blue[i]);
+                previous=i;
+            }
             return result;
         }
         public static Columns fromEntries(Entry[] entries)throws IOException{
