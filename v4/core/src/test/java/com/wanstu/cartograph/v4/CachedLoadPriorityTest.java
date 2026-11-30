@@ -63,14 +63,16 @@ public final class CachedLoadPriorityTest {
             io=new WorldIoService(root,1,16);
             try{
                 var dirtyProbe=new ActiveChunkScheduler.LoadProbe(dirtyPosition,1);
-                check(io.cachedLoadSources(key,regions,List.of(dirtyProbe)).get(10,TimeUnit.SECONDS).isEmpty(),
+                check(io.cachedLoadSources(key,regions,List.of(dirtyProbe)).get(10,TimeUnit.SECONDS).matches().isEmpty(),
                     "known durable dirty chunk cannot defer despite complete coverage");
                 var scheduler=new ActiveChunkScheduler(t->null,12000,1,8);
                 var cached=scheduler.loadedForProbe(-2,0,false);
                 var incomplete=scheduler.loadedForProbe(-1,0,false);
                 var missing=scheduler.loadedForProbe(-2,1,false);
                 check(scheduler.loadedForProbe(-1,1,true)==null,"new chunk not probed");
-                var hit=io.cachedLoadSources(key,regions,List.of(cached,incomplete,missing)).get(10,TimeUnit.SECONDS);
+                var response=io.cachedLoadSources(key,regions,List.of(cached,incomplete,missing)).get(10,TimeUnit.SECONDS);
+                var hit=response.matches();
+                check(response.deferred().isEmpty(),"no source-budget deferral for one region");
                 check(hit.equals(List.of(cached)),"exact saved source hash and page revision only");
                 check(scheduler.deferCachedLoad(cached),"exact source match changes scheduling");
                 check(scheduler.metrics().pendingCacheReviews()==1&&scheduler.metrics().queuedDirty()==3,"review not acknowledged as clean");
@@ -106,16 +108,16 @@ public final class CachedLoadPriorityTest {
 
                 // Same header/coordinates but different compressed bytes must force capture.
                 writeRegionChunk(regions.resolve("r.-1.0.mca"),-2,0,changedNbt);
-                check(io.cachedLoadSources(key,regions,List.of(cached)).get(10,TimeUnit.SECONDS).isEmpty(),
+                check(io.cachedLoadSources(key,regions,List.of(cached)).get(10,TimeUnit.SECONDS).matches().isEmpty(),
                     "changed saved payload rejects old fingerprint");
                 writeRegionChunk(regions.resolve("r.-1.0.mca"),-2,0,nbt);
-                check(io.cachedLoadSources(key,regions,List.of(cached)).get(10,TimeUnit.SECONDS).equals(List.of(cached)),
+                check(io.cachedLoadSources(key,regions,List.of(cached)).get(10,TimeUnit.SECONDS).matches().equals(List.of(cached)),
                     "restored exact source matches persisted fingerprint");
                 Entry[] changed=complete.clone();
                 changed[0]=Entry.leaf(new FeatureDictionary.Feature("minecraft:diamond_block","minecraft:plains",
                     FeatureDictionary.Terrain.ROCK),71,71,0,4,5,6);
                 io.write(key,-2,0,changed).get(10,TimeUnit.SECONDS);
-                check(io.cachedLoadSources(key,regions,List.of(cached)).get(10,TimeUnit.SECONDS).isEmpty(),
+                check(io.cachedLoadSources(key,regions,List.of(cached)).get(10,TimeUnit.SECONDS).matches().isEmpty(),
                     "new durable page revision rejects old source fingerprint");
                 System.out.println("PASS: persisted exact source identity+page revision, dirty/incomplete/new/missing rejection, source mutation and live revision invalidation, bounded full review and durable handoff");
             }finally{check(io.close(15,TimeUnit.SECONDS),"reopened close");}

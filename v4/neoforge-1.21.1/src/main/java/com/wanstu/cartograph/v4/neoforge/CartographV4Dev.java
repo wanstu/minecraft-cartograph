@@ -177,14 +177,18 @@ public final class CartographV4Dev {
     private static final class Dimension {
         final ActiveChunkScheduler scheduler;
         final ArrayDeque<ActiveChunkScheduler.LoadProbe> loadProbes=new ArrayDeque<>();
-        CompletableFuture<List<ActiveChunkScheduler.LoadProbe>> loadProbe;
+        CompletableFuture<WorldIoService.CachedLoadResult> loadProbe;
         void loaded(int x,int z,boolean newChunk){
             var probe=scheduler.loadedForProbe(x,z,newChunk);
             if(probe!=null&&loadProbes.size()<4096)loadProbes.addLast(probe);
         }
         void checkCachedLoads(WorldIoService io){
             if(loadProbe!=null&&loadProbe.isDone()){
-                try{for(var probe:loadProbe.join())scheduler.deferCachedLoad(probe);}
+                try{
+                    var result=loadProbe.join();
+                    for(var probe:result.matches())scheduler.deferCachedLoad(probe);
+                    for(var probe:result.deferred())if(loadProbes.size()<4096)loadProbes.addLast(probe);
+                }
                 catch(CompletionException|CancellationException ignored){/* optional hint; full capture remains queued */}
                 loadProbe=null;
             }

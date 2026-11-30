@@ -40,6 +40,11 @@ public final class WorldIoService {
     private final Map<String,PresentationChanges> presentations=new ConcurrentHashMap<>();
     private final Map<String,java.util.concurrent.atomic.AtomicLong> structureRevisions=new ConcurrentHashMap<>();
     public record ArchiveProgress(long decoded,long unchanged,long committed,long deferred,long sourceErrors,boolean discovered,int pending,int waitingActive,String lastSourceError,long protectedConflicts,String lastConflict,long sourceChanges,int waitingProto,long protoDecoded,long protoReused){}
+    /** Exact cache hits plus optional probes deferred only by this batch's IO budgets. */
+    public record CachedLoadResult(List<ActiveChunkScheduler.LoadProbe> matches,
+                                   List<ActiveChunkScheduler.LoadProbe> deferred){
+        public CachedLoadResult{matches=List.copyOf(matches);deferred=List.copyOf(deferred);}
+    }
     private final java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
     private void recordFailure(Throwable error){failure.compareAndSet(null,error);}
     /** First fatal geography error, preserved through subsequent cleanup. */
@@ -150,7 +155,7 @@ public final class WorldIoService {
      * compressed Anvil payload hash AND the exact durable leaf-page revision
      * recorded only after a successful archive/live reconciliation. Any
      * missing, corrupt, dirty, incomplete or changing source falls back to capture. */
-    public CompletableFuture<List<ActiveChunkScheduler.LoadProbe>> cachedLoadSources(
+    public CompletableFuture<CachedLoadResult> cachedLoadSources(
             String dimension,Path regions,List<ActiveChunkScheduler.LoadProbe> probes){
         directory(dimension);Objects.requireNonNull(regions);
         if(probes.size()>64)throw new IllegalArgumentException("Probe batch");
@@ -165,6 +170,7 @@ public final class WorldIoService {
             record RegionRead(AnvilRegionReader reader,List<ActiveChunkScheduler.LoadProbe> matches){}
             Map<Path,RegionRead> readers=new LinkedHashMap<>();
             Set<Path> invalid=new HashSet<>();
+            var deferred=new ArrayList<ActiveChunkScheduler.LoadProbe>();
             long sourceBytes=0;
             try{
                 for(var probe:ordered){
@@ -178,7 +184,7 @@ public final class WorldIoService {
                     if(region==null){
                         // Fingerprint admission is optional; keep file handles and
                         // compressed bytes bounded even for a 64-region burst.
-                        if(readers.size()>=8)continue;
+                        if(readers.size()>=8){deferred.add(probe);continue;}
                         if(!java.nio.file.Files.isRegularFile(file)){invalid.add(file);continue;}
                         try{region=new RegionRead(new AnvilRegionReader(file,Math.floorDiv(position.x(),32),
                             Math.floorDiv(position.z(),32)),new ArrayList<>());readers.put(file,region);}
@@ -188,7 +194,7 @@ public final class WorldIoService {
                         var identity=region.reader().identity(position.x(),position.z());
                         if(identity==null)continue;
                         long allocation=(long)identity.sectors()*AnvilRegionReader.SECTOR;
-                        if(sourceBytes+allocation>4L*1024*1024)continue;
+                        if(sourceBytes+allocation>4L*1024*1024){deferred.add(probe);continue;}
                         var encoded=region.reader().encoded(identity);
                         sourceBytes+=encoded.byteLength();
                         byte[] hash=encoded.fingerprint();
@@ -203,7 +209,7 @@ public final class WorldIoService {
                         if(!invalid.contains(file)&&region.reader().isCurrent())result.addAll(region.matches());
                     }catch(IOException ignored){/* source changed: conservatively recapture */}
                 }
-                return List.copyOf(result);
+                return new CachedLoadResult(result,deferred);
             }finally{
                 for(var region:readers.values())try{region.reader().close();}catch(IOException ignored){}
             }
