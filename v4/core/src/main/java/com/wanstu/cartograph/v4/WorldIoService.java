@@ -27,7 +27,8 @@ public final class WorldIoService {
     // Owner-confined session history: do not sweep a dimension again after eviction,
     // because a private bootstrap worker may still be finishing its cancelled stage.
     private final Set<String> stageSwept=new HashSet<>();
-    private final ThreadPoolExecutor io,archiveDecode,bootstrapWorker;
+    private final ThreadPoolExecutor io,archiveDecode,bootstrapWorker,rasterWorker;
+    private final java.util.function.Function<WorldGeography.RenderPage,MapRaster> rasterBuilder;
     private final java.util.concurrent.atomic.AtomicReference<String> bootstrapDimension=new java.util.concurrent.atomic.AtomicReference<>();
     private final Map<String,CompletableFuture<ArchiveProgress>> archiveBursts=new HashMap<>();
     private volatile boolean closing;
@@ -72,6 +73,11 @@ public final class WorldIoService {
     }
     // Injected deadline for deterministic scheduling tests, not a game setting.
     WorldIoService(Path root,int dimensionLimit,int queueLimit,long archiveBurstNanos){
+        this(root,dimensionLimit,queueLimit,archiveBurstNanos,MapRaster::build);
+    }
+    WorldIoService(Path root,int dimensionLimit,int queueLimit,long archiveBurstNanos,
+                   java.util.function.Function<WorldGeography.RenderPage,MapRaster> rasterBuilder){
+        this.rasterBuilder=Objects.requireNonNull(rasterBuilder);
         if(archiveBurstNanos<=0)throw new IllegalArgumentException("Archive burst deadline");
         this.archiveBurstNanos=archiveBurstNanos;
         this.root=Objects.requireNonNull(root);
@@ -83,11 +89,13 @@ public final class WorldIoService {
         archiveDecode=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(Math.max(2,dimensionLimit*2)),r->{
             return backgroundThread(r,"cartograph-v4-archive-decode");
         });
+        rasterWorker=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(4),
+            r->backgroundThread(r,"cartograph-v4-raster"));
         io=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(queueLimit),r->{
             Thread t=new Thread(()->{try{r.run();}finally{
                 finishGracefulIo(()->{
                     for(Dimension d:dimensions.values())try{d.close();}catch(IOException e){recordFailure(e);}
-                    dimensions.clear();archiveDecode.shutdown();bootstrapWorker.shutdown();
+                    dimensions.clear();archiveDecode.shutdown();bootstrapWorker.shutdown();rasterWorker.shutdown();
                 });
             }},"cartograph-v4-world-io");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);ownerThread=t;return t;
         });
@@ -200,14 +208,30 @@ public final class WorldIoService {
         directory(dimension);Objects.requireNonNull(key);
         return rasterObservation(dimension,key).thenApply(MapPresentationClient.Observation::raster);
     }
-    /** Capture the journal sequence in the same serialized IO turn as the read.
-     * No later archive commit can interleave before the observation is stamped. */
+    private record RasterInput(WorldGeography.RenderPage page,long sequence){}
+    /** Capture the immutable page and journal sequence in the same serialized
+     * IO turn. CPU-only raster construction never holds the geographic owner.
+     * A later change is visible to the presentation client's journal check. */
     public CompletableFuture<MapPresentationClient.Observation> rasterObservation(String dimension,Key key){
         directory(dimension);Objects.requireNonNull(key);
-        return submitRead(()->{
-            var raster=MapRaster.build(open(dimension).world.read(key));
-            return new MapPresentationClient.Observation(raster,presentationChanges(dimension).sequence());
+        var result=new CompletableFuture<MapPresentationClient.Observation>();
+        if(closing){result.completeExceptionally(new RejectedExecutionException("World IO closing"));return result;}
+        var read=submitRead(()->new RasterInput(open(dimension).world.read(key),presentationChanges(dimension).sequence()));
+        result.whenComplete((value,error)->{if(result.isCancelled())read.cancel(false);});
+        read.whenComplete((input,error)->{
+            if(result.isDone())return;
+            if(error!=null){result.completeExceptionally(error);return;}
+            Runnable task=()->{
+                if(result.isDone())return;
+                try{result.complete(new MapPresentationClient.Observation(rasterBuilder.apply(input.page),input.sequence));}
+                catch(RuntimeException ex){result.completeExceptionally(ex);}
+            };
+            result.whenComplete((value,ex)->{if(result.isCancelled())rasterWorker.remove(task);});
+            if(result.isDone())return;
+            try{rasterWorker.execute(task);if(result.isCancelled())rasterWorker.remove(task);}
+            catch(RejectedExecutionException ex){result.completeExceptionally(ex);}
         });
+        return result;
     }
     public CompletableFuture<WorldGeography.RenderPage> read(String dimension,Key key){
         directory(dimension);Objects.requireNonNull(key);
@@ -427,11 +451,13 @@ public final class WorldIoService {
             long left=end-System.nanoTime();if(left<=0)return false;
             TimeUnit.NANOSECONDS.timedJoin(t,left);
         }
-        archiveDecode.shutdown();bootstrapWorker.shutdown();
+        archiveDecode.shutdown();bootstrapWorker.shutdown();rasterWorker.shutdown();
         long remaining=end-System.nanoTime();
         if(remaining<=0||!archiveDecode.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
         remaining=end-System.nanoTime();
         if(remaining<=0||!bootstrapWorker.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
+        remaining=end-System.nanoTime();
+        if(remaining<=0||!rasterWorker.awaitTermination(remaining,TimeUnit.NANOSECONDS))return false;
         return (t==null||!t.isAlive())&&joinBackground(end)&&!failed();
     }
 }
