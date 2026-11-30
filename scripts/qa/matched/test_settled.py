@@ -18,7 +18,7 @@ def fixture():
     for t in range(325,436,10):
         put(t,"V4 collection pressure 1 | columns 256 | archive batch 8 | queued 0")
         for dim in ("minecraft:overworld","minecraft:the_end"):
-            put(t,f"V4 capture {dim}: Metrics[active=1874, queuedDirty=0, queuedReview=100, inactivePending=0, dirtyStarts=2000] / Metrics[committed=999]")
+            put(t,f"V4 capture {dim}: Metrics[active=1874, queuedDirty=0, queuedReview=100, inactivePending=0, dirtyStarts=2000, pendingSaveReviews=0] / Metrics[committed=999]")
             put(t,f"V4 archive {dim}: ArchiveProgress[committed=6000, sourceErrors=0, discovered=true, pending=63, waitingActive=0, protectedConflicts=0, waitingProto=63]")
     put(436,"MATCHED-QA PASS mode=candidate")
     return [l for t,l in sorted(rows,key=lambda r:r[0])]
@@ -33,7 +33,7 @@ class SettledTest(unittest.TestCase):
         for lines in (fixture()[1:], [l.replace("seconds=360","seconds=30") for l in fixture()]):
             with self.assertRaises(ValueError):verify_warmup(lines)
     def test_backlog_and_incomplete(self):
-        for old,new in (("queuedDirty=0","queuedDirty=1"),("inactivePending=0","inactivePending=1"),
+        for old,new in (("queuedDirty=0","queuedDirty=1"),("inactivePending=0","inactivePending=1"),("pendingSaveReviews=0","pendingSaveReviews=1"),
                         ("discovered=true","discovered=false"),("sourceErrors=0","sourceErrors=1"),
                         ("waitingActive=0","waitingActive=2"),("pending=63","pending=64"),
                         ("protectedConflicts=0","protectedConflicts=1")):

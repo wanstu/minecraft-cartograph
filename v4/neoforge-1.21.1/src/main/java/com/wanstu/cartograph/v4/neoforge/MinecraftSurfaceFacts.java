@@ -116,11 +116,13 @@ final class MinecraftSurfaceFacts {
         }
         return FreshRegionBuilder.Columns.takeOwnership(features,surface,ground,depth,red,green,blue);
     }
-    /** Owned by one server dimension; keys are immutable canonical registry states.
-     * No terrain, map color, or coordinates are cached across chunks. */
+    /** Owned by one server dimension. Registry identities and immutable entries
+     * are reused; every column still reads actual state, height, biome and color.
+     * No coordinate-dependent observation is reused across chunks. */
     static final class LiveKeys{
         final IdentityFactCache<BlockState,String> materials=new IdentityFactCache<>(2048);
         final IdentityFactCache<ResourceLocation,String> biomes=new IdentityFactCache<>(256);
+        final CaptureFactCache facts=new CaptureFactCache(1024);
     }
     static CapturePump.Capture begin(ServerLevel level,CapturePump.Ticket ticket,LiveKeys keys){
         if(!level.getServer().isSameThread())throw new IllegalStateException("Server thread required");
@@ -128,7 +130,6 @@ final class MinecraftSurfaceFacts {
         if(chunk==null)return null;
         return new CapturePump.Capture(){
             final BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
-            final CaptureFactCache facts=new CaptureFactCache();
             final int min=level.getMinBuildHeight(),baseX=ticket.chunkX()*16,baseZ=ticket.chunkZ()*16;
             public boolean valid(){return level.getChunkSource().getChunkNow(ticket.chunkX(),ticket.chunkZ())==chunk;}
             public RegionPageStore.Entry column(int i){
@@ -154,7 +155,7 @@ final class MinecraftSurfaceFacts {
                 }
                 var terrain=terrain(color);
                 int rgb=color.col;
-                return facts.entry(material,biome,terrain,y,
+                return keys.facts.entry(material,biome,terrain,y,
                     relief<min?GeographicPyramid.UNKNOWN_HEIGHT:relief,depth,
                     LINEAR[(rgb>>>16)&255],LINEAR[(rgb>>>8)&255],LINEAR[rgb&255]);
             }

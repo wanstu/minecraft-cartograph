@@ -86,7 +86,7 @@ public final class CartographV4Dev {
     }
     private static void saved(ChunkDataEvent.Save e){
         if(e.getLevel() instanceof ServerLevel level&&e.getChunk() instanceof LevelChunk){
-            ChunkPos p=e.getChunk().getPos();onServer(level,r->r.dimension(level).scheduler.changed(p.x,p.z));
+            ChunkPos p=e.getChunk().getPos();onServer(level,r->r.dimension(level).scheduler.savedObserved(p.x,p.z));
         }
     }
     public static void changed(LevelChunk chunk,BlockPos pos){

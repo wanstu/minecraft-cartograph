@@ -21,11 +21,11 @@ public final class ActiveChunkScheduler implements Source {
         boolean offer(InactiveDirty dirty);
     }
     public record Metrics(int active,int queuedDirty,int queuedReview,int reserved,int inactivePending,
-                          long dirtyStarts,long reviewStarts,long staleReceipts,int paused){}
+                          long dirtyStarts,long reviewStarts,long staleReceipts,int paused,int pendingSaveReviews){}
     private static final class State {
         final Position pos;
         long revision,due,eligible;
-        boolean dirty,mutation,paused;
+        boolean dirty,mutation,paused,saveReview;
         int unavailableFailures;
         Ticket ticket;
         long reservedRevision;
@@ -45,7 +45,7 @@ public final class ActiveChunkScheduler implements Source {
     private final long reviewInterval,retryInterval;
     private final int dirtyBurst;
     private long now,sequence,dirtyStarts,reviewStarts,staleReceipts;
-    private int consecutiveDirty,reserved,paused;
+    private int consecutiveDirty,reserved,paused,pendingSaveReviews;
     private Position focus;
     // Absolute lookup keys belong to the current focus, not to mutable chunk
     // states. Reuse them across polls; eligibility is still checked every time.
@@ -113,8 +113,24 @@ public final class ActiveChunkScheduler implements Source {
         long jitter=Math.floorMod((long)p.hashCode(),reviewInterval);
         schedule(s,s.dirty?now:plus(now,plus(1,jitter)));
     }
-    /** Relevant mutation, or conservative save/biome/mod fallback. No duplicate queued nodes. */
+    /** Known change without a dedicated surface event. No duplicate queued nodes. */
     public void changed(int x,int z){markChanged(x,z,false);}
+    /**
+     * A normal save is not evidence of a changed surface. For an already clean
+     * loaded chunk, retain the existing scheduled review instead of promoting
+     * every autosaved chunk into the urgent dirty queue. A possible bypassed
+     * mod/biome change must still survive unload/shutdown before that review.
+     * In-flight captures and inactive chunks retain conservative invalidation.
+     */
+    public void savedObserved(int x,int z){
+        owner();State s=active.get(new Position(x,z));
+        if(s==null||s.ticket!=null){markChanged(x,z,false);return;}
+        if(s.dirty||s.saveReview)return;
+        s.saveReview=true;pendingSaveReviews++;
+    }
+    private void clearSaveReview(State s){
+        if(s.saveReview){s.saveReview=false;pendingSaveReviews--;}
+    }
     /** Observed relevant block mutation, unlike conservative periodic save notifications.
      * Give actual changes bounded priority even in a dimension with no players.
      */
@@ -172,11 +188,12 @@ public final class ActiveChunkScheduler implements Source {
         if(s.paused)paused--;
         if(s.ticket==null)removeQueued(s);else reserved--;
         // An unfinished periodic review may have found a bypassed modification.
-        if(s.dirty||s.ticket!=null)inactive.put(p,next());
+        if(s.dirty||s.ticket!=null||s.saveReview)inactive.put(p,next());
         else{
             cleanUnloaded.put(p,Boolean.TRUE);
             while(cleanUnloaded.size()>CLEAN_LIMIT){var it=cleanUnloaded.keySet().iterator();it.next();it.remove();}
         }
+        clearSaveReview(s);
     }
     /**
      * Shutdown phase, after lifecycle event intake and capture starts have stopped.
@@ -185,8 +202,8 @@ public final class ActiveChunkScheduler implements Source {
      */
     public void prepareShutdown(){
         owner();
-        for(State s:active.values())if(s.dirty||s.ticket!=null)inactive.put(s.pos,next());
-        active.clear();dirtyQueue.clear();reviewQueue.clear();mutationQueue.clear();cleanUnloaded.clear();reserved=0;paused=0;
+        for(State s:active.values())if(s.dirty||s.ticket!=null||s.saveReview)inactive.put(s.pos,next());
+        active.clear();dirtyQueue.clear();reviewQueue.clear();mutationQueue.clear();cleanUnloaded.clear();reserved=0;paused=0;pendingSaveReviews=0;
     }
     /** Bounded handoff. The receiver must retain work until the matching saved revision is processed. */
     public int drainInactive(int max,SavedHandoff handoff){
@@ -273,7 +290,7 @@ public final class ActiveChunkScheduler implements Source {
         if(s==null){staleReceipts++;return;}
         s.ticket=null;reserved--;
         s.dirty=outcome!=Outcome.COMMITTED||s.revision!=s.reservedRevision;
-        if(!s.dirty)s.mutation=false;
+        if(!s.dirty){s.mutation=false;clearSaveReview(s);}
         long delay=retryInterval;
         if(outcome==Outcome.UNAVAILABLE){
             // Loaded lifecycle notification may outlive getChunkNow availability
@@ -287,6 +304,6 @@ public final class ActiveChunkScheduler implements Source {
         schedule(s,s.dirty?s.eligible:plus(now,reviewInterval));
     }
     public Metrics metrics(){
-        owner();return new Metrics(active.size(),dirtyQueue.size(),reviewQueue.size(),reserved,inactive.size(),dirtyStarts,reviewStarts,staleReceipts,paused);
+        owner();return new Metrics(active.size(),dirtyQueue.size(),reviewQueue.size(),reserved,inactive.size(),dirtyStarts,reviewStarts,staleReceipts,paused,pendingSaveReviews);
     }
 }

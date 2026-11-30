@@ -56,6 +56,42 @@ public final class ActiveChunkSchedulerTest {
         check(scheduler.poll()==null,"clean chunks not rescanned each tick");
         scheduler.advance(110);
         check(scheduler.poll()!=null,"periodic fallback");
+        // Normal autosaves should not turn an already-captured chunk into urgent
+        // work. A bypassed change is still checked by the scheduled review.
+        var saveReview=new ActiveChunkScheduler(t->null,100,10,8);
+        saveReview.loaded(0,0,true);
+        var captured=saveReview.poll();saveReview.finish(captured,Outcome.COMMITTED);
+        for(int i=0;i<10000;i++)saveReview.savedObserved(0,0);
+        check(saveReview.metrics().queuedDirty()==0&&saveReview.metrics().queuedReview()==1
+            &&saveReview.metrics().pendingSaveReviews()==1,"coalesced save review");
+        saveReview.advance(99);check(saveReview.poll()==null,"save does not force immediate full recapture");
+        saveReview.advance(100);var savedCheck=saveReview.poll();
+        check(savedCheck!=null&&saveReview.metrics().reviewStarts()==1,"scheduled save fallback");
+        saveReview.finish(savedCheck,Outcome.COMMITTED);
+        check(saveReview.metrics().pendingSaveReviews()==0,"successful review clears save suspicion");
+        saveReview.savedObserved(0,0);
+        saveReview.surfaceChanged(0,0);
+        saveReview.advance(110);var changedAfterSave=saveReview.poll();
+        check(changedAfterSave!=null&&saveReview.metrics().dirtyStarts()==2,"actual mutation still urgent");
+        saveReview.savedObserved(0,0);
+        check(!saveReview.current(changedAfterSave),"in-flight save conservatively invalidates");
+        saveReview.finish(changedAfterSave,Outcome.COMMITTED);
+        check(saveReview.metrics().queuedDirty()==1&&saveReview.metrics().pendingSaveReviews()==1,"stale commit retains suspicion");
+        saveReview.advance(120);saveReview.finish(saveReview.poll(),Outcome.COMMITTED);
+        check(saveReview.metrics().pendingSaveReviews()==0,"new durable capture clears suspicion");
+        // Unreviewed saves must survive unload/shutdown even when the chunk
+        // was previously clean; cannot rely on a later active review.
+        saveReview.savedObserved(0,0);saveReview.pause(0,0);
+        saveReview.unloaded(0,0);
+        check(saveReview.metrics().inactivePending()==1&&saveReview.metrics().pendingSaveReviews()==0,"paused save retained on unload");
+        saveReview.loadedObserved(0,0);
+        check(saveReview.metrics().queuedDirty()==1,"reload inherits unreviewed save");
+        saveReview.finish(saveReview.poll(),Outcome.COMMITTED);
+        saveReview.savedObserved(0,0);
+        saveReview.prepareShutdown();
+        check(saveReview.metrics().inactivePending()==1&&saveReview.metrics().pendingSaveReviews()==0,"shutdown preserves unreviewed save");
+        saveReview.savedObserved(55,66);
+        check(saveReview.metrics().inactivePending()==2,"inactive save retains handoff");
         // Actual capture pump integration: stale durable receipt after mutation must leave newer work.
         var live=new ActiveChunkScheduler(t->new Capture(){
             public Entry column(int i){return leaf;}

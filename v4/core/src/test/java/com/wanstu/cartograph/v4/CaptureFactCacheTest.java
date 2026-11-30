@@ -11,6 +11,22 @@ public final class CaptureFactCacheTest {
         var first=flat.entry("minecraft:stone","minecraft:plains",Terrain.ROCK,80,80,0,100,200,300);
         for(int i=1;i<256;i++)check(flat.entry("minecraft:stone","minecraft:plains",Terrain.ROCK,80,80,0,100,200,300)==first,"same immutable fact");
         check(flat.hits()==255&&flat.misses()==1,"one leaf allocation for flat chunk");
+        // A dimension owner can reuse equal immutable facts across captures;
+        // there is no positional lookup and all semantic inputs still matter.
+        var shared=new CaptureFactCache(1024);
+        long localMisses=0;
+        for(int chunk=0;chunk<128;chunk++){
+            var local=new CaptureFactCache();
+            for(int i=0;i<256;i++){
+                int height=70+(i/16)%8;
+                var expected=local.entry("minecraft:stone","minecraft:plains",Terrain.ROCK,height,height,0,100,200,300);
+                check(shared.entry("minecraft:stone","minecraft:plains",Terrain.ROCK,height,height,0,100,200,300).equals(expected),"cross-chunk exactness");
+            }
+            localMisses+=local.misses();
+        }
+        check(shared.misses()<localMisses/10,"reuse across repeated captures");
+        try{new CaptureFactCache(8192);throw new AssertionError("unbounded cache");}catch(IllegalArgumentException expected){}
+        System.out.println("Cross-chunk fixture: local misses="+localMisses+", shared misses="+shared.misses());
         var cache=new CaptureFactCache();
         // Equal Java string hashes must never imply equal material identity.
         var a=cache.entry("test:Aa","test:biome",Terrain.OTHER,80,80,0,100,200,300);
