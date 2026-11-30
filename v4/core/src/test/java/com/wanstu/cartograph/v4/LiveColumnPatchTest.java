@@ -55,24 +55,41 @@ public final class LiveColumnPatchTest {
                     var full=oracle.read(dimension,key).get(10,TimeUnit.SECONDS).data();
                     for(int i=0;i<1024;i++)check(Objects.equals(actual.entryAt(i),full.entryAt(i)),"exact LOD "+lod+" slot "+i);
                 }
-                // Save fallback, uncertain changes, and new session/unload remain full captures.
+                // A normal save before submission does not expand a known patch.
+                // A bypassed change is deliberately left for the original full review.
+                live[19]=a;live[42]=b;
                 scheduler.surfaceChanged(x,z,19);scheduler.savedObserved(x,z);
                 scheduler.advance(2);drain(pump,scheduler);
-                check(masks.getLast()==null&&pump.metrics().sampledColumns()==514,"save during patch promotes full verification");
-                scheduler.surfaceChanged(x,z,2);scheduler.advance(3);
+                check(masks.getLast().cardinality()==1&&pump.metrics().sampledColumns()==259,"save retains exact queued patch");
+                check(scheduler.metrics().pendingSaveReviews()==1,"partial receipt retains full-review obligation");
+                check(io.read(dimension,new Key(0,-1,0)).get(5,TimeUnit.SECONDS).data().entryAt(18*32+26).stats().surfaceSum()==70,"unobserved change not guessed");
+                scheduler.advance(12000);
+                // Force a mutation on the original deadline: it must not postpone the full review.
+                scheduler.surfaceChanged(x,z,19);
+                drain(pump,scheduler);
+                check(masks.getLast()==null&&pump.metrics().sampledColumns()==515,"original review deadline preserved");
+                check(scheduler.metrics().pendingSaveReviews()==0,"full receipt clears save suspicion");
+                check(io.read(dimension,new Key(0,-1,0)).get(5,TimeUnit.SECONDS).data().entryAt(18*32+26).stats().surfaceSum()==85,"full review recovers bypassed change");
+                scheduler.surfaceChanged(x,z,2);scheduler.advance(12001);
                 var ticket=scheduler.poll();check(scheduler.columns(ticket).get(2),"precise reserved column");
                 scheduler.surfaceChanged(x,z,3);
                 check(!scheduler.current(ticket),"stale patch invalidated");
                 scheduler.finish(ticket,Outcome.COMMITTED);
-                scheduler.advance(4);var retry=scheduler.poll();
+                scheduler.advance(12002);var retry=scheduler.poll();
                 check(scheduler.columns(retry).get(2)&&scheduler.columns(retry).get(3),"stale receipt retains both mutations");
                 scheduler.finish(retry,Outcome.RETRY);
-                scheduler.advance(5);drain(pump,scheduler);
+                scheduler.advance(12003);drain(pump,scheduler);
                 check(masks.getLast()==null,"failed patch falls back to full");
                 scheduler.unloaded(x,z);scheduler.loadedObserved(x,z);
                 scheduler.surfaceChanged(x,z,7);drain(pump,scheduler);
                 check(masks.getLast()==null,"new active lifetime requires full baseline before patches");
-                System.out.println("PASS: 2 vs 256 sampled columns, exact 11 LODs incl. deletion and sibling, save fallback, stale union and retry");
+                scheduler.advance(12004);scheduler.savedObserved(x,z);
+                scheduler.surfaceChanged(x,z,9);drain(pump,scheduler);
+                check(masks.getLast().cardinality()==1&&scheduler.metrics().pendingSaveReviews()==1,"save before mutation retains patch");
+                scheduler.unloaded(x,z);
+                check(scheduler.metrics().pendingSaveReviews()==0&&scheduler.metrics().inactivePending()==1,"unreviewed save survives partial commit then unload");
+
+                System.out.println("PASS: 2 vs 256 sampled columns, exact 11 LODs incl. deletion and sibling, independent save review, original deadline, stale union and retry");
             }finally{
                 check(io.close(15,TimeUnit.SECONDS),"patch close");
                 check(oracle.close(15,TimeUnit.SECONDS),"oracle close");

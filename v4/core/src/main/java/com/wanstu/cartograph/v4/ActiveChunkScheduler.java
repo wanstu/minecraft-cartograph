@@ -25,7 +25,7 @@ public final class ActiveChunkScheduler implements Source {
                           long dirtyStarts,long reviewStarts,long staleReceipts,int paused,int pendingSaveReviews,int pendingCacheReviews){}
     private static final class State {
         final Position pos;
-        long revision,due,eligible;
+        long revision,due,eligible,reviewDue;
         boolean dirty,mutation,paused,saveReview,baseline,cacheProbeEligible,cacheReview;
         // Null means full capture; non-null is an exact union of observed columns.
         BitSet columns;
@@ -157,10 +157,9 @@ public final class ActiveChunkScheduler implements Source {
         owner();State s=active.get(new Position(x,z));
         if(s==null||s.ticket!=null){markChanged(x,z,false);return;}
         s.cacheProbeEligible=false;
-        if(s.dirty){
-            if(s.columns!=null)markChanged(x,z,false);
-            return;
-        }
+        // An already queued full capture covers the save. A precise patch
+        // does not: preserve its urgency and retain independent full review.
+        if(s.dirty&&s.columns==null)return;
         if(s.saveReview)return;
         s.saveReview=true;pendingSaveReviews++;
     }
@@ -186,7 +185,7 @@ public final class ActiveChunkScheduler implements Source {
             inactive.put(p,next());return;
         }
         s.cacheProbeEligible=false;
-        if(column<0||!s.baseline||s.saveReview||s.paused){
+        if(column<0||!s.baseline||s.paused||now>=s.reviewDue){
             s.columns=null;
         }else if(s.dirty){
             if(s.columns!=null)s.columns.set(column);
@@ -314,6 +313,8 @@ public final class ActiveChunkScheduler implements Source {
             preferLocal=!preferLocal;
         }
         removeQueued(s);s.cacheProbeEligible=false;
+        // Frequent edits must not indefinitely postpone a periodic full check.
+        if(s.dirty&&s.columns!=null&&now>=s.reviewDue)s.columns=null;
         if(s.dirty){dirtyStarts++;if(consecutiveDirty<dirtyBurst)consecutiveDirty++;}
         else{reviewStarts++;consecutiveDirty=0;}
         s.ticket=new Ticket(s.pos.x,s.pos.z,next());s.reservedRevision=s.revision;reserved++;
@@ -345,8 +346,16 @@ public final class ActiveChunkScheduler implements Source {
         if(s==null){staleReceipts++;return;}
         s.ticket=null;reserved--;
         s.dirty=outcome!=Outcome.COMMITTED||s.revision!=s.reservedRevision;
-        if(!s.dirty){s.baseline=true;s.columns=null;s.mutation=false;clearSaveReview(s);clearCacheReview(s);}
-        else if(outcome!=Outcome.COMMITTED)s.columns=null;
+        if(!s.dirty){
+            boolean full=s.columns==null;
+            s.baseline=true;s.columns=null;s.mutation=false;
+            if(full){
+                clearSaveReview(s);clearCacheReview(s);
+                s.reviewDue=plus(now,reviewInterval);
+            }
+            // A partial receipt cannot clear an independent full-review
+            // obligation or move its original deadline.
+        }else if(outcome!=Outcome.COMMITTED)s.columns=null;
         long delay=retryInterval;
         if(outcome==Outcome.UNAVAILABLE){
             // Loaded lifecycle notification may outlive getChunkNow availability
@@ -357,7 +366,7 @@ public final class ActiveChunkScheduler implements Source {
             for(int i=0;i<shift;i++)delay=plus(delay,delay);
         }else s.unavailableFailures=0;
         s.eligible=plus(now,delay);
-        schedule(s,s.dirty?s.eligible:plus(now,reviewInterval));
+        schedule(s,s.dirty?s.eligible:s.reviewDue);
     }
     public Metrics metrics(){
         owner();return new Metrics(active.size(),dirtyQueue.size(),reviewQueue.size(),reserved,inactive.size(),dirtyStarts,reviewStarts,staleReceipts,paused,pendingSaveReviews,pendingCacheReviews);
