@@ -82,6 +82,20 @@ public final class DiskGeographicPyramid {
         }
         return apply(pages,beforeCommit);
     }
+    /** Apply only the selected leaf columns; never reconstruct the other 256 slots.
+     * Selected null represents an observed deletion. */
+    synchronized int patchChunk(int chunkX,int chunkZ,Entry[] columns,BitSet mask,BeforeCommit beforeCommit)throws IOException{
+        if(columns.length!=256||mask.isEmpty()||mask.length()>256)throw new IllegalArgumentException("Chunk patch");
+        int x=Math.multiplyExact(chunkX,16),z=Math.multiplyExact(chunkZ,16);
+        Map<Key,WorkPage> pages=new HashMap<>();
+        WorkPage p=page(pages,new Key(0,Math.floorDiv(x,EDGE),Math.floorDiv(z,EDGE)));
+        int startX=Math.floorMod(x,EDGE),startZ=Math.floorMod(z,EDGE);
+        for(int i=mask.nextSetBit(0);i>=0;i=mask.nextSetBit(i+1)){
+            Entry e=columns[i];validateLeaf(e);
+            p.put((startZ+(i>>>4))*EDGE+startX+(i&15),e);
+        }
+        return apply(pages,beforeCommit);
+    }
     private int apply(Map<Key,WorkPage> pages)throws IOException{return apply(pages,keys->{});}
     private int apply(Map<Key,WorkPage> pages,BeforeCommit beforeCommit)throws IOException{
         if(pages.values().stream().noneMatch(p->!p.changed.isEmpty()))return 0;

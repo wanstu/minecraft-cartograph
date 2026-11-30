@@ -201,22 +201,25 @@ public final class WorldGeography {
         if(columns.length!=256||mask.isEmpty()||mask.length()>256)throw new IllegalArgumentException("Chunk patch");
         var id=RegionShard.Id.ofChunk(x,z);
         if(!published.contains(id))throw new IOException("Missing captured baseline");
-        var page=open(id).readPage(chunkPage(x,z));
-        int ox=Math.floorMod(x,2)*16,oz=Math.floorMod(z,2)*16;
-        Entry[] merged=new Entry[256];
-        for(int i=0;i<256;i++)merged[i]=mask.get(i)?columns[i]:page.entryAt((oz+i/16)*32+ox+i%16);
-        return updateChunks(id,List.of(new DiskGeographicPyramid.ChunkSnapshot(x,z,merged)));
+        var shard=open(id);
+        return publishChanges(before->shard.patchChunk(x,z,columns,mask,before));
     }
     /** An existing shard update. Same-snapshot writes are true no-ops. */
     public int updateChunks(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> chunks)throws IOException{
         available();
         if(!published.contains(id))throw new IOException("Fresh shard must be published first");
         var shard=open(id);
+        return publishChanges(before->shard.updateChunks(chunks,before));
+    }
+    @FunctionalInterface private interface PageMutation{
+        int apply(DiskGeographicPyramid.BeforeCommit before)throws IOException;
+    }
+    private int publishChanges(PageMutation mutation)throws IOException{
         int writes;
         // The pyramid already computed the exact changed pages, including
         // unchanged ancestors and no-op chunks excluded from the write set.
         List<Key> changed=new ArrayList<>();
-        try{writes=shard.updateChunks(chunks,keys->{
+        try{writes=mutation.apply(keys->{
             for(Key key:keys)overview.invalidate(key);
             changed.addAll(keys);
         });}

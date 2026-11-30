@@ -3,6 +3,7 @@ package com.wanstu.cartograph.v4;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.BitSet;
 import static com.wanstu.cartograph.v4.RegionPageStore.*;
 
 /**
@@ -34,6 +35,10 @@ public final class RegionShard {
         for(var chunk:chunks)if(!id.equals(Id.ofChunk(chunk.x(),chunk.z())))
             throw new IllegalArgumentException("Chunk outside shard");
         return pyramid.updateChunks(chunks,beforeCommit);
+    }
+    int patchChunk(int x,int z,Entry[] columns,BitSet mask,DiskGeographicPyramid.BeforeCommit beforeCommit)throws IOException{
+        if(!id.equals(Id.ofChunk(x,z)))throw new IllegalArgumentException("Chunk outside shard");
+        return pyramid.patchChunk(x,z,columns,mask,beforeCommit);
     }
     public Entry get(GeographicPyramid.Cell cell)throws IOException{
         if(!id.equals(Id.ofCell(cell)))throw new IllegalArgumentException("Cell outside shard");
