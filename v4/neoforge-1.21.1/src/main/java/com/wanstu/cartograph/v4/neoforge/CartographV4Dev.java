@@ -111,7 +111,11 @@ public final class CartographV4Dev {
                         !=net.minecraft.world.level.material.MapColor.WATER)return;
                 }catch(RuntimeException ignored){/* fall back to dirty capture */}
             }
+            ChunkPos p=chunk.getPos();
+            onServer(level,r->r.dimension(level).scheduler.surfaceChanged(p.x,p.z,z*16+x));
+            return;
         }
+        // An off-thread/modded notification cannot establish a precise column snapshot.
         ChunkPos p=chunk.getPos();onServer(level,r->r.dimension(level).scheduler.surfaceChanged(p.x,p.z));
     }
     private static void beforeTick(ServerTickEvent.Pre e){
@@ -196,7 +200,7 @@ public final class CartographV4Dev {
             minY=level.getMinBuildHeight();height=level.getHeight();
             var liveKeys=new MinecraftSurfaceFacts.LiveKeys();
             scheduler=new ActiveChunkScheduler(t->MinecraftSurfaceFacts.begin(level,t,liveKeys),12000,20,8);
-            pump=new CapturePump(scheduler,(x,z,columns)->{
+            pump=new CapturePump(scheduler,(x,z,columns,mask)->{
                 LevelChunk loaded=level.getChunkSource().getChunkNow(x,z);
                 List<StructureIndex.Start> starts=null;
                 if(loaded!=null){
@@ -215,7 +219,7 @@ public final class CartographV4Dev {
                         starts.add(footprint.finish(id.toString(),x,z));
                     }
                 }
-                return io.write(key,x,z,columns,starts);
+                return io.write(key,x,z,columns,starts,mask);
             },2);
         }
         boolean archive(WorldIoService io,long tick,int max){

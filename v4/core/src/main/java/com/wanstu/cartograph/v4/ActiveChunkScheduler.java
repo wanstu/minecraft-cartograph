@@ -25,7 +25,9 @@ public final class ActiveChunkScheduler implements Source {
     private static final class State {
         final Position pos;
         long revision,due,eligible;
-        boolean dirty,mutation,paused,saveReview;
+        boolean dirty,mutation,paused,saveReview,baseline;
+        // Null means full capture; non-null is an exact union of observed columns.
+        BitSet columns;
         int unavailableFailures;
         Ticket ticket;
         long reservedRevision;
@@ -125,7 +127,11 @@ public final class ActiveChunkScheduler implements Source {
     public void savedObserved(int x,int z){
         owner();State s=active.get(new Position(x,z));
         if(s==null||s.ticket!=null){markChanged(x,z,false);return;}
-        if(s.dirty||s.saveReview)return;
+        if(s.dirty){
+            if(s.columns!=null)markChanged(x,z,false);
+            return;
+        }
+        if(s.saveReview)return;
         s.saveReview=true;pendingSaveReviews++;
     }
     private void clearSaveReview(State s){
@@ -135,7 +141,13 @@ public final class ActiveChunkScheduler implements Source {
      * Give actual changes bounded priority even in a dimension with no players.
      */
     public void surfaceChanged(int x,int z){markChanged(x,z,true);}
-    private void markChanged(int x,int z,boolean mutation){
+    /** A known column in an already captured chunk can be patched independently. */
+    public void surfaceChanged(int x,int z,int column){
+        if(column<0||column>=256)throw new IllegalArgumentException("Column");
+        markChanged(x,z,true,column);
+    }
+    private void markChanged(int x,int z,boolean mutation){markChanged(x,z,mutation,-1);}
+    private void markChanged(int x,int z,boolean mutation,int column){
         owner();Position p=new Position(x,z);State s=active.get(p);
         if(s==null){
             cleanUnloaded.remove(p);
@@ -143,6 +155,14 @@ public final class ActiveChunkScheduler implements Source {
             // semantics: a later event must not be acknowledged by an older receipt.
             inactive.put(p,next());return;
         }
+        if(column<0||!s.baseline||s.saveReview||s.paused){
+            s.columns=null;
+        }else if(s.dirty){
+            if(s.columns!=null)s.columns.set(column);
+        }else if(s.ticket==null){
+            s.columns=new BitSet(256);s.columns.set(column);
+        }
+        // If a full periodic capture is in flight, retain full verification.
         if(s.ticket!=null){
             // Invalidate this reservation exactly once; future reservations get
             // a fresh token. No tree surgery while the capture is in flight.
@@ -172,8 +192,8 @@ public final class ActiveChunkScheduler implements Source {
      * pending revisions, but do not spend capture budget on a known unavailable chunk. */
     public void pause(int x,int z){
         owner();State s=active.get(new Position(x,z));if(s==null||s.paused)return;
-        if(s.ticket==null)removeQueued(s);
-        else{if(s.revision==s.reservedRevision)s.revision=next();s.dirty=true;}
+        if(s.ticket==null){removeQueued(s);s.columns=null;}
+        else{if(s.revision==s.reservedRevision)s.revision=next();s.dirty=true;s.columns=null;}
         s.paused=true;paused++;
     }
     /** Promotion may precede full readiness; the existing bounded retry is the fallback. */
@@ -275,6 +295,10 @@ public final class ActiveChunkScheduler implements Source {
     @Override public boolean current(Ticket ticket){
         owner();State s=match(ticket);return s!=null&&s.revision==s.reservedRevision;
     }
+    @Override public BitSet columns(Ticket ticket){
+        owner();State s=match(ticket);
+        return s==null||s.columns==null?null:(BitSet)s.columns.clone();
+    }
     @Override public Capture begin(Ticket ticket){
         owner();State s=match(ticket);
         if(s==null||s.revision!=s.reservedRevision)return null;
@@ -290,7 +314,8 @@ public final class ActiveChunkScheduler implements Source {
         if(s==null){staleReceipts++;return;}
         s.ticket=null;reserved--;
         s.dirty=outcome!=Outcome.COMMITTED||s.revision!=s.reservedRevision;
-        if(!s.dirty){s.mutation=false;clearSaveReview(s);}
+        if(!s.dirty){s.baseline=true;s.columns=null;s.mutation=false;clearSaveReview(s);}
+        else if(outcome!=Outcome.COMMITTED)s.columns=null;
         long delay=retryInterval;
         if(outcome==Outcome.UNAVAILABLE){
             // Loaded lifecycle notification may outlive getChunkNow availability

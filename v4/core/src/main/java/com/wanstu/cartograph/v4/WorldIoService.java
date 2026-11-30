@@ -136,13 +136,20 @@ public final class WorldIoService {
         return write(dimension,x,z,columns,null);
     }
     public CompletableFuture<GeographicWorker.WriteResult> write(String dimension,int x,int z,Entry[] columns,List<StructureIndex.Start> starts){
+        return write(dimension,x,z,columns,starts,null);
+    }
+    public CompletableFuture<GeographicWorker.WriteResult> write(String dimension,int x,int z,Entry[] columns,List<StructureIndex.Start> starts,BitSet mask){
         String key=Objects.requireNonNull(dimension);directory(key);
+        BitSet selected=mask==null?null:(BitSet)mask.clone();
+        if(selected!=null&&(selected.isEmpty()||selected.length()>256))throw new IllegalArgumentException("Chunk patch");
         List<StructureIndex.Start> facts=starts==null?null:List.copyOf(starts);
         var snapshot=new DiskGeographicPyramid.ChunkSnapshot(x,z,columns);
         return submit(()->{
             var world=open(key).world;var id=RegionShard.Id.ofChunk(x,z);
-            world.ensureShard(id);
-            world.updateChunks(id,List.of(snapshot));
+            if(selected==null){
+                world.ensureShard(id);
+                world.updateChunks(id,List.of(snapshot));
+            }else world.patchChunk(x,z,snapshot.columns(),selected);
             gate(key).committed(x,z);
             if(facts!=null)try{if(open(key).structures.replace(x,z,facts))structureCounter(key).incrementAndGet();}
             catch(IOException ex){throw new java.io.UncheckedIOException(ex);}

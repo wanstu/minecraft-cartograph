@@ -19,6 +19,8 @@ public final class CapturePump {
         Capture begin(Ticket ticket);
         /** Rejected submissions may retry only while the original reservation is current. */
         default boolean current(Ticket ticket){return true;}
+        /** Null is a full capture; a mask is a precise subset of a verified baseline. */
+        default BitSet columns(Ticket ticket){return null;}
         /** RETRY is not completion; requeue without a tight retry loop. */
         void finish(Ticket ticket,Outcome outcome);
     }
@@ -30,17 +32,28 @@ public final class CapturePump {
     @FunctionalInterface public interface Sink {
         CompletableFuture<GeographicWorker.WriteResult> submit(int x,int z,Entry[] columns);
     }
+    @FunctionalInterface public interface PatchSink {
+        CompletableFuture<GeographicWorker.WriteResult> submit(int x,int z,Entry[] columns,BitSet mask);
+    }
     public record Metrics(long sampledColumns,long committed,long retries,int active,int outstanding,long unavailableStarts) {}
     private static final class Task {
         final Ticket ticket;
         Capture capture;
         final Entry[] columns=new Entry[256];
+        final BitSet mask;
         int next;
         CompletableFuture<GeographicWorker.WriteResult> receipt;
-        Task(Ticket ticket,Capture capture){this.ticket=ticket;this.capture=capture;}
+        Task(Ticket ticket,Capture capture,BitSet mask){
+            this.ticket=ticket;this.capture=capture;
+            this.mask=mask==null?null:(BitSet)mask.clone();
+            if(this.mask!=null&&(this.mask.isEmpty()||this.mask.length()>256))throw new IllegalArgumentException("Capture mask");
+            next=this.mask==null?0:this.mask.nextSetBit(0);
+        }
+        void advance(){next=mask==null?next+1:mask.nextSetBit(next+1);}
+        boolean complete(){return next<0||next==256;}
     }
     private final Source source;
-    private final Sink sink;
+    private final PatchSink sink;
     private final int maxOutstanding;
     private final ArrayDeque<Task> outstanding=new ArrayDeque<>();
     private final Thread owner=Thread.currentThread();
@@ -48,6 +61,16 @@ public final class CapturePump {
     private long sampled,committed,retries,unavailableStarts;
 
     public CapturePump(Source source,Sink sink,int maxOutstanding){
+        this(source,fullSink(sink),maxOutstanding);
+    }
+    private static PatchSink fullSink(Sink sink){
+        Objects.requireNonNull(sink);
+        return (x,z,data,mask)->{
+            if(mask!=null)throw new IllegalArgumentException("Sink does not support partial captures");
+            return sink.submit(x,z,data);
+        };
+    }
+    public CapturePump(Source source,PatchSink sink,int maxOutstanding){
         this.source=Objects.requireNonNull(source);this.sink=Objects.requireNonNull(sink);
         if(maxOutstanding<1)throw new IllegalArgumentException("outstanding");
         this.maxOutstanding=maxOutstanding;
@@ -79,7 +102,7 @@ public final class CapturePump {
                     if(!source.current(t.ticket)){it.remove();finish(t.ticket,Outcome.RETRY);continue;}
                     if(maxStarts==0)continue; // receipt-only mode does not add IO work
                     // Keep the captured columns, retry submission only once per tick.
-                    try{t.receipt=Objects.requireNonNull(sink.submit(t.ticket.chunkX,t.ticket.chunkZ,t.columns));}
+                    try{t.receipt=Objects.requireNonNull(sink.submit(t.ticket.chunkX,t.ticket.chunkZ,t.columns,t.mask));}
                     catch(RuntimeException failure){it.remove();finish(t.ticket,Outcome.RETRY);}
                     continue;
                 }
@@ -97,7 +120,8 @@ public final class CapturePump {
                 Capture capture;
                 try{capture=source.begin(ticket);}catch(RuntimeException e){finish(ticket,Outcome.RETRY);continue;}
                 if(capture==null){finish(ticket,Outcome.UNAVAILABLE);continue;}
-                active=new Task(ticket,capture);
+                try{active=new Task(ticket,capture,source.columns(ticket));}
+                catch(RuntimeException e){finish(ticket,Outcome.RETRY);continue;}
             }
             Task t=active;
             try{
@@ -106,12 +130,12 @@ public final class CapturePump {
                     checked=t;
                 }
                 t.columns[t.next]=t.capture.column(t.next);
-                t.next++;sampled++;columns++;
-                if(t.next==256){
+                t.advance();sampled++;columns++;
+                if(t.complete()){
                     active=null;
                     if(!t.capture.valid()){finish(t.ticket,Outcome.RETRY);continue;}
                     t.capture=null; // never retain a loaded chunk while waiting for disk
-                    t.receipt=Objects.requireNonNull(sink.submit(t.ticket.chunkX,t.ticket.chunkZ,t.columns));
+                    t.receipt=Objects.requireNonNull(sink.submit(t.ticket.chunkX,t.ticket.chunkZ,t.columns,t.mask));
                     outstanding.add(t);
                 }
             }catch(RuntimeException e){active=null;finish(t.ticket,Outcome.RETRY);}

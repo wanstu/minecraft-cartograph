@@ -193,6 +193,20 @@ public final class WorldGeography {
             }
         }
     }
+    /** Merge a precise live mutation into the authoritative existing leaf page.
+     * Null in a selected slot means observed absence, not an omitted update.
+     * The IO owner serializes the read/merge/commit with all other writes. */
+    int patchChunk(int x,int z,Entry[] columns,BitSet mask)throws IOException{
+        available();
+        if(columns.length!=256||mask.isEmpty()||mask.length()>256)throw new IllegalArgumentException("Chunk patch");
+        var id=RegionShard.Id.ofChunk(x,z);
+        if(!published.contains(id))throw new IOException("Missing captured baseline");
+        var page=open(id).readPage(chunkPage(x,z));
+        int ox=Math.floorMod(x,2)*16,oz=Math.floorMod(z,2)*16;
+        Entry[] merged=new Entry[256];
+        for(int i=0;i<256;i++)merged[i]=mask.get(i)?columns[i]:page.entryAt((oz+i/16)*32+ox+i%16);
+        return updateChunks(id,List.of(new DiskGeographicPyramid.ChunkSnapshot(x,z,merged)));
+    }
     /** An existing shard update. Same-snapshot writes are true no-ops. */
     public int updateChunks(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> chunks)throws IOException{
         available();
