@@ -68,3 +68,20 @@ lod=5 pages=12 sourceRegions=48 full=47808 proto=1344 expectedColumns=12238848 m
 
 ## RC3 focused core recheck
 37 unique core tests exited successfully on RC3 production classes (results at build/v41-rc3-core-results/status.tsv; per-test logs in same directory). Covered cursor/renderer/HUD/styles/LOD/markers/regions/structures. MarkerStoreTest initially hit the 12s per-test timeout while the independent coverage verifier was running; retry with 30s cap passed (atomic Unicode CRUD, restore/purge and durability). The 90-test conventional suite has not been completed on RC3; no full-suite pass claimed. Paired warm fixtures are being copied from the same stopped, verified cold world using proc_f4fc19386ca69a7d.
+
+## Matched visibility11 vs RC3 real-client regression
+Separate copies of same stopped cold cache, same oracle and 97 normalized classpath entries, identical timed probe bytecode, Intel HD Graphics 4400 hardware acceleration. Both exit=0; baseline proc_8e240a620033ea9b, RC3 proc_a82b097a0e8e75d8. All 8 scenarios exactReady=true; all 6 LOD2 oracle scenarios 262144/262144 observed columns. First/open and zoom-out complete columns are not independently measured in those timed frames; use stable exact-page confirmation. Independent cold LOD5 gate already passed.
+case | baseline-first | RC3-first | baseline-complete | RC3-complete | coverage
+open-local | 1427 | 1107 | 7373 | 6731 | PASS
+pan-remote | 391 | 336 | 2979 | 3040 | PASS
+zoom-out | 181 | 100 | 1857 | 2407 | PASS
+zoom-in | 60 | 202 | 60 | 202 | PASS
+pan-other | 69 | 166 | 1832 | 2680 | PASS
+pan-return | 42 | 89 | 42 | 89 | PASS
+reopen | 160 | 111 | 160 | 111 | PASS
+rapid-pan-final | 56 | 39 | 56 | 39 | PASS
+baseline rapid: RC3QA RAPID frames=13 blankFrames=0 knownSamples=13 missingSamples=6 frameWorkMaxMs=16 intervalP95Ms=91
+RC3 rapid: RC3QA RAPID frames=8 blankFrames=0 knownSamples=8 missingSamples=4 frameWorkMaxMs=23 intervalP95Ms=152
+RC3 panel: RC3QA PASS fractional layer drag via actual screen callbacks, camera unchanged
+Both runs reached settled coverage; assess timing variability and visual captures separately.
+RC3 settings open-map zoom/pan and scaled fractional layer drag real screen callbacks pass. 9 separate rapid-pan visual screenshots after timed run checked as contact sheet; central crop exact background and <=12 RGB dark pixel counts both 0 in all nine. No observed black patches, not exhaustive proof of all frames. Rapid timing samples small (13 vs 8), with 0 wholly blank frames each, temporary incomplete exact coverage in both. First-open improves but B +848ms, zoom-out +550ms, rapid interval p95 91->152ms; single pair, mixed regression, not enough to claim full no-regression or attribute causality. Recommend bounded repeat/diagnostic before final production installation, not reopen unlimited performance optimization. RC3 remains valid interaction experience candidate; no production install yet. Evidence in build/v41-{baseline,rc3}-warm/{client.log,results.log,game/screenshots}, RC3 comparison.log/visual-review.log/visual-review/rapid-01.jpg. OS IME remains untested.
