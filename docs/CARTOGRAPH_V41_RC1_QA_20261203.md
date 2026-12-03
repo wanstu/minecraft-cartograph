@@ -32,3 +32,15 @@ Process proc_f64ab8b6c821a2f5, same isolated warm BenchWorld copy. QA-only Visib
 - Language JSON parity: 158 keys each, no missing static non-prefix translatable keys.
 
 Evidence: build/v41-warm-qa/annotations-results.log and annotations-client.log; QA source copy under source/v4. Screenshots requested before frame presentation caught prior map framebuffer, NOT valid visual evidence for marker editor/manager. Prior warm map screenshot was visually checked and Chinese HUD is rendered; coarse LOD biome is explicitly unknown. Real OS IME composition not covered by charTyped, and marker persistence across game restart not yet separately checked. Need frame-synchronized editor/manager visual acceptance, close/reopen durability, cold coverage and controlled performance recheck before formal delivery. Collection/archive/storage product sources unchanged versus 1f6bd8d.
+
+## RC2 observed cursor detail and restart/visual QA
+Product commit bb9f93d6322ca513c79af3fe534429c8e7770162.
+DADM product JAR build/Cartograph-V4-Dev-0.4.0-dev-v41-cn-rc2.jar SHA256 72ee7b0b1b7a0fb55bccc6c2ac2506c9954847f54274967a99d22388b81312a3.
+New optional leaf-page cursor read is cancellable, has one in-flight request, 300ms dwell, page-local cache, and checks journal invalidation. Flat map coarse/preview LOD can show actual stored column height and biome. Raised map remains rendered-ray based; no speculative exact biome. Unknown source remains unknown. No change to archive/capture write path or persisted format.
+11 targeted core tests passed: MapCursorProbe, MapRayPicker, MapPresentation, MapHudLayout, MapTileCoverage, MapOpeningWarmup, SurfaceAnchor, MapDisplaySettings, MarkerStore, NamedRegion, WorldIoService. Full suite batch was interrupted by tool timeout and is not an acceptance pass.
+Real full pack DADM process proc_3ab46e45f0a8d285:
+- Restored Chinese marker e1204411-f1ec-42da-8d78-1d0b9cddc08a read from active snapshot after full game shutdown/restart.
+- At LOD2, cursor X -10496 Y 97 Z 8960, exact 1-block precision, minecraft:taiga, localized 针叶林. Screenshot inspected.
+- Marker manager and marker editor screenshots captured after three actual rendered frames; both inspected, Chinese labels/name/coordinates/buttons visible without clipping at 900x540. No OS IME composition tested; Unicode input callback verified in RC1.
+- RC2QA ALL PASSED. Evidence: build/v41-warm-qa/rc2-results.log, rc2-client.log, game/screenshots/rc2-*.png.
+- Exact hover screenshot taken during ongoing terrain fill, not a flicker or complete coverage acceptance screenshot. Remaining: cold full coverage, controlled warm timing regression, continuous frame capture, actual desktop IME and scaled/other panel visual QA. Do not replace production JAR yet.
