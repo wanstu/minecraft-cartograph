@@ -65,3 +65,6 @@ Process proc_cf886ec76d799f75 exited 0 at 21:33:00. Independent frozen-region ce
 regions=402 full=262046 covered=262046 missing=0 proto=50345 errors=0 coverage=100.0000%
 lod=5 pages=12 sourceRegions=48 full=47808 proto=1344 expectedColumns=12238848 missingColumns=0 extraColumns=0 occupiedCells=12000 rasterMissingCells=0 errors=0
 402 regions; all 262046 FULL chunks covered, missing=0, errors=0. LOD5 viewport independent source-column comparison 12238848 columns; missing/extra/rasterMissingCells all 0. 50345 incomplete proto chunks deliberately excluded. RC3 JAR differs only by V4LayerPanel.class, so identical collection and persistence implementation. Cold gate passed; paired GPU timing and visual regression remain.
+
+## RC3 focused core recheck
+37 unique core tests exited successfully on RC3 production classes (results at build/v41-rc3-core-results/status.tsv; per-test logs in same directory). Covered cursor/renderer/HUD/styles/LOD/markers/regions/structures. MarkerStoreTest initially hit the 12s per-test timeout while the independent coverage verifier was running; retry with 30s cap passed (atomic Unicode CRUD, restore/purge and durability). The 90-test conventional suite has not been completed on RC3; no full-suite pass claimed. Paired warm fixtures are being copied from the same stopped, verified cold world using proc_f4fc19386ca69a7d.
