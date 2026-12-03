@@ -51,7 +51,13 @@ public final class MapLandformsTest {
             }
             check(Long.bitCount(MapLandforms.largestComponent(mask))==best,"connected component oracle");
         }
-        for(var page:List.of(canopy,hills,peaks))for(var s:page.symbols())for(var style:MapRaster.Style.values()){
+        var brick=new FeatureDictionary.Feature("minecraft:stone_bricks","minecraft:plains",FeatureDictionary.Terrain.OTHER);
+        var built=build(0,0,0,(x,z)->entry(brick,64,64));
+        check(built.symbols().size()==16&&built.symbols().stream().allMatch(s->s.kind()==MapLandforms.Kind.CONSTRUCTED),"observed manufactured patch");
+        check(build(0,0,0,(x,z)->(x%8==0&&z%8==0)?null:entry(brick,64,64)).symbols().isEmpty(),"unknown constructed footprint");
+        check(build(1,0,0,(x,z)->coarse(entry(brick,64,64))).symbols().isEmpty(),"no coarse manufactured inference");
+        check(build(0,0,0,(x,z)->entry((x+z)%2==0?brick:GRASS,64,64)).symbols().isEmpty(),"scattered materials not constructed patch");
+        for(var page:List.of(canopy,hills,peaks,built))for(var s:page.symbols())for(var style:MapRaster.Style.values()){
             int[] lines={0};
             MapLandformGlyphs.emit(s,style,(x0,z0,x1,z1,c)->{
                 check(x0>=s.blockX()&&x1>=s.blockX()&&x0<s.blockX()+8&&x1<s.blockX()+8&&
@@ -60,7 +66,7 @@ public final class MapLandformsTest {
             });
             check(style.ordinal()<2?lines[0]==0:lines[0]>0&&lines[0]<=10,"bounded hand-only glyph");
         }
-        for(var page:List.of(canopy,hills,peaks)){
+        for(var page:List.of(canopy,hills,peaks,built)){
             var symbol=page.symbols().getFirst();
             var signatures=new HashSet<List<String>>();
             for(var style:List.of(MapRaster.Style.HAND_MODERN,MapRaster.Style.HAND_ANCIENT,MapRaster.Style.HAND_ANIME)){
