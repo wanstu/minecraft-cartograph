@@ -5,6 +5,15 @@ import java.util.Objects;
 /** View choices change presentation only, never the geographic source. */
 public final class MapViewOptions {
     private MapViewOptions(){}
+    public static int themeSwatch(MapRaster.Style style,int index){
+        var terrain=switch(index){
+            case 0->FeatureDictionary.Terrain.GRASS;
+            case 1->FeatureDictionary.Terrain.FOREST;
+            case 2->FeatureDictionary.Terrain.WATER;
+            default->throw new IllegalArgumentException("Swatch index");
+        };
+        return 0xff000000|MapStylePalette.representative(style,terrain);
+    }
     public enum Choice {
         SATELLITE_MODERN,SATELLITE_ANCIENT,HAND_MODERN,HAND_ANCIENT,HAND_ANIME,
         FLAT,TILT_60,TILT_45,TILT_30,ROTATE_LEFT,ROTATE_RIGHT,NORTH_UP;

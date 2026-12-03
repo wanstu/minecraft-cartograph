@@ -405,7 +405,7 @@ final class V4MapScreen extends Screen {
         g.drawManaged(()->{
             for(var v:visibleLabels){
                 int x=v.label.x(),y=v.centerY;
-                g.fill(x-v.halfW,y-v.halfH,x+v.halfW+1,y+v.halfH+1,0x981b2329);
+                g.fill(x-v.halfW,y-v.halfH,x+v.halfW+1,y+v.halfH+1,MapThemeInk.labelBackground(session.style));
             }
         });
         g.drawManaged(()->{

@@ -10,7 +10,7 @@ import java.util.*;
 /** Flat hand-drawn water boundary overlay; geometry uses the exact visible terrain only. */
 final class V4ShorelineLayer implements AutoCloseable {
     private List<MapShorelines> retained=List.of();
-    private VertexBuffer buffer;
+    private VertexBuffer buffer,bank;
     private double originX,originZ;
     private int segments;
     private long uploads;
@@ -28,21 +28,23 @@ final class V4ShorelineLayer implements AutoCloseable {
             (float)m[2],(float)m[6],(float)m[10],0,
             (float)m[3],(float)m[7],(float)m[11],1);
         var matrix=new org.joml.Matrix4f(RenderSystem.getModelViewMatrix()).mul(graphics.pose().last().pose()).mul(affine);
-        int color=switch(style){
-            case HAND_MODERN->0xa849788a;
-            case HAND_ANCIENT->0xc06b6654;
-            case HAND_ANIME->0xc04780a4;
-            default->0;
-        };
+        int color=MapThemeInk.shoreColor(style);
         graphics.flush();
         RenderSystem.setShaderColor(((color>>>16)&255)/255f,((color>>>8)&255)/255f,(color&255)/255f,(color>>>24)/255f);
         RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();
-        buffer.bind();
-        try{buffer.drawWithShader(matrix,RenderSystem.getProjectionMatrix(),GameRenderer.getPositionColorShader());}
-        finally{VertexBuffer.unbind();RenderSystem.setShaderColor(1,1,1,1);RenderSystem.enableDepthTest();RenderSystem.disableBlend();}
+        try{
+            // At overview scales the bank would be subpixel. Keep the exact
+            // centerline and avoid an unnecessary additional draw.
+            if(bank!=null&&camera.pixelsPerBlock()*(1<<pages.getFirst().key().lod())>=3){
+                RenderSystem.disableCull();
+                try{bank.bind();bank.drawWithShader(matrix,RenderSystem.getProjectionMatrix(),GameRenderer.getPositionColorShader());}
+                finally{RenderSystem.enableCull();}
+            }
+            buffer.bind();buffer.drawWithShader(matrix,RenderSystem.getProjectionMatrix(),GameRenderer.getPositionColorShader());
+        }finally{VertexBuffer.unbind();RenderSystem.setShaderColor(1,1,1,1);RenderSystem.enableDepthTest();RenderSystem.disableBlend();}
     }
     private void rebuild(List<MapShorelines> pages){
-        if(buffer!=null){buffer.close();buffer=null;}
+        releaseBuffers();
         retained=List.copyOf(pages);segments=0;limited=false;
         if(pages.isEmpty())return;
         var plan=MapShorelines.plan(pages,MapShorelines.MAX_SEGMENTS);
@@ -63,7 +65,26 @@ final class V4ShorelineLayer implements AutoCloseable {
         try{next.upload(data);buffer=next;uploads++;}
         catch(RuntimeException|Error ex){next.close();throw ex;}
         finally{VertexBuffer.unbind();}
+        // A second bounded retained buffer provides a soft, locally observed
+        // bank stroke. The same geometry serves all hand-drawn themes.
+        var ink=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_COLOR);
+        for(var p:plan){
+            var k=p.key();double cell=1<<k.lod(),bx=k.x()*32*cell-originX,bz=k.z()*32*cell-originZ;
+            for(var run:p.runs())MapShorelineInk.emit(run,(x,z,a)->
+                ink.addVertex((float)(bx+x*cell),0,(float)(bz+z*cell)).setColor(255,255,255,a));
+        }
+        var inkData=ink.build();
+        if(inkData!=null){
+            var nextInk=new VertexBuffer(VertexBuffer.Usage.STATIC);nextInk.bind();
+            try{nextInk.upload(inkData);bank=nextInk;}
+            catch(RuntimeException|Error ex){nextInk.close();releaseBuffers();throw ex;}
+            finally{VertexBuffer.unbind();}
+        }
+    }
+    private void releaseBuffers(){
+        if(buffer!=null){buffer.close();buffer=null;}
+        if(bank!=null){bank.close();bank=null;}
     }
     String status(){return "Shore "+segments+" | VBO "+uploads+(limited?" | limited":"");}
-    @Override public void close(){if(buffer!=null){buffer.close();buffer=null;}retained=List.of();segments=0;limited=false;}
+    @Override public void close(){releaseBuffers();retained=List.of();segments=0;limited=false;}
 }

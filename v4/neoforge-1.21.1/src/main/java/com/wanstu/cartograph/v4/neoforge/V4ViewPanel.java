@@ -51,7 +51,13 @@ final class V4ViewPanel {
             if(selected||row.contains(mx,my)&&enabled)g.fill(row.x()+1,row.y(),row.x()+row.w()-1,row.y()+row.h(),selected?0xff3d5767:0xff32424e);
             if(choice==Choice.FLAT||choice==Choice.ROTATE_LEFT)g.fill(row.x()+2,row.y(),row.x()+row.w()-2,row.y()+1,0xff627786);
             if(selected)g.fill(row.x()+5,row.y()+5,row.x()+8,row.y()+13,0xff9cdaef);
-            g.drawString(font,font.plainSubstrByWidth(label(choice),Math.max(1,row.w()-24)),row.x()+13,row.y()+5,enabled?0xffe0eaf0:0xff788892);
+            boolean swatch=choice.style()!=null&&row.w()>=115;
+            g.drawString(font,font.plainSubstrByWidth(label(choice),Math.max(1,row.w()-(swatch?51:24))),row.x()+13,row.y()+5,enabled?0xffe0eaf0:0xff788892);
+            if(swatch){
+                int sx=row.x()+row.w()-33,sy=row.y()+4;
+                g.fill(sx-1,sy-1,sx+25,sy+11,0xff647887);
+                for(int c=0;c<3;c++)g.fill(sx+c*8,sy,sx+(c+1)*8,sy+10,MapViewOptions.themeSwatch(choice.style(),c));
+            }
         }
         int count=CHOICES.length;
         if(l.rows()>0&&l.rows()<count&&r.w()>=8){
