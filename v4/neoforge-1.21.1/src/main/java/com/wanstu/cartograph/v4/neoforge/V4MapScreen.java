@@ -176,6 +176,7 @@ final class V4MapScreen extends Screen {
                 }else if(labelLayout.reserve(x,y,PlayerHeading.RESERVE,PlayerHeading.RESERVE))session.icons.player(px,py,heading);
             }
         }
+        session.beginSymbolVisibility(camera);
         drawMarkers(graphics);
         drawStructures(graphics);
     }
@@ -356,10 +357,12 @@ final class V4MapScreen extends Screen {
             if(drawnMarkers.size()>=128)break;
             if(!labelLayout.reserve(x,y,radius,radius))continue;
             drawnMarkers.add(new DrawnMarker(m,x,y,radius));
-            int color=0xff000000|m.color();
-            g.fill(x-radius+1,y-radius+1,x+radius,y+radius,0xc51b2228);
+            var state=session.symbolAnchorState(camera,m.x()+.5,m.y()+1,m.z()+.5);
+            boolean hidden=state==MapSymbolVisibility.State.OCCLUDED;
+            int color=MapSymbolVisibility.markerColor(m.color(),state);
+            g.fill(x-radius+1,y-radius+1,x+radius,y+radius,hidden?0x901b2228:0xc51b2228);
             session.icons.draw(MapIcons.marker(m.icon()),x,y,size,color);
-            if(drawnMarkers.size()<=48)pendingLabels.add(new TextLabel(m.name(),x,y+radius+2,0xfff2f5f7,0));
+            if(drawnMarkers.size()<=48)pendingLabels.add(new TextLabel(m.name(),x,y+radius+2,hidden?0xffb0b6be:0xfff2f5f7,0));
         }
     }
     private void drawStructures(GuiGraphics g){
@@ -387,12 +390,14 @@ final class V4MapScreen extends Screen {
             if(!labelLayout.reserve(x,y,radius,radius))continue;
             displayed++;
             var description=StructureCatalog.describe(start.type());
-            g.fill(x-radius+1,y-radius+1,x+radius,y+radius,0xc520262d);
-            session.icons.draw(MapIcons.structure(description.category()),x,y,size,0xff9cdaef);
+            var state=session.symbolAnchorState(camera,start.x()+.5,yAnchor,start.z()+.5);
+            boolean hidden=state==MapSymbolVisibility.State.OCCLUDED;
+            g.fill(x-radius+1,y-radius+1,x+radius,y+radius,hidden?0x9020262d:0xc520262d);
+            session.icons.draw(MapIcons.structure(description.category()),x,y,size,MapSymbolVisibility.markerColor(0x9cdaef,state));
             if(displayed<=32){
                 String name=Component.translatableWithFallback(description.translationKey(),description.fallback()).getString();
                 if(approximate)name="~ "+name;
-                pendingLabels.add(new TextLabel(name,x,y+radius+2,0xffb7e1ee,1));
+                pendingLabels.add(new TextLabel(name,x,y+radius+2,hidden?0xffa2afb8:0xffb7e1ee,1));
             }
         }
     }

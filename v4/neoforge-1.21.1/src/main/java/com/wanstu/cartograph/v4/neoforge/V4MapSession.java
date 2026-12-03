@@ -403,15 +403,28 @@ final class V4MapSession implements AutoCloseable {
         var anchor=new ContourLabelVisibility.Anchor(x,y,z,0);
         return regionVisibility.visible(anchor,a->contourAnchorVisible(camera,a));
     }
+    private final MapSymbolVisibility symbolVisibility=new MapSymbolVisibility();
+    void beginSymbolVisibility(MapCamera camera){
+        if(camera.elevationDegrees()==90)symbolVisibility.clear();
+        else symbolVisibility.begin(camera,List.of(drawnParts,seamWalls));
+    }
+    MapSymbolVisibility.State symbolAnchorState(MapCamera camera,double x,double y,double z){
+        if(camera.elevationDegrees()==90)return MapSymbolVisibility.State.VISIBLE;
+        return symbolVisibility.state(new MapSymbolVisibility.Anchor(x,y,z),a->anchorState(camera,a.x(),a.y(),a.z()));
+    }
     private boolean contourAnchorVisible(MapCamera camera,ContourLabelVisibility.Anchor anchor){
-        if(!camera.equals(lastRenderedCamera))return false;
-        var screen=camera.project(new MapCamera.World(anchor.x(),anchor.y(),anchor.z()));
+        return anchorState(camera,anchor.x(),anchor.y(),anchor.z())==MapSymbolVisibility.State.VISIBLE;
+    }
+    private MapSymbolVisibility.State anchorState(MapCamera camera,double x,double y,double z){
+        if(!camera.equals(lastRenderedCamera)||drawnParts.isEmpty())return MapSymbolVisibility.State.UNKNOWN;
+        var screen=camera.project(new MapCamera.World(x,y,z));
         var picker=new MapRayPicker(camera,screen.x(),screen.y(),screen.depth()+.0001);
-        int remaining=8192-seamWalls.size();if(remaining<=0)return false;
+        int remaining=8192-seamWalls.size();if(remaining<=0)return MapSymbolVisibility.State.UNKNOWN;
         if(seamBuffer!=null)seamFaces((p,x0,y0,z0,x1,y1,z1,u0,v0,u1,v1,light)->picker.face(p.raster,x0,y0,z0,x1,y1,z1,u0,v0,u1,v1));
         boolean complete=emit(drawnParts,true,picker,(part,x0,y0,z0,x1,y1,z1,u0,v0,u1,v1,light)->
             picker.face(part.raster,x0,y0,z0,x1,y1,z1,u0,v0,u1,v1),remaining);
-        return complete&&picker.result()==null;
+        if(picker.result()!=null)return MapSymbolVisibility.State.OCCLUDED;
+        return complete?MapSymbolVisibility.State.VISIBLE:MapSymbolVisibility.State.UNKNOWN;
     }
     /** Static world-relative vertices. Each camera movement changes just the affine transform. */
     void draw(GuiGraphics graphics,List<Key> visible,MapCamera camera,MapProjection projection,int width,int height,MapHudLayout hud){
@@ -604,7 +617,7 @@ final class V4MapSession implements AutoCloseable {
         if(shores!=null){shores.close();shores=null;}
         if(landforms!=null){landforms.close();landforms=null;}
         shoreDependencies=List.of();shorePages=List.of();landformPages=List.of();
-        meshes.close();retained=List.of();wantedGroups=List.of();protectedGroups=Set.of();drawnParts=List.of();clearAnchors();
+        symbolVisibility.clear();regionVisibility.clear();meshes.close();retained=List.of();wantedGroups=List.of();protectedGroups=Set.of();drawnParts=List.of();clearAnchors();
         for(var plane:planes.values())Minecraft.getInstance().getTextureManager().release(plane.id());
         coverageCache.clear();planes.clear();slots.clear();published.clear();presentedGroups=List.of();
         pages.close();branchCache=Set.of();requested=List.of();uploadOrder=List.of();previousVisible=null;lastDrawKeys=null;lastRenderedCamera=null;
