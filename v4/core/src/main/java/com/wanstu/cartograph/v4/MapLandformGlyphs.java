@@ -4,11 +4,24 @@ package com.wanstu.cartograph.v4;
 public final class MapLandformGlyphs {
     private MapLandformGlyphs(){}
     @FunctionalInterface public interface Line {void emit(double x0,double z0,double x1,double z1,int argb);}
-    private static final double[][][] PATHS={
-        // canopy, hill, peak
-        {{-1.5,.3,0,-1.7,1.5,.3,.6,.3,.6,1.3,-.6,1.3,-.6,.3,-1.5,.3},{-2,1,0,-1.2,2,1},{-2,1,0,-2,2,1,-2,1}},
-        {{-1.6,.4,-.8,-1,0,-1.8,.8,-1,1.6,.4,-1.6,.4,0,.4,0,1.6},{-2,1,-.8,-.4,0,-1.2,.8,-.4,2,1},{-2,1,0,-2,2,1,0,-.4,-.8,.4}},
-        {{-1.6,.2,-1.2,-.9,0,-1.6,1.2,-.9,1.6,.2,.6,.6,-.6,.6,-1.6,.2,0,.2,0,1.5},{-2,1,-.8,-.5,0,-1.1,.8,-.5,2,1},{-2,1,0,-2,2,1,.5,-.1,0,-.8,-.5,-.1}}
+    // Each stroke is an independent polyline. No connector between branches,
+    // mountain ridges or trunks. All stay within the measured 8x8 footprint.
+    private static final double[][][][] STROKES={
+        { // Modern survey: clean angular conifer, contour-like hill, ridge
+            {{-1.5,.3,0,-1.7,1.5,.3,-1.5,.3},{0,.3,0,1.55},{-.75,-.65,.75,-.65}},
+            {{-2,1,-.8,-.45,0,-1.15,.8,-.45,2,1},{-1.15,1,0,.15,1.15,1}},
+            {{-2,1,0,-2,2,1},{0,-2,.3,-.25,1.2,.5},{-.8,-.8,0,-.35,.65,-.8}}
+        },
+        { // Ancient ink: irregular tree crown, hachures and asymmetric ridge
+            {{-1.65,.3,-1.2,-.9,-.2,-1.7,.95,-1.15,1.55,.25,.6,.55,-1.65,.3},{-.05,.5,-.15,1.65},{-.9,-.65,-.45,-.05}},
+            {{-2,1,-.9,-.25,.15,-1.3,1.1,-.35,2,1},{-.6,-.1,-1.05,.85},{.1,.2,-.3,1.1}},
+            {{-2,1,-.4,-1.9,.35,-.85,1,-1.25,2,1},{-.4,-1.9,-.2,-.15,.4,.85},{-.85,-.55,-1.3,.6}}
+        },
+        { // Anime: rounded crown, soft hill and snowcap
+            {{-1.65,.2,-1.55,-.85,-.55,-1.6,.55,-1.6,1.55,-.85,1.65,.2,.75,.7,-.75,.7,-1.65,.2},{0,.7,0,1.55}},
+            {{-2,1,-1.25,-.35,0,-1.25,1.25,-.35,2,1},{-.85,.4,0,.05,.85,.4}},
+            {{-2,1,0,-2,2,1},{-1,-.5,-.45,-.05,0,-.55,.45,-.05,1,-.5}}
+        }
     };
     public static void emit(MapLandforms.Symbol symbol,MapRaster.Style style,Line line){
         int variant=switch(style){case HAND_MODERN->0;case HAND_ANCIENT->1;case HAND_ANIME->2;default->-1;};
@@ -19,8 +32,8 @@ public final class MapLandformGlyphs {
             case HAND_ANIME->symbol.kind()==MapLandforms.Kind.CANOPY?0xd2317655:0xc675648b;
             default->0;
         };
-        double[] points=PATHS[variant][symbol.kind().ordinal()];
+        double[][] strokes=STROKES[variant][symbol.kind().ordinal()];
         double x=symbol.x()+.5,z=symbol.z()+.5;
-        for(int i=2;i<points.length;i+=2)line.emit(x+points[i-2],z+points[i-1],x+points[i],z+points[i+1],color);
+        for(double[] points:strokes)for(int i=2;i<points.length;i+=2)line.emit(x+points[i-2],z+points[i-1],x+points[i],z+points[i+1],color);
     }
 }

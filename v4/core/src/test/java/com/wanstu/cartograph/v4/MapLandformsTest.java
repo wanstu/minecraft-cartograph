@@ -60,6 +60,15 @@ public final class MapLandformsTest {
             });
             check(style.ordinal()<2?lines[0]==0:lines[0]>0&&lines[0]<=10,"bounded hand-only glyph");
         }
+        for(var page:List.of(canopy,hills,peaks)){
+            var symbol=page.symbols().getFirst();
+            var signatures=new HashSet<List<String>>();
+            for(var style:List.of(MapRaster.Style.HAND_MODERN,MapRaster.Style.HAND_ANCIENT,MapRaster.Style.HAND_ANIME)){
+                var lines=new ArrayList<String>();
+                MapLandformGlyphs.emit(symbol,style,(x0,z0,x1,z1,c)->lines.add(x0+","+z0+":"+x1+","+z1));
+                check(signatures.add(lines),"distinct theme geometry, not just ink color");
+            }
+        }
         List<MapLandforms> pages=new ArrayList<>();
         for(int i=0;i<40;i++)pages.add(build(0,i,0,(x,z)->entry(LEAF,64,70)));
         var plan=MapLandforms.plan(pages,512);
