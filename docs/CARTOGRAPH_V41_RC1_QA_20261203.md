@@ -20,3 +20,15 @@ Real map screen callbacks (not OS mouse input): settings open, scroll outside zo
 All eight settled exact-ready, all six LOD2 oracle cases expected=drawn=262144 columns. First open and B exact completion slower: repeat under controlled starting snapshot; cannot declare full performance pass. 120-frame work p95 21.5ms, interval p95 504.8ms during loading/interaction; not proof of smoothness. Logs and eight screenshots in build/v41-warm-qa/{results.log,client.log,game/screenshots}. No continuous-frame flicker inspection yet.
 
 Pending: full cold archive coverage, visual Chinese HUD and menus, IME, marker CRUD/restore, scaling, player center, 45-degree anchor, repeated performance comparison. No production installation until these pass.
+
+## Annotation interaction QA
+Process proc_f64ab8b6c821a2f5, same isolated warm BenchWorld copy. QA-only VisibilityUiProbe exercised actual screen mouse/key/char callbacks and awaited durable IO receipts. All stages passed:
+- Chinese locale resource lookup and Unicode charTyped delivery into actual EditBox.
+- Right-click on observed surface, create marker, save and read acknowledged active snapshot.
+- Left drag starting on rendered marker moves camera.
+- Right-click on rendered marker, edit Chinese name, save.
+- Settings marker-size plus control increases icon size without moving camera; player center exactly matches player X/Z.
+- Double confirm delete; marker appears in trash; open manager, switch to trash, restore and confirm active snapshot.
+- Language JSON parity: 158 keys each, no missing static non-prefix translatable keys.
+
+Evidence: build/v41-warm-qa/annotations-results.log and annotations-client.log; QA source copy under source/v4. Screenshots requested before frame presentation caught prior map framebuffer, NOT valid visual evidence for marker editor/manager. Prior warm map screenshot was visually checked and Chinese HUD is rendered; coarse LOD biome is explicitly unknown. Real OS IME composition not covered by charTyped, and marker persistence across game restart not yet separately checked. Need frame-synchronized editor/manager visual acceptance, close/reopen durability, cold coverage and controlled performance recheck before formal delivery. Collection/archive/storage product sources unchanged versus 1f6bd8d.
