@@ -63,7 +63,7 @@
   "cartograph_v4.hud.first_corner": "Right-click first region corner | Esc cancel",
   "cartograph_v4.hud.second_corner": "Right-click second region corner | Esc cancel",
   "cartograph_v4.hud.loading": "Loading or saving annotations…",
-  "cartograph_v4.hud.hint": "Drag to pan · Scroll to zoom · Right-click for menu",
+  "cartograph_v4.hud.hint": "Left-drag pan | Middle-drag orbit | Scroll zoom | Right-click menu",
   "cartograph_v4.hud.style.satellite_modern": "Modern satellite",
   "cartograph_v4.hud.style.satellite_ancient": "Ancient satellite",
   "cartograph_v4.hud.style.hand_modern": "Modern hand-drawn",

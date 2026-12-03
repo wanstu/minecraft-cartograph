@@ -23,6 +23,7 @@ final class V4MapScreen extends Screen {
     private final V4ViewPanel viewPanel=new V4ViewPanel();
     private final V4ContextMenu contextMenu=new V4ContextMenu();
     private final MapHudLayout.Gesture gesture=new MapHudLayout.Gesture();
+    private final MapOrbitGesture orbit=new MapOrbitGesture();
     private MapHudLayout hud;
     private int hudWidth,hudHeight;
     private double hudScale;
@@ -62,7 +63,7 @@ final class V4MapScreen extends Screen {
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
     }
-    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();hud=null;}
+    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();orbit.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();hud=null;}
     @Override public boolean isPauseScreen(){return false;}
     private MapHudLayout hud(){
         var ui=ui();
@@ -97,7 +98,7 @@ final class V4MapScreen extends Screen {
         }
         renderMap(graphics,mouseX,mouseY,partialTick);
     }
-    @Override public void removed(){cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
+    @Override public void removed(){gesture.cancel();orbit.cancel();cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
     private void renderMap(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         long frameStarted=frameTiming==null?0:System.nanoTime();
         updatePlan();long mapStarted=System.nanoTime();session.prepare(plan.keys());
@@ -180,7 +181,7 @@ final class V4MapScreen extends Screen {
     }
     private static String tr(String key,Object... args){return Component.translatable("cartograph_v4.hud."+key,args).getString();}
     private void activate(Action action){
-        gesture.cancel();contextMenu.close();
+        gesture.cancel();orbit.cancel();contextMenu.close();
         switch(action){
             case LAYERS->{viewPanel.close();displayPanel.close();layerPanel.toggle();}
             case VIEW->{layerPanel.close();displayPanel.close();viewPanel.toggle(hud());}
@@ -191,14 +192,22 @@ final class V4MapScreen extends Screen {
             case ZOOM_IN->zoomCenter(1.25);
             case ZOOM_OUT->zoomCenter(.8);
             case CENTER->centerPlayer();
-            case NORTH->setCamera(camera.withAngles(0,90));
+            case NORTH->rotateAtCenter(0,90);
             case CLOSE->{if(selectingRegion)cancelRegionDraft();else onClose();}
         }
     }
     private void applyView(Choice choice){
         var next=MapViewOptions.apply(new MapViewOptions.Selection(session.style,camera),choice,selectingRegion);
         session.style=next.style();
-        if(!camera.equals(next.camera()))setCamera(next.camera());
+        if(!camera.equals(next.camera())){orbit.cancel();rotateAtCenter(next.camera().yawDegrees(),next.camera().elevationDegrees());}
+    }
+    private MapCamera.World centerPivot(){
+        var hit=session.pick(camera,0,0);
+        return hit==null?new MapCamera.World(camera.x(),camera.y(),camera.z()):hit.world();
+    }
+    private void rotateAtCenter(double yaw,double elevation){
+        if(selectingRegion&&elevation!=90)return;
+        setCamera(camera.orbitAt(yaw,elevation,centerPivot()));
     }
     private void centerPlayer(){
         if(minecraft!=null&&minecraft.player!=null)setCamera(new MapCamera(minecraft.player.getX(),minecraft.player.getY(),minecraft.player.getZ(),camera.pixelsPerBlock(),camera.yawDegrees(),camera.elevationDegrees()));
@@ -290,7 +299,7 @@ final class V4MapScreen extends Screen {
         // finished. Do not cross the toolbar icon shader or popover layers.
         g.drawManaged(()->{
             g.drawString(font,font.plainSubstrByWidth(coords,available),8,5,0xffecf2f5);
-            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"°",available),8,18,0xffbacbd4);
+            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"° / "+(int)camera.yawDegrees()+"°",available),8,18,0xffbacbd4);
             if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,0xffc7d6df);
             if(d.w()>0){
                 String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
@@ -419,7 +428,7 @@ final class V4MapScreen extends Screen {
     }
     void beginRegion(){
         clearRegionDraft();selectingRegion=true;regionDraft=new RegionDraft();
-        layerPanel.close();viewPanel.close();displayPanel.close();contextMenu.close();gesture.cancel();
+        layerPanel.close();viewPanel.close();displayPanel.close();contextMenu.close();gesture.cancel();orbit.cancel();
         setCamera(camera.withAngles(camera.yawDegrees(),90));
     }
     void redrawRegion(NamedRegion original,String name,String description,int color,V4RegionEditor returnEditor){
@@ -513,7 +522,7 @@ final class V4MapScreen extends Screen {
         }finally{g.pose().popPose();}
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
-        gesture.press(false,button);
+        orbit.cancel();gesture.press(false,button);
         var ui=ui();double ux=ui.logical(mx),uy=ui.logical(my);
         if(contextMenu.click(ux,uy,button,ui.width(),ui.height(),this::applyContext))return true;
         if(displayPanel.click(ux,uy,button,ui.width(),ui.height()))return true;
@@ -530,6 +539,11 @@ final class V4MapScreen extends Screen {
         var action=hud().actionAt(ux,uy);
         if(action!=null){if(button==0)activate(action);return true;}
         if(hud().blocks(ux,uy))return true;
+        if(button==MapOrbitGesture.BUTTON){
+            gesture.cancel();
+            if(!selectingRegion)orbit.press(true,button,centerPivot());
+            return true;
+        }
         if(button==0){gesture.press(true,button);return true;}
         if(button!=1)return super.mouseClicked(mx,my,button);
         if(selectingRegion){
@@ -542,7 +556,7 @@ final class V4MapScreen extends Screen {
         picked=marker==null?session.pick(camera,mx-width/2.0,my-height/2.0):null;
         int[] at=blockAt(mx,my);
         boolean regionReady=session.regions.snapshot!=null&&!session.regions.busy()&&camera.elevationDegrees()==90;
-        gesture.cancel();
+        gesture.cancel();orbit.cancel();
         contextMenu.open((int)ux,(int)uy,new V4ContextMenu.Target(marker,picked,at[0],at[1]),session.markers.snapshot!=null&&!session.markers.busy(),regionReady);
         return true;
     }
@@ -564,6 +578,10 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean mouseDragged(double mx,double my,int button,double dx,double dy){
         var ui=ui();double ux=ui.logical(dx),uy=ui.logical(dy);
+        if(button==MapOrbitGesture.BUTTON){
+            if(orbit.active()&&!selectingRegion)setCamera(orbit.drag(camera,button,dx,dy));
+            return true;
+        }
         if(button!=0)return super.mouseDragged(mx,my,button,dx,dy);
         if(contextMenu.drag()||displayPanel.drag(ux,uy,ui.width(),ui.height())||viewPanel.drag(ux,uy,ui.width(),ui.height())||layerPanel.drag(ux,uy,ui.width(),ui.height()))return true;
         if(!gesture.canPan(button))return true;
@@ -572,13 +590,13 @@ final class V4MapScreen extends Screen {
         return true;
     }
     @Override public boolean mouseReleased(double mx,double my,int button){
-        gesture.release(button);
+        gesture.release(button);orbit.release(button);
         boolean contextRelease=contextMenu.release(),viewRelease=viewPanel.release(),layerRelease=layerPanel.release(),displayRelease=displayPanel.release();
         if(contextRelease||viewRelease||layerRelease||displayRelease)return true;
         return super.mouseReleased(mx,my,button);
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
-        var ui=ui();
+        orbit.cancel();var ui=ui();
         double ux=ui.logical(mx),uy=ui.logical(my);
         if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.contains(ux,uy,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy)||draftBlocks(ux,uy))return true;
         double next=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*Math.pow(1.25,vertical)));
@@ -594,7 +612,7 @@ final class V4MapScreen extends Screen {
         if(displayPanel.isOpen()){if(key==GLFW.GLFW_KEY_ESCAPE)displayPanel.close();return true;}
         if(viewPanel.isOpen()){if(key==GLFW.GLFW_KEY_ESCAPE)viewPanel.close();return true;}
         if(layerPanel.isOpen()){if(key==GLFW.GLFW_KEY_ESCAPE)layerPanel.close();return true;}
-        if(key==GLFW.GLFW_KEY_F3){diagnostics=!diagnostics;gesture.cancel();return true;}
+        if(key==GLFW.GLFW_KEY_F3){diagnostics=!diagnostics;gesture.cancel();orbit.cancel();return true;}
         if(selectingRegion){
             if(key==GLFW.GLFW_KEY_ESCAPE){cancelRegionDraft();return true;}
             if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER){finishRegionDraft();return true;}
@@ -610,10 +628,10 @@ final class V4MapScreen extends Screen {
         if(key==GLFW.GLFW_KEY_C){session.layers.toggle(Layer.CONTOURS);return true;}
         if(key==GLFW.GLFW_KEY_M){onClose();return true;}
         if(key>=GLFW.GLFW_KEY_1&&key<=GLFW.GLFW_KEY_5){applyView(MapViewOptions.styleAt(key-GLFW.GLFW_KEY_1));return true;}
-        if(key==GLFW.GLFW_KEY_R){centerPlayer();return true;}
+        if(key==GLFW.GLFW_KEY_R){orbit.cancel();centerPlayer();return true;}
         if(key==GLFW.GLFW_KEY_T){applyView(MapViewOptions.nextTilt(camera));return true;}
         if(key==GLFW.GLFW_KEY_Q||key==GLFW.GLFW_KEY_E){applyView(key==GLFW.GLFW_KEY_Q?Choice.ROTATE_LEFT:Choice.ROTATE_RIGHT);return true;}
-        if(key==GLFW.GLFW_KEY_N){setCamera(camera.withAngles(0,90));return true;}
+        if(key==GLFW.GLFW_KEY_N){rotateAtCenter(0,90);return true;}
         return super.keyPressed(key,scan,modifiers);
     }
 }

@@ -49,6 +49,15 @@ public record MapCamera(double x, double y, double z, double pixelsPerBlock,
         return new MapCamera(x,y,z,pixelsPerBlock,yaw,elevation);
     }
 
+    /** Rotate the view while keeping the selected world point fixed on screen.
+     * Rebase the camera height to the pivot to avoid large tilt-induced offsets. */
+    public MapCamera orbitAt(double yaw,double elevation,World anchor) {
+        Screen before=project(anchor);
+        MapCamera next=new MapCamera(x,anchor.y,z,pixelsPerBlock,yaw,elevation);
+        World under=next.atHeight(before.x,before.y,anchor.y);
+        return new MapCamera(x+anchor.x-under.x,anchor.y,z+anchor.z-under.z,pixelsPerBlock,yaw,elevation);
+    }
+
     /** Keep a known world anchor fixed in screen space during zoom. */
     public MapCamera zoomAt(double scale, World anchor) {
         Screen before = project(anchor);
