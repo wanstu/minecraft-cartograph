@@ -46,6 +46,9 @@ final class V4MapScreen extends Screen {
     private record TextLabel(String text,int x,int y,int color,int priority){}
     private final List<TextLabel> pendingLabels=new ArrayList<>(144);
     private String structureStatus="";
+    private NamedRegionStore.Snapshot outlineSnapshot;
+    private double outlineScale=-1;
+    private final Map<UUID,List<RegionPolygon.Point>> simplifiedOutlines=new HashMap<>();
     private boolean selectingRegion;
     private RegionDraft regionDraft;
     private NamedRegion redrawOriginal;
@@ -451,12 +454,15 @@ final class V4MapScreen extends Screen {
         var snapshot=session.regions.snapshot;
         boolean names=session.layers.visible(Layer.REGIONS),borders=session.layers.visible(Layer.REGION_BORDERS);
         if((names||borders)&&snapshot!=null){
+            if(borders&&(outlineSnapshot!=snapshot||outlineScale!=camera.pixelsPerBlock())){
+                outlineSnapshot=snapshot;outlineScale=camera.pixelsPerBlock();simplifiedOutlines.clear();
+            }
             var b=projection.bounds(width,height,camera.y(),camera.y());
             var visible=snapshot.active().stream().filter(r->r.intersects(b))
                 .sorted(Comparator.comparingLong(NamedRegion::area).reversed().thenComparing(NamedRegion::id)).limit(64).toList();
             for(var r:visible){
                 if(borders){
-                    if(r.polygon()!=null)drawOutline(g,r.polygon().points(),true,r.color(),false);
+                    if(r.polygon()!=null)drawOutline(g,simplifiedOutlines.computeIfAbsent(r.id(),id->RegionOutline.simplify(r.polygon().points(),outlineScale)),true,r.color(),false);
                     else drawRectangleBorder(g,r);
                 }
                 if(names){
