@@ -484,7 +484,7 @@ final class V4MapSession implements AutoCloseable {
             drawnParts=List.copyOf(rendered);lastRenderedCamera=camera;
             exactPages=(int)drawnParts.stream().filter(p->p.target.equals(p.patch.source())).map(Part::target).distinct().count();
             fallbackPages=(int)drawnParts.stream().filter(p->!p.target.equals(p.patch.source())).map(Part::target).distinct().count();
-            if(raised&&(layers.structuresActive()||layers.visible(MapLayers.Layer.REGIONS))){
+            if(raised&&(layers.structuresActive()||layers.visible(MapLayers.Layer.REGIONS)||layers.visible(MapLayers.Layer.REGION_BORDERS))){
                 if(!anchorDependencies.equals(drawnParts)){
                     var index=new HashMap<Key,List<Part>>();
                     for(var part:drawnParts)index.computeIfAbsent(part.target,k->new ArrayList<>(4)).add(part);
@@ -492,6 +492,7 @@ final class V4MapSession implements AutoCloseable {
                 }
             }else clearAnchors();
             drawSeams(graphics,camera,width,height,depthScale);
+            drawRegionBorders(graphics,camera,projection,width,height,depthScale);
             drawShorelines(graphics,camera,width,height);
             drawContours(graphics,Minecraft.getInstance().font,visible,camera,projection,width,height,depthScale);
         }finally{
@@ -505,7 +506,19 @@ final class V4MapSession implements AutoCloseable {
             contours.drawLabels(graphics,Minecraft.getInstance().font,camera,projection,width,height,labels,display.labels(),drawnParts,
                 anchor->contourAnchorVisible(camera,anchor));
     }
-    private void clearAnchors(){anchorParts=Map.of();anchorDependencies=List.of();}
+    private final V4RegionBorderLayer regionBorders=new V4RegionBorderLayer();
+    private void clearAnchors(){anchorParts=Map.of();anchorDependencies=List.of();regionBorders.close();}
+    private void drawRegionBorders(GuiGraphics graphics,MapCamera camera,MapProjection projection,int width,int height,double depthScale){
+        if(camera.elevationDegrees()==90||!layers.visible(MapLayers.Layer.REGION_BORDERS)||regions.snapshot==null||drawnParts.isEmpty()){
+            regionBorders.close();return;
+        }
+        var level=Minecraft.getInstance().level;
+        if(level==null){regionBorders.close();return;}
+        int lod=drawnParts.getFirst().target.lod();
+        var bounds=projection.bounds(width,height,level.getMinBuildHeight(),level.getMaxBuildHeight());
+        regionBorders.draw(graphics,regions.snapshot,drawnParts,camera,bounds,lod,width,height,depthScale,(x,z)->structureHeight(lod,x,z));
+    }
+    String regionBorderStatus(){return regionBorders.status();}
     SurfaceAnchor.Sample structureHeight(int lod,int x,int z){
         var target=SurfaceAnchor.keyAt(lod,x,z);
         var parts=anchorParts.get(target);

@@ -1,0 +1,54 @@
+package com.wanstu.cartograph.v4.neoforge;
+import com.wanstu.cartograph.v4.*;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.*;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
+import java.util.*;
+
+final class V4RegionBorderLayer implements AutoCloseable{
+    private VertexBuffer buffer;
+    private Object terrain;
+    private NamedRegionStore.Snapshot snapshot;
+    private MapProjection.Bounds bounds;
+    private int lod=-1,segments;
+    private boolean limited;
+    private double originX,originZ;
+    String status(){return "Region edges "+segments+(limited?" | limited":"");}
+    void draw(GuiGraphics g,NamedRegionStore.Snapshot next,Object parts,MapCamera camera,MapProjection.Bounds view,
+              int targetLod,int width,int height,double depthScale,RegionDrape.Height sample){
+        if(!Objects.equals(snapshot,next)||!Objects.equals(terrain,parts)||!Objects.equals(bounds,view)||lod!=targetLod){
+            close();snapshot=next;terrain=parts;bounds=view;lod=targetLod;
+            var regions=next.active().stream().filter(r->r.intersects(view))
+                .sorted(Comparator.comparingLong(NamedRegion::area).reversed().thenComparing(NamedRegion::id)).limit(64).toList();
+            var result=RegionDrape.plan(regions,view,lod,RegionDrape.MAX_CELLS,sample);
+            segments=result.segments().size();limited=result.limited();
+            if(segments>0){
+                originX=camera.x();originZ=camera.z();
+                var builder=Tesselator.getInstance().begin(VertexFormat.Mode.DEBUG_LINES,DefaultVertexFormat.POSITION_COLOR);
+                for(var s:result.segments()){
+                    int c=0xe0000000|s.color();
+                    float y=s.y()+.04f;
+                    builder.addVertex((float)(s.x0()-originX),y,(float)(s.z0()-originZ)).setColor(c);
+                    builder.addVertex((float)(s.x1()-originX),y,(float)(s.z1()-originZ)).setColor(c);
+                }
+                var data=builder.build();
+                if(data!=null){var v=new VertexBuffer(VertexBuffer.Usage.STATIC);v.bind();
+                    try{v.upload(data);buffer=v;}catch(RuntimeException|Error ex){v.close();throw ex;}finally{VertexBuffer.unbind();}
+                }
+            }
+        }
+        if(buffer==null)return;
+        double[] m=MapTransform.coefficients(camera,originX,0,originZ,width,height,depthScale,true);
+        var affine=new org.joml.Matrix4f().set(
+            (float)m[0],(float)m[4],(float)m[8],0,(float)m[1],(float)m[5],(float)m[9],0,
+            (float)m[2],(float)m[6],(float)m[10],0,(float)m[3],(float)m[7],(float)m[11],1);
+        var matrix=new org.joml.Matrix4f(RenderSystem.getModelViewMatrix()).mul(g.pose().last().pose()).mul(affine);
+        g.flush();RenderSystem.setShaderColor(1,1,1,1);RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
+        RenderSystem.enableDepthTest();RenderSystem.depthMask(false);
+        buffer.bind();
+        try{buffer.drawWithShader(matrix,RenderSystem.getProjectionMatrix(),GameRenderer.getPositionColorShader());}
+        finally{VertexBuffer.unbind();RenderSystem.depthMask(true);}
+    }
+    public void close(){if(buffer!=null){buffer.close();buffer=null;}snapshot=null;terrain=null;bounds=null;lod=-1;segments=0;limited=false;}
+}
