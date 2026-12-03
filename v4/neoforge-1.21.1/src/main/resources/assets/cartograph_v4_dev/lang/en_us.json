@@ -178,5 +178,8 @@
   "cartograph_v4.editor.polygon_vertices": "Polygon · %s vertices",
   "cartograph_v4.editor.redraw_boundary": "Redraw boundary",
   "cartograph_v4.editor.polygon_hint": "Editing name/color preserves boundary",
-  "cartograph_v4.editor.redraw_vertices": "Redraw boundary (%s vertices)"
+  "cartograph_v4.editor.redraw_vertices": "Redraw boundary (%s vertices)",
+  "cartograph_v4.hud.draft_undo": "Undo",
+  "cartograph_v4.hud.draft_finish": "Finish",
+  "cartograph_v4.hud.draft_cancel": "Cancel"
 }

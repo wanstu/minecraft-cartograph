@@ -117,6 +117,7 @@ final class V4MapScreen extends Screen {
             graphics.pose().scale((float)ui.scale(),(float)ui.scale(),1);
             updateHover(mouseX,mouseY,mx,my,ui);
             drawHud(graphics,mx,my,ui.width(),ui.height());
+            if(selectingRegion)drawDraftControls(graphics,mx,my);
             // Finish the HUD's deferred text before drawing opaque modal/popover backgrounds.
             session.icons.flush(graphics);graphics.flush();
             graphics.pose().translate(0,0,100);
@@ -203,11 +204,25 @@ final class V4MapScreen extends Screen {
         setCamera(camera.zoomAt(Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*factor)),new MapCamera.World(camera.x(),camera.y(),camera.z())));
     }
     private static void panel(GuiGraphics g,MapHudLayout.Rect r,int color){if(r.w()>0&&r.h()>0)g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),color);}
+    private List<RegionDraftControls.Button> draftControls(){
+        var u=ui();return selectingRegion?RegionDraftControls.layout(u.width(),u.height(),hud()):List.of();
+    }
+    private boolean draftBlocks(double x,double y){return RegionDraftControls.at(draftControls(),x,y)!=null;}
+    private void drawDraftControls(GuiGraphics g,int mx,int my){
+        for(var button:draftControls()){
+            var r=button.bounds();boolean enabled=button.action()!=RegionDraftControls.Action.UNDO||regionDraft.size()>0;
+            boolean hover=r.contains(mx,my);
+            panel(g,r,enabled&&hover?0xff405d6c:0xff202932);
+            g.renderOutline(r.x(),r.y(),r.w(),r.h(),0xff708795);
+            String label=tr("draft_"+button.action().name().toLowerCase(Locale.ROOT));
+            g.drawCenteredString(font,font.plainSubstrByWidth(label,Math.max(1,r.w()-6)),r.x()+r.w()/2,r.y()+7,enabled?0xffeef4f7:0xff81929c);
+        }
+    }
     private boolean panelAt(double x,double y,MapDisplaySettings.Ui ui){
         return displayPanel.contains(x,y,ui.width(),ui.height())||viewPanel.contains(x,y,ui.width(),ui.height())||layerPanel.contains(x,y,ui.width(),ui.height());
     }
     private void updateHover(int mx,int my,int ux,int uy,MapDisplaySettings.Ui ui){
-        if(mx<0||my<0||mx>=width||my>=height||hud().blocks(ux,uy)||panelAt(ux,uy,ui)||contextMenu.isOpen()){
+        if(mx<0||my<0||mx>=width||my>=height||hud().blocks(ux,uy)||panelAt(ux,uy,ui)||draftBlocks(ux,uy)||contextMenu.isOpen()){
             hoverHit=null;hoverDetail=null;hoverCamera=null;hoverSampleTime=0;hoverX=-1;hoverY=-1;cursorProbe.clear();return;
         }
         long now=System.nanoTime();
@@ -457,7 +472,7 @@ final class V4MapScreen extends Screen {
             int color=redrawColor==null?0xffcc55:redrawColor;
             drawOutline(g,points,false,color,true);
             var u=ui();
-            if(!points.isEmpty()&&mx>=0&&mx<width&&my>=0&&my<height&&!hud().blocks(u.logical(mx),u.logical(my))&&!panelAt(u.logical(mx),u.logical(my),u)){
+            if(!points.isEmpty()&&mx>=0&&mx<width&&my>=0&&my<height&&!hud().blocks(u.logical(mx),u.logical(my))&&!panelAt(u.logical(mx),u.logical(my),u)&&!draftBlocks(u.logical(mx),u.logical(my))){
                 var end=blockAt(mx,my);
                 drawEdge(g,points.getLast().x(),points.getLast().z(),end[0],end[1],0x99000000|color);
                 if(points.size()>=2)drawEdge(g,end[0],end[1],points.getFirst().x(),points.getFirst().z(),0x55000000|color);
@@ -497,6 +512,15 @@ final class V4MapScreen extends Screen {
         if(contextMenu.click(ux,uy,button,ui.width(),ui.height(),this::applyContext))return true;
         if(displayPanel.click(ux,uy,button,ui.width(),ui.height()))return true;
         if(viewPanel.click(ux,uy,button,ui.width(),ui.height(),selectingRegion,this::applyView)||layerPanel.click(ux,uy,button,ui.width(),ui.height()))return true;
+        var draftAction=RegionDraftControls.at(draftControls(),ux,uy);
+        if(draftAction!=null){
+            if(button==0)switch(draftAction){
+                case UNDO->{regionDraft.undo();regionDraftError=null;}
+                case FINISH->finishRegionDraft();
+                case CANCEL->cancelRegionDraft();
+            }
+            return true;
+        }
         var action=hud().actionAt(ux,uy);
         if(action!=null){if(button==0)activate(action);return true;}
         if(hud().blocks(ux,uy))return true;
@@ -550,7 +574,7 @@ final class V4MapScreen extends Screen {
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         var ui=ui();
         double ux=ui.logical(mx),uy=ui.logical(my);
-        if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.contains(ux,uy,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy))return true;
+        if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.contains(ux,uy,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy)||draftBlocks(ux,uy))return true;
         double next=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*Math.pow(1.25,vertical)));
         var hit=session.pick(camera,mx-width/2.0,my-height/2.0);
         var anchor=hit==null?camera.atHeight(mx-width/2.0,my-height/2.0,camera.y()):hit.world();

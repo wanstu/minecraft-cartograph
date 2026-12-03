@@ -178,5 +178,8 @@
   "cartograph_v4.editor.polygon_vertices": "多边形 · %s 个顶点",
   "cartograph_v4.editor.redraw_boundary": "重新圈选边界",
   "cartograph_v4.editor.polygon_hint": "名称与颜色可独立修改，边界保持不变",
-  "cartograph_v4.editor.redraw_vertices": "重新圈选（%s 个顶点）"
+  "cartograph_v4.editor.redraw_vertices": "重新圈选（%s 个顶点）",
+  "cartograph_v4.hud.draft_undo": "撤销",
+  "cartograph_v4.hud.draft_finish": "完成",
+  "cartograph_v4.hud.draft_cancel": "取消"
 }
