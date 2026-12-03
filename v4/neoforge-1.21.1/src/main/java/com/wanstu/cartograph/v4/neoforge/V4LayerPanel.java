@@ -14,15 +14,16 @@ final class V4LayerPanel {
     private static final StructureCatalog.Category[] CATEGORIES=StructureCatalog.Category.values();
     private final MapLayers state;
     private boolean open,dragging,captured;
-    private int x=-1,y=38,w,h,scroll,rows;
+    private double positionX=34,positionY=38;
+    private int x,y,w,h,scroll,rows;
     V4LayerPanel(MapLayers state){this.state=state;}
     private static String tr(String key){return Component.translatable("cartograph_v4.layers."+key).getString();}
     private void layout(int width,int height){
         w=Math.min(192,Math.max(1,width-8));
         rows=Math.max(0,Math.min(COUNT,(height-HEADER-8)/ROW));
         h=HEADER+rows*ROW;
-        if(x<0)x=34;
-        x=Math.max(0,Math.min(x,width-w));y=Math.max(0,Math.min(y,height-h));
+        positionX=Math.max(0,Math.min(positionX,width-w));positionY=Math.max(0,Math.min(positionY,height-h));
+        x=(int)Math.round(positionX);y=(int)Math.round(positionY);
         scroll=Math.max(0,Math.min(scroll,COUNT-rows));
     }
     void toggle(){open=!open;dragging=false;}
@@ -80,7 +81,7 @@ final class V4LayerPanel {
     }
     boolean drag(double dx,double dy,int width,int height){
         if(!captured)return false;
-        if(open&&dragging){x=(int)Math.round(x+dx);y=(int)Math.round(y+dy);layout(width,height);}
+        if(open&&dragging){positionX+=dx;positionY+=dy;layout(width,height);}
         return true;
     }
     boolean release(){boolean consumed=captured;captured=false;dragging=false;return consumed;}
