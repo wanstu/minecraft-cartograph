@@ -269,8 +269,9 @@ final class V4MapSession implements AutoCloseable {
                 vertex(buffer,x1-ox,y0,z0-oz,c,b,light);
             }else{
                 vertex(buffer,x0-ox,y0,z0-oz,a,b,light);
-                vertex(buffer,x0-ox,y1,z0-oz,a,b,light);
-                vertex(buffer,x1-ox,y1,z1-oz,a,b,light);
+                int base=ReliefLighting.wallBottom(light,y0-y1);
+                vertex(buffer,x0-ox,y1,z0-oz,a,b,base);
+                vertex(buffer,x1-ox,y1,z1-oz,a,b,base);
                 vertex(buffer,x1-ox,y0,z1-oz,a,b,light);
             }
             count[0]++;
@@ -330,7 +331,7 @@ final class V4MapSession implements AutoCloseable {
     private static void wall(Faces sink,Part p,double bx,double bz,double cell,int x,int z,int dir,float top,float bottom,double edgeX,double edgeZ,double length){
         double ax=bx+edgeX*cell,az=bz+edgeZ*cell;
         sink.face(p,ax,top,az,ax+(dir>=2?cell*length:0),bottom,az+(dir<2?cell*length:0),
-            x+.5,z+.5,x+.5,z+.5,dir==0||dir==2?172:211);
+            x+.5,z+.5,x+.5,z+.5,ReliefLighting.wallTop(dir));
     }
     private List<Part> seamParts=List.of();
     private List<ReliefSeams.Wall> seamWalls=List.of();
@@ -346,7 +347,7 @@ final class V4MapSession implements AutoCloseable {
         for(var w:seamWalls){
             var p=seamParts.get(w.owner());double u=w.slot()%32+.5,v=w.slot()/32+.5;
             sink.face(p,w.x(),w.top(),w.z(),w.x()+(w.direction()>=2?w.length():0),w.bottom(),
-                w.z()+(w.direction()<2?w.length():0),u,v,u,v,w.direction()==0||w.direction()==2?172:211);
+                w.z()+(w.direction()<2?w.length():0),u,v,u,v,ReliefLighting.wallTop(w.direction()));
         }
     }
     private void drawSeams(GuiGraphics graphics,MapCamera camera,int width,int height,double depthScale){
@@ -362,8 +363,9 @@ final class V4MapSession implements AutoCloseable {
                 seamFaces((part,x0,y0,z0,x1,y1,z1,u0,v0,u1,v1,light)->{
                     float u=(float)((part.slot%32*EDGE+u0)/WIDTH),v=(float)((part.slot/32*EDGE+v0)/HEIGHT);
                     vertex(builder,x0-seamOriginX,y0,z0-seamOriginZ,u,v,light);
-                    vertex(builder,x0-seamOriginX,y1,z0-seamOriginZ,u,v,light);
-                    vertex(builder,x1-seamOriginX,y1,z1-seamOriginZ,u,v,light);
+                    int base=ReliefLighting.wallBottom(light,y0-y1);
+                    vertex(builder,x0-seamOriginX,y1,z0-seamOriginZ,u,v,base);
+                    vertex(builder,x1-seamOriginX,y1,z1-seamOriginZ,u,v,base);
                     vertex(builder,x1-seamOriginX,y0,z1-seamOriginZ,u,v,light);
                 });
                 var data=builder.build();
