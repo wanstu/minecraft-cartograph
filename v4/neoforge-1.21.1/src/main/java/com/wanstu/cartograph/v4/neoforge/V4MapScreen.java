@@ -403,15 +403,33 @@ final class V4MapScreen extends Screen {
     }
     private record VisibleLabel(TextLabel label,String name,int halfW,int halfH,int centerY){}
     private final List<VisibleLabel> visibleLabels=new ArrayList<>(144);
+    private VisibleLabel placeLabel(TextLabel label,String name,int halfW,int halfH){
+        // Region names are important geographic context. If a player/marker/structure
+        // already occupies the exact anchor, try nearby screen-space positions instead
+        // of silently dropping the region name. Keep ordinary labels at their authored
+        // position and preserve the existing priority order.
+        int[][] offsets=label.priority()==2?new int[][]{
+            {0,-14},{0,14},{-22,0},{22,0},{-22,-14},{22,-14},{-22,14},{22,14},
+            {0,-28},{0,28},{-40,0},{40,0}
+        }:new int[][]{{0,0}};
+        for(var offset:offsets){
+            int x=label.x()+offset[0],y=label.y()+offset[1],centerY=y+halfH;
+            if(!labelLayout.reserve(x,centerY,halfW,halfH))continue;
+            var placed=offset[0]==0&&offset[1]==0?label:new TextLabel(label.text(),x,y,label.color(),label.priority());
+            return new VisibleLabel(placed,name,halfW,halfH,centerY);
+        }
+        return null;
+    }
     private void drawMapLabels(GuiGraphics g){
         visibleLabels.clear();
         pendingLabels.sort(Comparator.comparingInt(TextLabel::priority));
         double scale=session.display.labels();
         for(var label:pendingLabels){
             String name=font.plainSubstrByWidth(label.text(),120);
-            int halfW=(int)Math.ceil(font.width(name)*scale/2)+2,halfH=(int)Math.ceil(font.lineHeight*scale/2)+1,centerY=label.y()+halfH;
-            if(name.isEmpty()||!labelLayout.reserve(label.x(),centerY,halfW,halfH))continue;
-            visibleLabels.add(new VisibleLabel(label,name,halfW,halfH,centerY));
+            int halfW=(int)Math.ceil(font.width(name)*scale/2)+2,halfH=(int)Math.ceil(font.lineHeight*scale/2)+1;
+            if(name.isEmpty())continue;
+            var placed=placeLabel(label,name,halfW,halfH);
+            if(placed!=null)visibleLabels.add(placed);
         }
         if(visibleLabels.isEmpty())return;
         // Reserved label bounds are disjoint, so backgrounds and glyphs can
