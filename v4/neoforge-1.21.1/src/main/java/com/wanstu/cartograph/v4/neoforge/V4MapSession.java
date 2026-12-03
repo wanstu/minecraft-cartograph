@@ -430,7 +430,7 @@ final class V4MapSession implements AutoCloseable {
     void draw(GuiGraphics graphics,List<Key> visible,MapCamera camera,MapProjection projection,int width,int height,MapHudLayout hud){
         drawCalls=quads=exactPages=fallbackPages=0;lastRenderedCamera=null;drawnParts=List.of();
         Plane plane=planes.get(style);
-        if(plane==null){presentedGroups=List.of();clearAnchors();clearSeams();return;}
+        if(plane==null){presentedGroups=List.of();clearAnchors();clearSeams();clearRaisedLandforms();return;}
         boolean raised=camera.elevationDegrees()!=90;
         if(presentedStyle!=style||presentedRaised!=raised)presentedGroups=List.of();
         presentedStyle=style;presentedRaised=raised;
@@ -506,6 +506,7 @@ final class V4MapSession implements AutoCloseable {
             }else clearAnchors();
             drawSeams(graphics,camera,width,height,depthScale);
             drawRegionBorders(graphics,camera,projection,width,height,depthScale);
+            drawRaisedLandforms(graphics,camera,width,height,depthScale);
             drawShorelines(graphics,camera,width,height);
             drawContours(graphics,Minecraft.getInstance().font,visible,camera,projection,width,height,depthScale);
         }finally{
@@ -550,6 +551,27 @@ final class V4MapSession implements AutoCloseable {
     private List<ContourOverlayCache.Input> contourInputs=List.of();
     private V4ShorelineLayer shores;
     private V4LandformLayer landforms;
+    private final V4RaisedLandformLayer raisedLandforms=new V4RaisedLandformLayer();
+    private List<Part> raisedLandformDependencies=List.of();
+    private List<MapRaster> raisedLandformPages=List.of();
+    private void clearRaisedLandforms(){
+        raisedLandforms.close();raisedLandformDependencies=List.of();raisedLandformPages=List.of();
+    }
+    private void drawRaisedLandforms(GuiGraphics graphics,MapCamera camera,int width,int height,double depthScale){
+        if(camera.elevationDegrees()==90||!V4ShorelineLayer.supported(style)){
+            clearRaisedLandforms();return;
+        }
+        if(!raisedLandformDependencies.equals(drawnParts)){
+            raisedLandformDependencies=drawnParts;
+            // Complete exact patches only; no glyph crossing a clipped fallback.
+            raisedLandformPages=drawnParts.stream().filter(p->p.target.equals(p.patch.source())&&p.patch.size()==1&&p.patch.uvSize()==1)
+                .map(p->p.raster).filter(r->!r.landforms().symbols().isEmpty())
+                .sorted(Comparator.comparingInt((MapRaster r)->r.key().lod()).thenComparingInt(r->r.key().x()).thenComparingInt(r->r.key().z())).toList();
+        }
+        raisedLandforms.draw(graphics,raisedLandformPages,style,camera,width,height,depthScale);
+    }
+    String raisedLandformStatus(){return raisedLandforms.status();}
+
     private List<MapLandforms> landformPages=List.of();
     private List<Part> shoreDependencies=List.of();
     private List<MapShorelines> shorePages=List.of();
@@ -617,7 +639,7 @@ final class V4MapSession implements AutoCloseable {
         if(shores!=null){shores.close();shores=null;}
         if(landforms!=null){landforms.close();landforms=null;}
         shoreDependencies=List.of();shorePages=List.of();landformPages=List.of();
-        symbolVisibility.clear();regionVisibility.clear();meshes.close();retained=List.of();wantedGroups=List.of();protectedGroups=Set.of();drawnParts=List.of();clearAnchors();
+        clearRaisedLandforms();symbolVisibility.clear();regionVisibility.clear();meshes.close();retained=List.of();wantedGroups=List.of();protectedGroups=Set.of();drawnParts=List.of();clearAnchors();
         for(var plane:planes.values())Minecraft.getInstance().getTextureManager().release(plane.id());
         coverageCache.clear();planes.clear();slots.clear();published.clear();presentedGroups=List.of();
         pages.close();branchCache=Set.of();requested=List.of();uploadOrder=List.of();previousVisible=null;lastDrawKeys=null;lastRenderedCamera=null;
