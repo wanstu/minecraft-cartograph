@@ -10,11 +10,14 @@ import static com.wanstu.cartograph.v4.RegionPageStore.*;
 public final class ArchiveBurstTest{
     static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
     static void fixture(Path region,int count)throws IOException{
+        fixture(region,count,0,0);
+    }
+    static void fixture(Path region,int count,int originX,int originZ)throws IOException{
         try(var out=new RandomAccessFile(region.toFile(),"rw")){
             out.setLength(8192);
             int sector=2;
             for(int i=0;i<count;i++){
-                byte[] bytes=SavedChunkSurfaceTest.fixture("minecraft:full",i%32,i/32);
+                byte[] bytes=SavedChunkSurfaceTest.fixture("minecraft:full",originX+i%32,originZ+i/32);
                 int sectors=(bytes.length+5+4095)/4096;
                 out.setLength((long)(sector+sectors)*4096);
                 out.seek(i*4L);out.writeInt((sector<<8)|sectors);

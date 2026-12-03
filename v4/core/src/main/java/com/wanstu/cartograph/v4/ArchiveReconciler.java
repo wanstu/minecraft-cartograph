@@ -17,6 +17,7 @@ final class ArchiveReconciler implements AutoCloseable {
     private static final int PREPARED_BYTES=8*1024*1024;
     private static final class Batch{
         final List<Prepared> prepared=new ArrayList<>();
+        long prepareNanos,decodeStart;
         final List<SavedDirtyIndex.Work> ack=new ArrayList<>(),retry=new ArrayList<>();
         final Set<Position> newRetry=new LinkedHashSet<>();
         final LiveArchiveGate gate;
@@ -28,7 +29,72 @@ final class ArchiveReconciler implements AutoCloseable {
         boolean done(){return jobs.stream().allMatch(CompletableFuture::isDone);}
         void release(){for(var p:prepared)gate.end(p.candidate.x,p.candidate.z);}
     }
+    record FocusTiming(long batches,long chunks,long prepareNanos,long decodeWaitNanos,long finishNanos){}
+    private FocusTiming focusTiming=new FocusTiming(0,0,0,0,0);
+    FocusTiming focusTiming(){return focusTiming;}
     private Batch pending;
+    private boolean pendingFocused;
+    private ArchiveFocus focusTarget;
+    private boolean focusPublished;
+    private ArchiveFocus.Cursor focusCursor;
+    private final ArrayDeque<Position> focusBuffer=new ArrayDeque<>();
+
+    /** Bounded viewport priority, independent of the authoritative discovery cursor. */
+    private void resetFocus(ArchiveFocus target)throws IOException{
+        if(focusCursor!=null)focusCursor.close();
+        focusCursor=null;focusTarget=null;focusBuffer.clear();focusPublished=false;
+        focusCursor=new ArchiveFocus.Cursor(target,regions);focusTarget=target;
+    }
+    boolean focusExhausted(ArchiveFocus target){
+        return target.equals(focusTarget)&&focusCursor!=null&&focusCursor.exhausted()&&focusBuffer.isEmpty();
+    }
+    CompletableFuture<Void> startFocused(WorldGeography world,SavedDirtyIndex dirty,LiveArchiveGate gate,
+            ArchiveFocus target,Executor executor,int continuationLimit)throws IOException{
+        if(pending!=null)return null;
+        if(!target.equals(focusTarget))resetFocus(target);
+        int limit=focusPublished?continuationLimit:32;
+        if(limit<32||limit>128)throw new IllegalArgumentException("Focus batch limit");
+        if(focusBuffer.isEmpty())focusBuffer.addAll(focusCursor.next(128));
+        var candidates=new ArrayList<Candidate>(limit);
+        var absent=new HashSet<Path>();
+        // Cached and absent positions do not waste a decode batch.
+        while(candidates.size()<limit&&!focusBuffer.isEmpty()){
+            var pos=focusBuffer.removeFirst();
+            if(world.hasCompleteChunk(pos.x(),pos.z()))continue;
+            int rx=Math.floorDiv(pos.x(),32),rz=Math.floorDiv(pos.z(),32);
+            Path file=regions.resolve("r."+rx+"."+rz+".mca");
+            if(absent.contains(file))continue;
+            if(Files.notExists(file)){absent.add(file);continue;}
+            candidates.add(new Candidate(file,rx,rz,pos.x(),pos.z(),null));
+        }
+        if(candidates.isEmpty())return null;
+        long started=System.nanoTime();
+        Batch batch=prepare(world,dirty,gate,limit,candidates);
+        batch.prepareNanos=System.nanoTime()-started;
+        if(batch.prepared.isEmpty()){finish(world,dirty,batch);return null;}
+        batch.decodeStart=System.nanoTime();
+        startDecode(batch,executor,true);
+        return decodeReady();
+    }
+    void finishFocused(WorldGeography world,SavedDirtyIndex dirty)throws IOException{
+        if(pending!=null&&pendingFocused&&pending.done()){
+            Batch batch=pending;pending=null;pendingFocused=false;finishMeasuredFocus(world,dirty,batch);
+        }
+    }
+    private Progress finishMeasuredFocus(WorldGeography world,SavedDirtyIndex dirty,Batch batch)throws IOException{
+        long started=System.nanoTime(),before=committed;
+        var result=finish(world,dirty,batch);
+        if(committed>before)focusPublished=true;
+        var t=focusTiming;
+        focusTiming=new FocusTiming(t.batches()+1,t.chunks()+committed-before,t.prepareNanos()+batch.prepareNanos,
+            t.decodeWaitNanos()+Math.max(0,started-batch.decodeStart),t.finishNanos()+System.nanoTime()-started);
+        if(Boolean.getBoolean("cartograph.v4.focusTiming"))
+            System.getLogger(ArchiveReconciler.class.getName()).log(System.Logger.Level.INFO,
+                "V4 focus timing batches="+focusTiming.batches()+" chunks="+focusTiming.chunks()+
+                " prepareMs="+focusTiming.prepareNanos()/1_000_000+" decodeWaitMs="+focusTiming.decodeWaitNanos()/1_000_000+
+                " finishMs="+focusTiming.finishNanos()/1_000_000);
+        return result;
+    }
     /** Completion signal only: workers never touch world state or schedule writes. */
     CompletableFuture<Void> decodeReady(){
         return pending==null?CompletableFuture.completedFuture(null):
@@ -153,12 +219,16 @@ final class ArchiveReconciler implements AutoCloseable {
     Progress stepAsync(WorldGeography world,SavedDirtyIndex dirty,LiveArchiveGate gate,int max,Executor executor)throws IOException{
         if(pending!=null){
             if(!pending.done())return progress(dirty);
-            Batch batch=pending;pending=null;
-            return finish(world,dirty,batch);
+            Batch batch=pending;boolean focused=pendingFocused;pending=null;pendingFocused=false;
+            return focused?finishMeasuredFocus(world,dirty,batch):finish(world,dirty,batch);
         }
         Batch batch=prepare(world,dirty,gate,max);
         if(batch.prepared.isEmpty())return finish(world,dirty,batch);
-        pending=batch;
+        startDecode(batch,executor,false);
+        return progress(dirty);
+    }
+    private void startDecode(Batch batch,Executor executor,boolean focused){
+        pending=batch;pendingFocused=focused;
         int workers=Math.min(2,batch.prepared.size());
         for(int i=0;i<workers;i++){
             final int lane=i;
@@ -167,7 +237,6 @@ final class ArchiveReconciler implements AutoCloseable {
                 for(int j=lane;j<batch.prepared.size();j+=workers)batch.results[j]=new Decoded(null,null,ex);
             }
         }
-        return progress(dirty);
     }
     private void decodeRange(Batch batch,int lane,int stride){
         try(var decoder=new AnvilRegionReader.Decoder()){
@@ -184,10 +253,15 @@ final class ArchiveReconciler implements AutoCloseable {
         }
     }
     private Batch prepare(WorldGeography world,SavedDirtyIndex dirty,LiveArchiveGate gate,int max)throws IOException{
-        if(max<1||max>32)throw new IllegalArgumentException("Archive budget");
+        return prepare(world,dirty,gate,max,null);
+    }
+    private Batch prepare(WorldGeography world,SavedDirtyIndex dirty,LiveArchiveGate gate,int max,List<Candidate> focused)throws IOException{
+        if(max<1||max>(focused==null?32:128))throw new IllegalArgumentException("Archive budget");
         for(var p:gate.drainWakeups(max))dirty.wake(p);
         dirty.wakeProto(clock.getAsLong(),max);
         List<Candidate> candidates=new ArrayList<>();
+        if(focused!=null)candidates.addAll(focused);
+        else{
         // Reserve capacity for initial discovery even with a permanently deferred dirty item.
         int dirtyBudget=discovered?max:Math.max(1,max/4);
         // Under high server pressure max can be one. Alternate rather than
@@ -229,6 +303,7 @@ final class ArchiveReconciler implements AutoCloseable {
                 // Still process the durable dirty candidates already selected.
             }
         }
+        }
         Batch batch=new Batch(gate,max);
         Set<Position> seen=new HashSet<>();
         var ack=batch.ack;var retry=batch.retry;var newRetry=batch.newRetry;
@@ -244,7 +319,7 @@ final class ArchiveReconciler implements AutoCloseable {
                 if(changedThisTurn.contains(c.file)||cooling(c.file)){
                     deferred++;if(c.work!=null)retry.add(c.work);else newRetry.add(new Position(c.x,c.z));continue;
                 }
-                if(!gate.begin(c.x,c.z)){
+                if(!(focused==null?gate.begin(c.x,c.z):gate.beginCold(c.x,c.z))){
                     deferred++;
                     if(c.work!=null){if(gate.parkIfActive(c.work.position()))dirty.park(c.work);else retry.add(c.work);}
                     continue;
@@ -448,6 +523,6 @@ final class ArchiveReconciler implements AutoCloseable {
     }
     @Override public void close()throws IOException{
         if(pending!=null){pending.release();pending.jobs.forEach(f->f.cancel(false));pending=null;}
-        try{if(cursor!=null)cursor.close();}finally{try{fingerprints.flush();}finally{try{resumeHint.flush();}finally{flushProto();}}}
+        try{if(focusCursor!=null)focusCursor.close();}finally{try{if(cursor!=null)cursor.close();}finally{try{fingerprints.flush();}finally{try{resumeHint.flush();}finally{flushProto();}}}}
     }
 }

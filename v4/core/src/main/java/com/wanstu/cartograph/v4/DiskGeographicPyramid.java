@@ -112,17 +112,41 @@ public final class DiskGeographicPyramid {
         }
         return apply(pages,beforeCommit);
     }
+    public record ChunkPatch(int x,int z,Entry[] columns,BitSet mask){
+        public ChunkPatch{
+            Objects.requireNonNull(columns);Objects.requireNonNull(mask);
+            if(columns.length!=256||mask.isEmpty()||mask.length()>256)throw new IllegalArgumentException("Chunk patch");
+            Math.multiplyExact(x,16);Math.multiplyExact(z,16);
+            columns=columns.clone();mask=(BitSet)mask.clone();
+        }
+    }
     /** Apply only the selected leaf columns; never reconstruct the other 256 slots.
      * Selected null represents an observed deletion. */
     synchronized int patchChunk(int chunkX,int chunkZ,Entry[] columns,BitSet mask,BeforeCommit beforeCommit)throws IOException{
-        if(columns.length!=256||mask.isEmpty()||mask.length()>256)throw new IllegalArgumentException("Chunk patch");
-        int x=Math.multiplyExact(chunkX,16),z=Math.multiplyExact(chunkZ,16);
+        return applyMixed(List.of(),List.of(new ChunkPatch(chunkX,chunkZ,columns,mask)),beforeCommit);
+    }
+    /** Combine full snapshots and column patches in one shard transaction and one durable flush. */
+    synchronized int applyMixed(List<ChunkSnapshot> full,List<ChunkPatch> patches,BeforeCommit beforeCommit)throws IOException{
+        if(full.size()+patches.size()>MAX_BATCH_CHUNKS)throw new IllegalArgumentException("Chunk batch limit");
+        if(full.isEmpty()&&patches.isEmpty())return 0;
         Map<Key,WorkPage> pages=new HashMap<>();
-        WorkPage p=page(pages,new Key(0,Math.floorDiv(x,EDGE),Math.floorDiv(z,EDGE)));
-        int startX=Math.floorMod(x,EDGE),startZ=Math.floorMod(z,EDGE);
-        for(int i=mask.nextSetBit(0);i>=0;i=mask.nextSetBit(i+1)){
-            Entry e=columns[i];validateLeaf(e);
-            p.put((startZ+(i>>>4))*EDGE+startX+(i&15),e);
+        for(var snapshot:full){
+            int x=Math.multiplyExact(snapshot.x,16),z=Math.multiplyExact(snapshot.z,16);
+            WorkPage p=page(pages,new Key(0,Math.floorDiv(x,EDGE),Math.floorDiv(z,EDGE)));
+            int startX=Math.floorMod(x,EDGE),startZ=Math.floorMod(z,EDGE);
+            for(int dz=0;dz<16;dz++)for(int dx=0;dx<16;dx++){
+                Entry e=snapshot.columns[dz*16+dx];validateLeaf(e);
+                p.put((startZ+dz)*EDGE+startX+dx,e);
+            }
+        }
+        for(var patch:patches){
+            int x=Math.multiplyExact(patch.x,16),z=Math.multiplyExact(patch.z,16);
+            WorkPage p=page(pages,new Key(0,Math.floorDiv(x,EDGE),Math.floorDiv(z,EDGE)));
+            int startX=Math.floorMod(x,EDGE),startZ=Math.floorMod(z,EDGE);
+            for(int i=patch.mask.nextSetBit(0);i>=0;i=patch.mask.nextSetBit(i+1)){
+                Entry e=patch.columns[i];validateLeaf(e);
+                p.put((startZ+(i>>>4))*EDGE+startX+(i&15),e);
+            }
         }
         return apply(pages,beforeCommit);
     }

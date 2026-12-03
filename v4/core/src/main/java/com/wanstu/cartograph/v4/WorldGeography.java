@@ -217,6 +217,17 @@ public final class WorldGeography {
         var shard=open(id);
         return publishChanges(before->shard.patchChunk(x,z,columns,mask,before));
     }
+    /** Several full snapshots and precise patches inside one shard: one transaction, one durable flush,
+     * one presentation journal publication. Full snapshots may create the shard; patches need a baseline. */
+    int applyBatch(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> full,List<DiskGeographicPyramid.ChunkPatch> patches)throws IOException{
+        available();
+        if(!published.contains(id)){
+            if(!patches.isEmpty())throw new IOException("Missing captured baseline");
+            buildFresh(id,(x,z)->null);
+        }
+        var shard=open(id);
+        return publishChanges(before->shard.applyMixed(full,patches,before));
+    }
     /** An existing shard update. Same-snapshot writes are true no-ops. */
     public int updateChunks(RegionShard.Id id,List<DiskGeographicPyramid.ChunkSnapshot> chunks)throws IOException{
         available();

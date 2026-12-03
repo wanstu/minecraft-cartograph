@@ -20,6 +20,7 @@ public final class CartographV4Client {
     private static final KeyMapping OPEN=new KeyMapping("key.cartograph_v4_dev.open",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_M,"key.categories.cartograph_v4_dev");
     private static V4MapSession session;
     private static boolean mapVisible;
+    private static MapOpeningWarmup warmup;
     private static final DimensionCameras CAMERAS=new DimensionCameras();
     private static V4ClientPreferences preferences;
     public CartographV4Client(IEventBus modBus){
@@ -33,7 +34,7 @@ public final class CartographV4Client {
         preferences.update(session.preferences());
         preferences.expedite();
         CAMERAS.remember(session.dimension,session.camera);
-        session.pages.suspend();session.close();session=null;mapVisible=false;
+        session.pages.suspend();session.close();session=null;warmup=null;mapVisible=false;CartographV4Dev.clearMapViewport();
     }
     private static void shutdown(GameShuttingDownEvent event){
         Minecraft mc=Minecraft.getInstance();
@@ -52,10 +53,27 @@ public final class CartographV4Client {
             releaseSession();
         }
         CAMERAS.world(server);
+        if(session==null&&mc.player!=null&&io!=null&&dimension!=null&&mc.screen==null&&CartographV4Dev.supportsSurface(mc.level)){
+            session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
+            warmup=new MapOpeningWarmup();
+        }
+        if(session!=null&&warmup!=null&&!warmup.finished()&&mc.player!=null&&mc.screen==null&&io.queued()<=4){
+            warmup.tick(session.pages,()->{
+                var camera=session.camera==null?new MapCamera(mc.player.getX(),mc.player.getY(),mc.player.getZ(),1,0,90):session.camera;
+                int w=Math.max(1,mc.getWindow().getGuiScaledWidth()),h=Math.max(1,mc.getWindow().getGuiScaledHeight());
+                int limit=camera.elevationDegrees()==90?384:64;
+                var projection=new MapProjection(camera);
+                double min=projection.minimumScale(w,h,mc.level.getMinBuildHeight(),mc.level.getMaxBuildHeight(),limit);
+                double scale=Math.max(Math.max(3.0/1024,min),Math.min(16,camera.pixelsPerBlock()));
+                if(scale!=camera.pixelsPerBlock())projection=new MapProjection(new MapCamera(camera.x(),camera.y(),camera.z(),scale,camera.yawDegrees(),camera.elevationDegrees()));
+                var plan=projection.plan(w,h,mc.level.getMinBuildHeight(),mc.level.getMaxBuildHeight(),limit);
+                return plan.keys();
+            },true);
+        }
         if(session!=null){
             boolean wasVisible=mapVisible;
             boolean visible=mc.screen instanceof V4MapScreen;
-            if(mapVisible&&!visible)session.pages.suspend();
+            if(mapVisible&&!visible){session.pages.suspend();CartographV4Dev.clearMapViewport();}
             mapVisible=visible;
             // Pending durable annotation receipts must still be acknowledged
             // when the map or editor is closed.
@@ -74,6 +92,7 @@ public final class CartographV4Client {
                 continue;
             }
             if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
+            if(warmup!=null)warmup.opened();
             mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));mapVisible=true;
         }
     }

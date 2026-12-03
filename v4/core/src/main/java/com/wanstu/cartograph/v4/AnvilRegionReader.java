@@ -44,6 +44,7 @@ public final class AnvilRegionReader implements AutoCloseable {
     private final Decoder decoder=new Decoder();
     private byte[] sectorBuffer=new byte[SECTOR];
     private ByteBuffer sectorView=ByteBuffer.wrap(sectorBuffer);
+    private final ByteBuffer identityScratch=ByteBuffer.allocate(4),payloadPrefix=ByteBuffer.allocate(5);
     private boolean closed;
     public AnvilRegionReader(Path path,int rx,int rz)throws IOException{
         this.path=path;this.rx=rx;this.rz=rz;
@@ -122,7 +123,7 @@ public final class AnvilRegionReader implements AutoCloseable {
     public SavedChunk identity(int x,int z)throws IOException{
         if(Math.floorDiv(x,32)!=rx||Math.floorDiv(z,32)!=rz)throw new IllegalArgumentException("Outside region");
         int slot=Math.floorMod(z,32)*32+Math.floorMod(x,32);
-        ByteBuffer b=ByteBuffer.allocate(4);read(b,slot*4L);int location=b.getInt();
+        ByteBuffer b=identityScratch;b.clear();read(b,slot*4L);int location=b.getInt();
         b.clear();read(b,4096L+slot*4L);
         return entry(slot,location,b.getInt(),channel.size());
     }
@@ -166,6 +167,34 @@ public final class AnvilRegionReader implements AutoCloseable {
         }
         Encoded encoded=encodedFrozen(expected);
         return SavedChunkSurface.decode(encoded.decode().nbt(),expected.x,expected.z,minY,height);
+    }
+    /** Same source-identity and content fingerprint semantics as encoded(), but for
+     * a synchronous reader-owned decode avoid copying the compressed payload.
+     * External chunks retain the established verified path. The caller still
+     * validates the region stamp and live reservation before publication. */
+    record SurfaceFact(SavedChunkSurface.Snapshot snapshot,byte[] hash){}
+    SurfaceFact verifiedSurface(SavedChunk expected,int minY,int height)throws IOException{
+        if(!expected.equals(identity(expected.x,expected.z)))throw new SourceChangedException("Region identity changed");
+        long offset=(long)expected.sector*SECTOR;
+        ByteBuffer prefix=payloadPrefix;prefix.clear();read(prefix,offset);
+        int length=prefix.getInt(),compression=prefix.get()&255,codec=compression&127;
+        if(length<1||length>expected.sectors*(long)SECTOR-4||offset+4L+length>channel.size())
+            throw new IOException("Invalid chunk length");
+        if((compression&128)!=0){
+            Encoded encoded=encoded(expected);
+            return new SurfaceFact(decodeSurface(encoded,minY,height),encoded.fingerprint());
+        }
+        if(codec<1||codec>3)throw new IOException("Unsupported Anvil compression "+codec);
+        if(sectorBuffer.length<length-1){sectorBuffer=new byte[length-1];sectorView=ByteBuffer.wrap(sectorBuffer);}
+        ByteBuffer data=sectorView;data.clear();data.limit(length-1);read(data,offset+5);
+        byte[] hash;
+        try{
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            digest.update((byte)codec);digest.update(sectorBuffer,0,length-1);hash=digest.digest();
+        }catch(java.security.NoSuchAlgorithmException e){throw new AssertionError(e);}
+        var snapshot=decoder.decodeSurface(expected,codec,sectorBuffer,0,length-1,minY,height);
+        if(!expected.equals(identity(expected.x,expected.z)))throw new SourceChangedException("Region changed while reading");
+        return new SurfaceFact(snapshot,hash);
     }
     /** Worker-confined reusable decoder. Does not own a region file or access world state. */
     static final class Decoder implements AutoCloseable{

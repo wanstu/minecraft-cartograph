@@ -61,7 +61,37 @@ public final class ParallelBootstrapTest{
                 check(both.bootstrapShards(KEY,regions,-16,16,LiveShardBootstrapTest.MAPPER,ids,true).get(30,TimeUnit.SECONDS)==96,"both publish at low pressure");
                 check(LiveShardBootstrapTest.drain(both,regions).unchanged()==96,"both fingerprints durable");
             }finally{check(both.close(15,TimeUnit.SECONDS),"close both");}
-            System.out.println("PASS: two concurrent disjoint shards, private staging, global cap, pressure lane cancellation, fallback, durable fingerprints and shutdown");
+            // Deterministic four-lane admission independent of the test host CPU count.
+            Path wideRegions=Files.createDirectory(root.resolve("wide-region"));
+            for(int i=0;i<4;i++)fixture(wideRegions.resolve("r."+(2*i)+".0.mca"),2*i,48);
+            for(boolean pressure:List.of(false,true)){
+                var wide=new WorldIoService(root.resolve("wide-"+pressure),2,32,
+                    TimeUnit.MILLISECONDS.toNanos(200),MapRaster::build,4);
+                var fourEntered=new CountDownLatch(4);var fourRelease=new CountDownLatch(1);
+                Set<Thread> fourThreads=ConcurrentHashMap.newKeySet();
+                OfflineRegionBackfill.Mapper fourMapper=s->{
+                    if(fourThreads.add(Thread.currentThread())){
+                        fourEntered.countDown();
+                        try{if(!fourRelease.await(10,TimeUnit.SECONDS))throw new IOException("latch timeout");}
+                        catch(InterruptedException ex){Thread.currentThread().interrupt();throw new IOException(ex);}
+                    }
+                    return LiveShardBootstrapTest.MAPPER.map(s);
+                };
+                try{
+                    var future=wide.archiveAutoBurst(KEY,wideRegions,-16,16,fourMapper,32);
+                    check(fourEntered.await(10,TimeUnit.SECONDS),"four automatic disjoint workers entered simultaneously");
+                    check(wide.read(KEY,new Key(10,0,0)).get(5,TimeUnit.SECONDS).data().size()==0,"four private stages invisible");
+                    check(wide.bootstrapShard(KEY,wideRegions,-16,16,fourMapper,new RegionShard.Id(5,0)).get(5,TimeUnit.SECONDS)==0,"one global admission");
+                    if(pressure)wide.archivePressure(1);
+                    fourRelease.countDown();
+                    var first=future.get(30,TimeUnit.SECONDS);
+                    check(first.committed()==(pressure?48:192),"four-lane publication or pressure cancellation");
+                    var complete=LiveShardBootstrapTest.drain(wide,wideRegions);
+                    check(complete.committed()==192&&complete.sourceErrors()==0,"all four shards eventually covered");
+                }finally{fourRelease.countDown();check(wide.close(15,TimeUnit.SECONDS),"wide shutdown");}
+                check(fourThreads.stream().noneMatch(Thread::isAlive),"four workers joined");
+            }
+            System.out.println("PASS: two and four concurrent disjoint shards, private staging, global admission cap, pressure cancellation, fallback, durable fingerprints and shutdown");
         }finally{ScaleTest.delete(root);}
     }
 }

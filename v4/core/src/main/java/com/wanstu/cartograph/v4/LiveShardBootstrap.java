@@ -18,8 +18,12 @@ final class LiveShardBootstrap implements AutoCloseable{
     private final List<Fact> facts;
     private final List<AnvilRegionReader.SourceStamp> stamps;
     private boolean closed;
-    private LiveShardBootstrap(FreshRegionBuilder.Staged stage,LiveArchiveGate gate,List<Position> reservations,List<Fact> facts,List<AnvilRegionReader.SourceStamp> stamps){
-        this.stage=stage;this.gate=gate;this.reservations=List.copyOf(reservations);this.facts=List.copyOf(facts);this.stamps=List.copyOf(stamps);
+    private final long readNanos,mappingNanos;
+    FreshRegionBuilder.Result timings(){return stage.result();}
+    long readNanos(){return readNanos;}
+    long mappingNanos(){return mappingNanos;}
+    private LiveShardBootstrap(FreshRegionBuilder.Staged stage,LiveArchiveGate gate,List<Position> reservations,List<Fact> facts,List<AnvilRegionReader.SourceStamp> stamps,long readNanos,long mappingNanos){
+        this.stage=stage;this.gate=gate;this.reservations=List.copyOf(reservations);this.facts=List.copyOf(facts);this.stamps=List.copyOf(stamps);this.readNanos=readNanos;this.mappingNanos=mappingNanos;
     }
     static LiveShardBootstrap build(Path regions,Path world,RegionShard.Id id,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,LiveArchiveGate gate)throws IOException{
@@ -33,6 +37,7 @@ final class LiveShardBootstrap implements AutoCloseable{
         var reservations=new ArrayList<Position>();
         var facts=new ArrayList<Fact>();
         FreshRegionBuilder.Staged stage=null;
+        long[] nanos=new long[2];
         try{
             int rx0=Math.multiplyExact(id.x(),2),rz0=Math.multiplyExact(id.z(),2);
             for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
@@ -49,15 +54,18 @@ final class LiveShardBootstrap implements AutoCloseable{
                 if(candidate==null||!gate.beginCold(x,z))return null;
                 var position=new Position(x,z);reservations.add(position);
                 var reader=readers.get(key(Math.floorDiv(x,32),Math.floorDiv(z,32)));
-                var encoded=reader.encoded(candidate);
+                AnvilRegionReader.SurfaceFact source;
                 SavedChunkSurface.Snapshot snapshot;
-                try{snapshot=reader.decodeSurface(encoded,minY,height);}
+                long readStarted=System.nanoTime();
+                try{source=reader.verifiedSurface(candidate,minY,height);snapshot=source.snapshot();}
                 catch(SavedChunkSurface.NotFullyGeneratedException ex){
                     gate.end(x,z);reservations.removeLast();return null;
-                }
+                 }finally{nanos[0]+=System.nanoTime()-readStarted;}
+                long mapStarted=System.nanoTime();
                 var mapped=mapper.map(snapshot);
+                nanos[1]+=System.nanoTime()-mapStarted;
                 if(mapped==null)throw new IOException("Unmapped saved chunk "+position);
-                facts.add(new Fact(position,encoded.fingerprint(),snapshot.starts()));
+                facts.add(new Fact(position,source.hash(),snapshot.starts()));
                 return mapped;
             });
             if(stage.result().chunks()!=facts.size())throw new IOException("Bootstrap facts mismatch");
@@ -65,7 +73,7 @@ final class LiveShardBootstrap implements AutoCloseable{
             var stamps=readers.values().stream().map(AnvilRegionReader::stamp).toList();
             for(var reader:readers.values())reader.close();
             readers.clear();
-            var result=new LiveShardBootstrap(stage,gate,reservations,facts,stamps);
+            var result=new LiveShardBootstrap(stage,gate,reservations,facts,stamps,nanos[0],nanos[1]);
             stage=null;reservations.clear();return result;
         }finally{
             try{

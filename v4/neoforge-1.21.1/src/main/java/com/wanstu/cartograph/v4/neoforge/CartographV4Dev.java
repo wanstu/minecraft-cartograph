@@ -40,6 +40,16 @@ public final class CartographV4Dev {
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::profileSavedMapping);
     }
     /** Local client access only; returned service queues all geography work off-thread. */
+    private record Viewport(String dimension,int x,int z,ArchiveFocus focus){}
+    private static volatile Viewport mapViewport;
+    /** Priority hint only. The map never gates collection; it just pulls visible dirty chunks forward. */
+    static void mapViewport(String dimension,ArchiveFocus focus){
+        int chunkX=focus.x(),chunkZ=focus.z();
+        var current=mapViewport;
+        if(current==null||!current.dimension.equals(dimension)||current.x!=chunkX||current.z!=chunkZ||!current.focus.equals(focus))
+            mapViewport=new Viewport(dimension,chunkX,chunkZ,focus);
+    }
+    static void clearMapViewport(){mapViewport=null;}
     static WorldIoService localPresentation(MinecraftServer server){
         Runtime current=runtime;return current!=null&&current.server==server?current.io:null;
     }
@@ -211,9 +221,13 @@ public final class CartographV4Dev {
         int focusCursor;
         void prioritizePlayers(){
             var players=level.players();
-            if(players.isEmpty()){scheduler.focus(null);return;}
-            var p=players.get(Math.floorMod(focusCursor++,players.size())).chunkPosition();
-            scheduler.focus(new ActiveChunkScheduler.Position(p.x,p.z));
+            if(players.isEmpty())scheduler.focus(null);
+            else{
+                var p=players.get(Math.floorMod(focusCursor++,players.size())).chunkPosition();
+                scheduler.focus(new ActiveChunkScheduler.Position(p.x,p.z));
+            }
+            var view=mapViewport;
+            scheduler.viewportFocus(view!=null&&view.dimension.equals(key)?new ActiveChunkScheduler.Position(view.x,view.z):null);
         }
         Dimension(ServerLevel level,WorldIoService io){
             this.level=level;
@@ -223,27 +237,34 @@ public final class CartographV4Dev {
             minY=level.getMinBuildHeight();height=level.getHeight();
             var liveKeys=new MinecraftSurfaceFacts.LiveKeys();
             scheduler=new ActiveChunkScheduler(t->MinecraftSurfaceFacts.begin(level,t,liveKeys),12000,20,8);
-            pump=new CapturePump(scheduler,(x,z,columns,mask)->{
-                LevelChunk loaded=level.getChunkSource().getChunkNow(x,z);
-                List<StructureIndex.Start> starts=null;
-                if(loaded!=null){
-                    var registry=level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
-                    starts=new ArrayList<>();
-                    for(var entry:loaded.getAllStarts().entrySet()){
-                        var start=entry.getValue();var id=registry.getKey(entry.getKey());
-                        if(start==null||!start.isValid()||id==null)continue;
-                        if(start.getChunkPos().x!=x||start.getChunkPos().z!=z)continue;
-                        var footprint=new StructureIndex.Footprint();
-                        var pieces=start.getPieces();
-                        if(pieces.size()<=4096)for(var piece:pieces){
-                            var box=piece.getBoundingBox();
-                            footprint.add(box.minX(),box.minZ(),box.maxX(),box.maxZ());
-                        }else footprint.invalidate();
-                        starts.add(footprint.finish(id.toString(),x,z));
-                    }
-                }
-                return io.write(key,x,z,columns,starts,mask);
-            },2);
+            pump=new CapturePump(scheduler,(CapturePump.BatchSink)items->{
+                List<WorldIoService.WriteItem> writes=new ArrayList<>(items.size());
+                for(var item:items)writes.add(new WorldIoService.WriteItem(item.x(),item.z(),item.columns(),item.mask(),structureStarts(level,item.x(),item.z())));
+                return io.writeBatch(key,writes);
+            },64);
+        }
+        /** Observed start footprints from the still-loaded chunk; null if it is no longer available. */
+        private static List<StructureIndex.Start> structureStarts(ServerLevel level,int x,int z){
+            LevelChunk loaded=level.getChunkSource().getChunkNow(x,z);
+            if(loaded==null)return null;
+            var registry=level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+            var starts=new ArrayList<StructureIndex.Start>();
+            for(var entry:loaded.getAllStarts().entrySet()){
+                var start=entry.getValue();var id=registry.getKey(entry.getKey());
+                if(start==null||!start.isValid()||id==null)continue;
+                if(start.getChunkPos().x!=x||start.getChunkPos().z!=z)continue;
+                var footprint=new StructureIndex.Footprint();
+                var pieces=start.getPieces();
+                if(pieces.size()<=4096)for(var piece:pieces){
+                    var box=piece.getBoundingBox();
+                    footprint.add(box.minX(),box.minZ(),box.maxX(),box.maxZ());
+                }else footprint.invalidate();
+                starts.add(footprint.finish(id.toString(),x,z));
+            }
+            return starts;
+        }
+        boolean coveragePending(){
+            return progress==null||!progress.discovered()||progress.pending()>progress.waitingActive()+progress.waitingProto();
         }
         boolean archive(WorldIoService io,long tick,int max){
             if(archive!=null){
@@ -258,7 +279,14 @@ public final class CartographV4Dev {
             }
             if(io.failed()||io.queued()>8||!archiveBackoff.due(tick,gate.hasWakeups()))return false;
             archiveBackoff.submitted(tick);
-            archive=io.archiveAutoBurst(key,regions,minY,height,savedMapper,max);
+            var view=mapViewport;
+            RegionShard.Id focus=null;
+            if(view!=null&&view.dimension.equals(key))focus=RegionShard.Id.ofChunk(view.x,view.z);
+            else if(!level.players().isEmpty()){
+                var pos=level.players().get(0).chunkPosition();
+                focus=RegionShard.Id.ofChunk(pos.x,pos.z);
+            }
+            archive=io.archiveAutoBurst(key,regions,minY,height,savedMapper,max,focus);
             return true;
         }
         void transfer(WorldIoService io){
@@ -279,6 +307,31 @@ public final class CartographV4Dev {
         CompletableFuture<RegionPageStore.Compaction> maintenance;
         long tick,tickStarted;
         boolean ioFailureLogged;
+        private Viewport focusTarget,focusSubmitted;
+        private CompletableFuture<Boolean> focusWork;
+        private boolean focusExhausted;
+        private void prioritizeMapViewport(){
+            var target=mapViewport;
+            if(!Objects.equals(target,focusTarget)){
+                focusTarget=target;focusExhausted=false;
+            }
+            if(focusWork!=null){
+                if(!focusWork.isDone())return;
+                try{if(Objects.equals(focusSubmitted,focusTarget))focusExhausted=focusWork.join();}
+                catch(CompletionException ignored){/* global discovery remains authoritative */}
+                focusWork=null;
+            }
+            if(focusTarget==null||focusExhausted||io.failed()||io.queued()>8)return;
+            // Keep normal archive turns admitted independently. Only one
+            // small focus batch is outstanding, never a queue of old views.
+            for(Dimension d:dimensions.values())if(d.key.equals(focusTarget.dimension)){
+                focusSubmitted=focusTarget;
+                var submitted=focusTarget;
+                focusWork=io.focusArchiveBurst(d.key,d.regions,d.minY,d.height,d.savedMapper,submitted.focus,
+                    ()->Objects.equals(mapViewport,submitted));
+                break;
+            }
+        }
         final CaptureWorkBudget work=new CaptureWorkBudget();
         final RuntimeTimingWindow timing=Boolean.getBoolean("cartograph.v4.runtimeTiming")?new RuntimeTimingWindow():null;
         Runtime(MinecraftServer server){
@@ -295,7 +348,7 @@ public final class CartographV4Dev {
                 // Feed the full measured tick, including our post-tick collection
                 // and submission overhead, into the next tick's budget.
                 if(started!=0)work.sample(Math.max(0,System.nanoTime()-started),io.queued());
-                io.archivePressure(work.level());
+                io.archivePressure(coveragePending()?work.visibilityArchivePressure(io.queued()):work.level());
                 if(timing!=null&&started!=0){
                     long end=System.nanoTime();
                     if(timing.add(Math.max(0,end-started),Math.max(0,end-captureStarted),io.queued(),work.level()))
@@ -303,27 +356,39 @@ public final class CartographV4Dev {
                 }
             }
         }
+        private boolean coveragePending(){
+            for(Dimension d:dimensions.values())if(d.coveragePending())return true;
+            return false;
+        }
         private void tickWork(){
             tick++;
             if(io.failed()&&!ioFailureLogged){ioFailureLogged=true;LOG.error("V4 geographic IO failed; writes suspended",io.failureCause());}
-            if(tick%200==0)LOG.info("V4 collection pressure {} | columns {} | archive batch {} | queued {}",work.level(),work.columns(),work.archiveBatch(),io.queued());
+            if(tick%200==0)LOG.info("V4 collection pressure {} | live columns {} | archive batch {} | queued {} | initial coverage {}",work.level(),work.liveColumns(),coveragePending()?work.visibilityArchiveBatch(io.queued()):work.archiveBatch(),io.queued(),coveragePending());
             if(tick%200==0)for(Dimension d:dimensions.values())LOG.info("V4 capture {}: {} / {}",d.key,d.scheduler.metrics(),d.pump.metrics());
             if(tick%200==0)for(Dimension d:dimensions.values())if(d.progress!=null)LOG.info("V4 archive {}: {}",d.key,d.progress);
+            if(tick%200==0){
+                var t=io.bootstrapTiming();
+                LOG.info("V4 cold shard timing: shards={} chunks={} readMs={} mappingMs={} mergeMs={} encodeMs={} commitMs={} publishMs={}",
+                    t.shards(),t.chunks(),t.readNanos()/1_000_000,t.mappingNanos()/1_000_000,
+                    t.mergeNanos()/1_000_000,t.encodeNanos()/1_000_000,t.commitNanos()/1_000_000,t.publishNanos()/1_000_000);
+            }
             if(tick==1||tick%200==0)for(ServerLevel level:server.getAllLevels())if(supportsSurface(level))dimension(level);
             List<Dimension> all=new ArrayList<>(dimensions.values());
             if(all.isEmpty())return;
+            if(tick%2==0)prioritizeMapViewport();
             for(Dimension d:all)d.scheduler.advance(tick);
-            long start=System.nanoTime(),budget=work.nanos();
+            long start=System.nanoTime(),budget=work.liveNanos();
             // Schedule one bounded archive turn before live sampling on eligible
             // ticks. A permanently full live queue must not consume every time
             // slice before the independent saved-world path can submit work.
-            if(work.archiveDue(tick,io.queued())&&!io.failed()){
+            boolean filling=coveragePending();
+            if((filling?work.visibilityArchiveDue(tick,io.queued()):work.archiveDue(tick,io.queued()))&&!io.failed()){
                 for(int i=0;i<Math.min(all.size(),4);i++){
                     Dimension d=all.get(Math.floorMod(archiveCursor++,all.size()));
-                    if(d.archive(io,tick,work.archiveBatch()))break;
+                    if(d.archive(io,tick,d.coveragePending()?work.visibilityArchiveBatch(io.queued()):work.archiveBatch()))break;
                 }
             }
-            int columns=work.columns(),visited=0;
+            int columns=work.liveColumns(),visited=0;
             while(visited<all.size()&&visited<4&&columns>0&&System.nanoTime()-start<budget){
                 Dimension d=all.get(Math.floorMod(cursor++,all.size()));visited++;
                 d.transfer(io);
@@ -333,7 +398,7 @@ public final class CartographV4Dev {
                 if(remaining<=0)break;
                 // Drain receipts even if sampling is temporarily blocked by IO pressure.
                 if(io.failed()||io.queued()>=32)d.pump.tick(remaining,0,0);
-                else columns-=d.pump.tick(remaining,columns,1);
+                else columns-=d.pump.tick(remaining,columns,work.liveStarts());
             }
             if(maintenance!=null&&maintenance.isDone()){
                 try{

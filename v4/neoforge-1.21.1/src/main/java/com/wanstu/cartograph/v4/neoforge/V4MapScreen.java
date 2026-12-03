@@ -72,6 +72,7 @@ final class V4MapScreen extends Screen {
             projection=new MapProjection(camera);
             double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
             plan=projection.plan(width,height,minY,maxY,camera.elevationDegrees()==90?384:64).reuse(plan);
+            CartographV4Dev.mapViewport(session.dimension,ArchiveFocus.fromView(camera.x(),camera.z(),plan.keys()));
             lastCamera=camera;lastWidth=width;lastHeight=height;
         }
     }

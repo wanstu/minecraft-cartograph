@@ -11,6 +11,18 @@ final class ColdShardCursor implements AutoCloseable{
     private Iterator<Path> files;
     private boolean exhausted;
     private final LinkedHashSet<RegionShard.Id> recent=new LinkedHashSet<>();
+    /** A requested cold shard is only a priority hint; it never consumes the global cursor. */
+    RegionShard.Id preferred(Path regions,WorldGeography world,RegionShard.Id id)throws IOException{
+        if(id==null||world.hasShard(id))return null;
+        long rx=(long)id.x()*2,rz=(long)id.z()*2;
+        for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
+            long x=rx+dx,z=rz+dz;
+            if(Math.abs(x)>58594||Math.abs(z)>58594)continue;
+            Path p=regions.resolve("r."+x+"."+z+".mca");
+            if(Files.isRegularFile(p)&&Files.size(p)>=8192)return id;
+        }
+        return null;
+    }
     RegionShard.Id next(Path regions,WorldGeography world)throws IOException{
         if(exhausted)return null;
         if(stream==null){

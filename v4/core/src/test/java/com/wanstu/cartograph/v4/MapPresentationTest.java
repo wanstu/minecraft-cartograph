@@ -38,6 +38,9 @@ public final class MapPresentationTest {
         }
         for(int i=0;i<1000;i++)client.tick(List.of(a,b));
         check(client.get(a)==first&&client.metrics().requests()==requests,"warm idle no requests");
+        // C was off-view and its obsolete observation was cancelled. Reenter
+        // before the mutation to exercise stale-response rejection separately.
+        client.tick(List.of(a,b,c));
         feed.changed(List.of(c));
         work.get(c).complete(raster(c,3));
         client.tick(List.of(a,b,c));check(client.get(c)==null&&client.get(a)==first,"stale in-flight rejected");
@@ -78,6 +81,28 @@ public final class MapPresentationTest {
         stable.tick(mutable,urgent);check(stable.get(c)!=null,"settled refresh accepted");
         stable.close();
         System.out.println("PASS: 1000 settled frames skip residency scans; mutable plans and invalidation verified");
+        // Camera jumps preempt obsolete incomplete reads immediately. A shared
+        // requested page stays in flight, and the new view starts in this frame.
+        var panFeed=new PresentationChanges();
+        Map<Key,CompletableFuture<MapPresentationClient.Observation>> panWork=new HashMap<>();
+        var pan=MapPresentationClient.stamped(panFeed,k->{
+            var f=new CompletableFuture<MapPresentationClient.Observation>();panWork.put(k,f);return f;
+        },8,2);
+        pan.tick(List.of(a,b));
+        var oldA=panWork.get(a);var sharedB=panWork.get(b);
+        pan.tick(List.of(b,c));
+        check(oldA.isCancelled()&&!sharedB.isCancelled()&&panWork.containsKey(c)&&pan.metrics().pending()==2,
+            "new view immediately replaces obsolete read and retains overlapping request");
+        check(pan.metrics().offView()==1&&pan.metrics().discarded()==1,"off-view cancellation counted");
+        sharedB.complete(new MapPresentationClient.Observation(raster(b,7),0));
+        panWork.get(c).complete(new MapPresentationClient.Observation(raster(c,8),0));
+        pan.tick(List.of(b,c));
+        check(pan.get(b).generation()==7&&pan.get(c).generation()==8,"new view correct");
+        var keepB=pan.get(b);pan.tick(List.of(a,b));
+        check(panWork.get(a)!=oldA&&pan.get(b)==keepB,"return requests cancelled page only");
+        panWork.get(a).complete(new MapPresentationClient.Observation(raster(a,9),0));
+        pan.tick(List.of(a,b));check(pan.get(a).generation()==9,"return completes");
+        pan.close();
         // Hidden maps retain valid observations but cancel unfinished read work.
         var hiddenFeed=new PresentationChanges();
         Map<Key,CompletableFuture<MapPresentationClient.Observation>> hiddenWork=new HashMap<>();

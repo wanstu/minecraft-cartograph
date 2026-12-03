@@ -35,6 +35,10 @@ public final class CapturePump {
     @FunctionalInterface public interface PatchSink {
         CompletableFuture<GeographicWorker.WriteResult> submit(int x,int z,Entry[] columns,BitSet mask);
     }
+    public record Item(int x,int z,Entry[] columns,BitSet mask) {}
+    @FunctionalInterface public interface BatchSink {
+        CompletableFuture<GeographicWorker.WriteResult> submit(List<Item> batch);
+    }
     public record Metrics(long sampledColumns,long committed,long retries,int active,int outstanding,long unavailableStarts) {}
     private static final class Task {
         final Ticket ticket;
@@ -54,6 +58,7 @@ public final class CapturePump {
     }
     private final Source source;
     private final PatchSink sink;
+    private final BatchSink batchSink;
     private final int maxOutstanding;
     private final ArrayDeque<Task> outstanding=new ArrayDeque<>();
     private final Thread owner=Thread.currentThread();
@@ -71,7 +76,12 @@ public final class CapturePump {
         };
     }
     public CapturePump(Source source,PatchSink sink,int maxOutstanding){
-        this.source=Objects.requireNonNull(source);this.sink=Objects.requireNonNull(sink);
+        this.source=Objects.requireNonNull(source);this.sink=Objects.requireNonNull(sink);this.batchSink=null;
+        if(maxOutstanding<1)throw new IllegalArgumentException("outstanding");
+        this.maxOutstanding=maxOutstanding;
+    }
+    public CapturePump(Source source,BatchSink batchSink,int maxOutstanding){
+        this.source=Objects.requireNonNull(source);this.sink=null;this.batchSink=Objects.requireNonNull(batchSink);
         if(maxOutstanding<1)throw new IllegalArgumentException("outstanding");
         this.maxOutstanding=maxOutstanding;
     }
@@ -80,6 +90,17 @@ public final class CapturePump {
     private void finish(Ticket ticket,Outcome outcome){
         source.finish(ticket,outcome);
         if(outcome==Outcome.COMMITTED)committed++;else{retries++;if(outcome==Outcome.UNAVAILABLE)unavailableStarts++;}
+    }
+    private void submitBatch(List<Task> tasks,boolean alreadyOutstanding){
+        if(tasks.isEmpty())return;
+        List<Item> items=new ArrayList<>(tasks.size());
+        for(Task t:tasks)items.add(new Item(t.ticket.chunkX,t.ticket.chunkZ,t.columns,t.mask));
+        try{
+            var receipt=Objects.requireNonNull(batchSink.submit(items));
+            for(Task t:tasks){t.receipt=receipt;if(!alreadyOutstanding)outstanding.add(t);}
+        }catch(RuntimeException failure){
+            for(Task t:tasks){if(alreadyOutstanding)outstanding.remove(t);finish(t.ticket,Outcome.RETRY);}
+        }
     }
     /** Hard work-count cap and cooperative time cap (one source operation may overrun). */
     public int tick(long budgetNanos,int maxColumns,int maxStarts){
@@ -90,6 +111,7 @@ public final class CapturePump {
         // current() checks the reservation without loading or reading a chunk.
         if(active!=null&&!source.current(active.ticket))abandonPartial();
         int columns=0,starts=0;
+        List<Task> rejectedBatch=null;
         // Poll only bounded in-flight receipts; no blocking wait on the server thread.
         var it=outstanding.iterator();
         while(it.hasNext()&&System.nanoTime()-started<budgetNanos){
@@ -101,6 +123,11 @@ public final class CapturePump {
                     // Do not submit old columns after a mutation or an unload/reload.
                     if(!source.current(t.ticket)){it.remove();finish(t.ticket,Outcome.RETRY);continue;}
                     if(maxStarts==0)continue; // receipt-only mode does not add IO work
+                    if(batchSink!=null){
+                        if(rejectedBatch==null)rejectedBatch=new ArrayList<>();
+                        rejectedBatch.add(t);
+                        continue;
+                    }
                     // Keep the captured columns, retry submission only once per tick.
                     try{t.receipt=Objects.requireNonNull(sink.submit(t.ticket.chunkX,t.ticket.chunkZ,t.columns,t.mask));}
                     catch(RuntimeException failure){it.remove();finish(t.ticket,Outcome.RETRY);}
@@ -110,9 +137,12 @@ public final class CapturePump {
             }catch(CancellationException e){result=Outcome.RETRY;}
             it.remove();finish(t.ticket,result);
         }
+        if(rejectedBatch!=null)submitBatch(rejectedBatch,true);
+        List<Task> readyBatch=batchSink!=null?new ArrayList<>():null;
         Task checked=null;
         while(columns<maxColumns&&System.nanoTime()-started<budgetNanos){
-            if(outstanding.size()>=maxOutstanding)break;
+            int pendingCount=outstanding.size()+(readyBatch==null?0:readyBatch.size());
+            if(pendingCount>=maxOutstanding)break;
             if(active==null){
                 if(starts>=maxStarts)break;
                 Ticket ticket=source.poll();if(ticket==null)break;
@@ -135,11 +165,15 @@ public final class CapturePump {
                     active=null;
                     if(!t.capture.valid()){finish(t.ticket,Outcome.RETRY);continue;}
                     t.capture=null; // never retain a loaded chunk while waiting for disk
-                    t.receipt=Objects.requireNonNull(sink.submit(t.ticket.chunkX,t.ticket.chunkZ,t.columns,t.mask));
-                    outstanding.add(t);
+                    if(readyBatch!=null)readyBatch.add(t);
+                    else{
+                        t.receipt=Objects.requireNonNull(sink.submit(t.ticket.chunkX,t.ticket.chunkZ,t.columns,t.mask));
+                        outstanding.add(t);
+                    }
                 }
             }catch(RuntimeException e){active=null;finish(t.ticket,Outcome.RETRY);}
         }
+        if(readyBatch!=null&&!readyBatch.isEmpty())submitBatch(readyBatch,false);
         return columns;
     }
     /** Release the chunk reference immediately on an observed unload, even under IO pressure.

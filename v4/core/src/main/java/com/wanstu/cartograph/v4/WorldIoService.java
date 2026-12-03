@@ -28,11 +28,24 @@ public final class WorldIoService {
     // because a private bootstrap worker may still be finishing its cancelled stage.
     private final Set<String> stageSwept=new HashSet<>();
     private final ThreadPoolExecutor io,archiveDecode,bootstrapWorker,rasterWorker;
+    private final int autoBootstrapLanes,bootstrapCapacity;
     private final java.util.function.Function<WorldGeography.RenderPage,MapRaster> rasterBuilder;
     private final java.util.concurrent.atomic.AtomicReference<String> bootstrapDimension=new java.util.concurrent.atomic.AtomicReference<>();
     private final Map<String,CompletableFuture<ArchiveProgress>> archiveBursts=new HashMap<>();
     private volatile boolean closing;
     private volatile int archivePressure;
+    /** Cumulative worker and owner timings for successfully published cold shards.
+     * Worker times are summed across lanes, not elapsed wall time. */
+    public record BootstrapTiming(long shards,long chunks,long readNanos,long mappingNanos,long mergeNanos,long encodeNanos,long commitNanos,long publishNanos){}
+    private volatile BootstrapTiming bootstrapTiming=new BootstrapTiming(0,0,0,0,0,0,0,0);
+    public BootstrapTiming bootstrapTiming(){return bootstrapTiming;}
+    private void recordBootstrapTiming(LiveShardBootstrap stage,int count,long publishNanos){
+        var old=bootstrapTiming;var t=stage.timings();
+        bootstrapTiming=new BootstrapTiming(old.shards()+1,old.chunks()+count,
+            old.readNanos()+stage.readNanos(),old.mappingNanos()+stage.mappingNanos(),
+            old.mergeNanos()+t.mergeNanos(),old.encodeNanos()+t.encodeNanos(),
+            old.commitNanos()+t.commitNanos(),old.publishNanos()+publishNanos);
+    }
     public void archivePressure(int level){if(level<0||level>2)throw new IllegalArgumentException("Archive pressure");archivePressure=level;}
     private record BootstrapAdmission(Dimension dimension,List<RegionShard.Id> ids){}
     private record ArchiveTurn(ArchiveProgress progress,boolean decoding,CompletableFuture<Void> ready){}
@@ -82,13 +95,20 @@ public final class WorldIoService {
     }
     WorldIoService(Path root,int dimensionLimit,int queueLimit,long archiveBurstNanos,
                    java.util.function.Function<WorldGeography.RenderPage,MapRaster> rasterBuilder){
+        this(root,dimensionLimit,queueLimit,archiveBurstNanos,rasterBuilder,Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()/3)));
+    }
+    WorldIoService(Path root,int dimensionLimit,int queueLimit,long archiveBurstNanos,
+                   java.util.function.Function<WorldGeography.RenderPage,MapRaster> rasterBuilder,int autoBootstrapLanes){
+        if(autoBootstrapLanes<1||autoBootstrapLanes>4)throw new IllegalArgumentException("Cold shard lanes");
+        this.autoBootstrapLanes=autoBootstrapLanes;
+        bootstrapCapacity=Math.max(2,autoBootstrapLanes);
         this.rasterBuilder=Objects.requireNonNull(rasterBuilder);
         if(archiveBurstNanos<=0)throw new IllegalArgumentException("Archive burst deadline");
         this.archiveBurstNanos=archiveBurstNanos;
         this.root=Objects.requireNonNull(root);
         if(dimensionLimit<1||queueLimit<1)throw new IllegalArgumentException("IO limits");
         this.dimensionLimit=dimensionLimit;
-        bootstrapWorker=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(2),r->{
+        bootstrapWorker=new ThreadPoolExecutor(bootstrapCapacity,bootstrapCapacity,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(bootstrapCapacity),r->{
             return backgroundThread(r,"cartograph-v4-shard-bootstrap");
         });
         archiveDecode=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(Math.max(2,dimensionLimit*2)),r->{
@@ -249,6 +269,64 @@ public final class WorldIoService {
             return GeographicWorker.WriteResult.COMMITTED;
         });
     }
+    private static final int WRITE_BATCH_PER_SHARD=48;
+    /** One captured chunk (or precise column patch) plus optional observed structure starts. */
+    public record WriteItem(int x,int z,Entry[] columns,BitSet mask,List<StructureIndex.Start> starts){}
+    /** Commit several captured chunks with one durable flush per touched shard group.
+     * Used by the live capture pump so a burst of loaded chunks becomes visible together and cheaply. */
+    public CompletableFuture<GeographicWorker.WriteResult> writeBatch(String dimension,List<WriteItem> items){
+        String key=Objects.requireNonNull(dimension);directory(key);
+        if(items.isEmpty())return CompletableFuture.completedFuture(GeographicWorker.WriteResult.COMMITTED);
+        List<WriteItem> prepared=new ArrayList<>(items.size());
+        for(var item:items){
+            BitSet selected=item.mask()==null?null:(BitSet)item.mask().clone();
+            if(selected!=null&&(selected.isEmpty()||selected.length()>256))throw new IllegalArgumentException("Chunk patch");
+            if(item.columns().length!=256)throw new IllegalArgumentException("Expected 256 columns");
+            prepared.add(new WriteItem(item.x(),item.z(),item.columns().clone(),selected,item.starts()==null?null:List.copyOf(item.starts())));
+        }
+        return submit(()->{
+            var d=open(key);var world=d.world;
+            Map<RegionShard.Id,List<WriteItem>> byShard=new LinkedHashMap<>();
+            for(var p:prepared)byShard.computeIfAbsent(RegionShard.Id.ofChunk(p.x(),p.z()),k->new ArrayList<>()).add(p);
+            for(var group:byShard.entrySet()){
+                var list=group.getValue();
+                for(int from=0;from<list.size();from+=WRITE_BATCH_PER_SHARD){
+                    var slice=list.subList(from,Math.min(list.size(),from+WRITE_BATCH_PER_SHARD));
+                    Map<Long,Long> pageBefore=new HashMap<>();
+                    for(var p:slice)pageBefore.putIfAbsent(l0Page(p.x(),p.z()),world.chunkPageRevision(p.x(),p.z()));
+                    List<DiskGeographicPyramid.ChunkSnapshot> full=new ArrayList<>();
+                    List<DiskGeographicPyramid.ChunkPatch> patches=new ArrayList<>();
+                    for(var p:slice){
+                        if(p.mask()==null)full.add(new DiskGeographicPyramid.ChunkSnapshot(p.x(),p.z(),p.columns()));
+                        else patches.add(new DiskGeographicPyramid.ChunkPatch(p.x(),p.z(),p.columns(),p.mask()));
+                    }
+                    world.applyBatch(group.getKey(),full,patches);
+                    Map<Long,Integer> written=new HashMap<>();
+                    for(var p:slice)written.merge(l0Page(p.x(),p.z()),1<<((p.x()&1)+2*(p.z()&1)),(a,b)->a|b);
+                    Map<Long,Long> pageAfter=new HashMap<>();
+                    for(var e:written.entrySet()){
+                        int px=(int)(e.getKey()>>32),pz=(int)(long)e.getKey();
+                        long before=pageBefore.get(e.getKey()),after=world.chunkPageRevision(px,pz);
+                        pageAfter.put(e.getKey(),after);
+                        if(before>0&&before!=after)d.fingerprints.advanceUnchangedPage(px,pz,before,after,e.getValue());
+                    }
+                    for(var p:slice){
+                        gate(key).committed(p.x(),p.z());
+                        if(p.starts()==null)continue;
+                        long page=l0Page(p.x(),p.z());
+                        try{
+                            long after=pageAfter.get(page);
+                            if(pageBefore.get(page)==after&&after>0&&!d.structures.matches(p.x(),p.z(),p.starts()))
+                                d.fingerprints.invalidateBeforeMetadataChange(p.x(),p.z(),after);
+                            if(d.structures.replace(p.x(),p.z(),p.starts()))structureCounter(key).incrementAndGet();
+                        }catch(IOException ex){throw new java.io.UncheckedIOException(ex);}
+                    }
+                }
+            }
+            return GeographicWorker.WriteResult.COMMITTED;
+        });
+    }
+    private static long l0Page(int x,int z){return ((long)(x&~1)<<32)|Integer.toUnsignedLong(z&~1);}
     public PresentationChanges presentationChanges(String dimension){
         directory(dimension);return presentations.computeIfAbsent(dimension,k->new PresentationChanges());
     }
@@ -354,6 +432,11 @@ public final class WorldIoService {
      * A rejected or failed private build cannot consume the normal cursor. */
     public CompletableFuture<ArchiveProgress> archiveAutoBurst(String dimension,Path regions,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,int max){
+        return archiveAutoBurst(dimension,regions,minY,height,mapper,max,null);
+    }
+    /** Optional cold-shard focus; alternate with the global cursor, and retain normal reconciliation. */
+    public CompletableFuture<ArchiveProgress> archiveAutoBurst(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,int max,RegionShard.Id focus){
         directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);
         if(max<1||max>32)throw new IllegalArgumentException("Archive budget");
         if(max<16||archivePressure>=2||bootstrapDimension.get()!=null)return archiveBurst(dimension,regions,minY,height,mapper,max);
@@ -361,9 +444,13 @@ public final class WorldIoService {
             var d=open(dimension);
             if(++d.autoTurns%4==0||d.archive!=null&&(d.archive.decodePending()||d.archive.progress(d.dirty).discovered()))return List.<RegionShard.Id>of();
             var ids=new LinkedHashSet<RegionShard.Id>();
-            int lanes=archivePressure==0&&max==32&&Runtime.getRuntime().availableProcessors()>=6?2:1;
+            int lanes=archivePressure==0&&max==32?autoBootstrapLanes:1;
             try{
-                for(int i=0;i<lanes;i++){
+                if(d.autoTurns%2==1){
+                    var preferred=d.cold.preferred(regions,d.world,focus);
+                    if(preferred!=null)ids.add(preferred);
+                }
+                for(int i=ids.size();i<lanes;i++){
                     var id=d.cold.next(regions,d.world);if(id==null)break;ids.add(id);
                 }
             }catch(IOException ex){try{d.cold.close();}catch(IOException ignored){}}
@@ -383,19 +470,78 @@ public final class WorldIoService {
                 });
         });
     }
+    private record FocusAdmission(Dimension dimension,CompletableFuture<Void> ready,boolean exhausted,boolean busy){}
+    private record FocusStep(boolean exhausted,boolean busy){}
+    /** One bounded viewport-centered batch. Can run beside private cold builds;
+     * gate reservations exclude overlap and existing shard publication wins.
+     * All authoritative commits still occur on the geographic owner. */
+    public CompletableFuture<Boolean> focusArchiveStep(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,int x,int z){
+        return focusArchiveStep(dimension,regions,minY,height,mapper,ArchiveFocus.around(x,z));
+    }
+    public CompletableFuture<Boolean> focusArchiveStep(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,ArchiveFocus center){
+        return focusStep(dimension,regions,minY,height,mapper,center,()->true,32).thenApply(FocusStep::exhausted);
+    }
+    private CompletableFuture<FocusStep> focusStep(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,ArchiveFocus center,java.util.function.BooleanSupplier current,int continuationLimit){
+        directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);Objects.requireNonNull(center);
+        if(closing)return CompletableFuture.completedFuture(new FocusStep(false,true));
+        return submit(()->{
+            // Check again on the IO owner: this request may have waited behind a commit.
+            if(!current.getAsBoolean())return new FocusAdmission(null,null,false,true);
+            var d=open(dimension);
+            if(d.archive==null)d.archive=new ArchiveReconciler(regions,root.resolve(directory(dimension)).resolve("source-structures-v2"),minY,height,mapper,d.structures,()->structureCounter(dimension).incrementAndGet(),System::nanoTime,d.fingerprints);
+            if(d.archive.decodePending())return new FocusAdmission(d,null,false,true);
+            var ready=d.archive.startFocused(d.world,d.dirty,gate(dimension),center,archiveDecode,continuationLimit);
+            return new FocusAdmission(d,ready,d.archive.focusExhausted(center),false);
+        }).thenCompose(a->{
+            if(a.ready()==null)return CompletableFuture.completedFuture(new FocusStep(a.exhausted(),a.busy()));
+            return a.ready().thenCompose(ignored->submit(()->{
+                if(dimensions.get(dimension)!=a.dimension())return new FocusStep(false,true);
+                var d=a.dimension();
+                d.archive.finishFocused(d.world,d.dirty);
+                return new FocusStep(d.archive.focusExhausted(center),false);
+            }));
+        });
+    }
+    /** Completion-driven viewport turns. Yield the owner between every batch,
+     * stop immediately when a new view supersedes this one, and bound each
+     * admission so normal discovery and live capture can make progress. */
+    public CompletableFuture<Boolean> focusArchiveBurst(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,ArchiveFocus focus,java.util.function.BooleanSupplier current){
+        Objects.requireNonNull(current);
+        var result=new CompletableFuture<Boolean>();
+        continueFocus(dimension,regions,minY,height,mapper,focus,current,8,
+            System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(240),result);
+        return result;
+    }
+    private void continueFocus(String dimension,Path regions,int minY,int height,
+            OfflineRegionBackfill.Mapper mapper,ArchiveFocus focus,java.util.function.BooleanSupplier current,
+            int turns,long deadline,CompletableFuture<Boolean> result){
+        if(result.isDone())return;
+        if(closing||!current.getAsBoolean()||turns<=0||System.nanoTime()>=deadline||queued()>8){
+            result.complete(false);return;
+        }
+        focusStep(dimension,regions,minY,height,mapper,focus,current,queued()>4?32:96).whenComplete((step,error)->{
+            if(error!=null){result.completeExceptionally(error);return;}
+            if(step.exhausted()||step.busy()){result.complete(step.exhausted());return;}
+            continueFocus(dimension,regions,minY,height,mapper,focus,current,turns-1,deadline,result);
+        });
+    }
     /** Explicit single-shard fast path. */
     public CompletableFuture<Integer> bootstrapShard(String dimension,Path regions,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,RegionShard.Id id){
         return bootstrapShards(dimension,regions,minY,height,mapper,List.of(id),false);
     }
-    /** At most two disjoint private builds. One dimension admission spans all
+    /** At most four disjoint private builds, bounded by the configured capacity. One dimension admission spans all
      * workers, so the ordinary cursor cannot consume reserved candidates.
      * Owner publishes each completed shard independently, in FIFO IO order. */
     CompletableFuture<Integer> bootstrapShards(String dimension,Path regions,int minY,int height,
             OfflineRegionBackfill.Mapper mapper,List<RegionShard.Id> ids,boolean pressureAware){
         directory(dimension);Objects.requireNonNull(regions);Objects.requireNonNull(mapper);
         var requested=List.copyOf(ids);
-        if(requested.isEmpty()||requested.size()>2||new HashSet<>(requested).size()!=requested.size())throw new IllegalArgumentException("Bootstrap shards");
+        if(requested.isEmpty()||requested.size()>bootstrapCapacity||new HashSet<>(requested).size()!=requested.size())throw new IllegalArgumentException("Bootstrap shards");
         if(closing||!bootstrapDimension.compareAndSet(null,dimension))return CompletableFuture.completedFuture(0);
         var result=new CompletableFuture<Integer>();
         submit(()->{
@@ -423,7 +569,10 @@ public final class WorldIoService {
                         catch(IOException|RuntimeException|Error ex){job.completeExceptionally(ex);return;}
                         submit(()->{
                             if(closing||dimensions.get(dimension)!=d||pressureAware&&(archivePressure>=2||lane>0&&archivePressure>0))return 0;
-                            return d.archive.publishBootstrap(d.world,stage);
+                            long start=System.nanoTime();
+                            int count=d.archive.publishBootstrap(d.world,stage);
+                            if(count>0)recordBootstrapTiming(stage,count,System.nanoTime()-start);
+                            return count;
                         }).whenComplete((count,error)->{
                             Throwable failure=error;
                             try{stage.close();}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}

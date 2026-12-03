@@ -49,40 +49,78 @@ public final class ActiveChunkScheduler implements Source {
     private final int dirtyBurst;
     private long now,sequence,dirtyStarts,reviewStarts,staleReceipts;
     private int consecutiveDirty,reserved,paused,pendingSaveReviews,pendingCacheReviews;
-    private Position focus;
-    // Absolute lookup keys belong to the current focus, not to mutable chunk
-    // states. Reuse them across polls; eligibility is still checked every time.
-    private Position[] localKeys=new Position[0];
+    private Position focus,viewportFocus;
+    private int localCursor,viewportCursor,viewportTurn;
     private boolean preferLocal=true,preferMutation=true;
+    private static final int FOCUS_RADIUS=32,FOCUS_SPAN=FOCUS_RADIUS*2+1;
     private static final List<Position> LOCAL_OFFSETS=localOffsets();
+    private static final int[][] OFFSET_INDEX=offsetIndex();
     private static List<Position> localOffsets(){
-        List<Position> offsets=new ArrayList<>(49);
-        for(int z=-3;z<=3;z++)for(int x=-3;x<=3;x++)offsets.add(new Position(x,z));
-        offsets.sort(Comparator.comparingInt(p->p.x*p.x+p.z*p.z));
+        List<Position> offsets=new ArrayList<>(FOCUS_SPAN*FOCUS_SPAN);
+        for(int z=-FOCUS_RADIUS;z<=FOCUS_RADIUS;z++)
+            for(int x=-FOCUS_RADIUS;x<=FOCUS_RADIUS;x++)offsets.add(new Position(x,z));
+        // Keep the immediate 7x7 neighborhood strictly ahead of outer rings,
+        // then expand radially across the full 32-chunk loaded horizon.
+        offsets.sort(Comparator.comparingInt((Position p)->Math.max(Math.abs(p.x),Math.abs(p.z))<=3?0:1)
+            .thenComparingInt(p->p.x*p.x+p.z*p.z)
+            .thenComparingInt(Position::x).thenComparingInt(Position::z));
         return List.copyOf(offsets);
+    }
+    private static int[][] offsetIndex(){
+        int[][] table=new int[FOCUS_SPAN][FOCUS_SPAN];
+        for(int i=0;i<LOCAL_OFFSETS.size();i++){
+            Position p=LOCAL_OFFSETS.get(i);
+            table[p.z+FOCUS_RADIUS][p.x+FOCUS_RADIUS]=i;
+        }
+        return table;
+    }
+    private void rewindFocus(Position p){
+        if(focus!=null){
+            long dx=(long)p.x-focus.x,dz=(long)p.z-focus.z;
+            if(Math.abs(dx)<=FOCUS_RADIUS&&Math.abs(dz)<=FOCUS_RADIUS)
+                localCursor=Math.min(localCursor,OFFSET_INDEX[(int)dz+FOCUS_RADIUS][(int)dx+FOCUS_RADIUS]);
+        }
+        if(viewportFocus!=null){
+            long dx=(long)p.x-viewportFocus.x,dz=(long)p.z-viewportFocus.z;
+            if(Math.abs(dx)<=FOCUS_RADIUS&&Math.abs(dz)<=FOCUS_RADIUS)
+                viewportCursor=Math.min(viewportCursor,OFFSET_INDEX[(int)dz+FOCUS_RADIUS][(int)dx+FOCUS_RADIUS]);
+        }
     }
     /** Scheduling hint only, independent of viewport and capture eligibility. */
     public void focus(Position position){
         owner();if(Objects.equals(focus,position))return;
-        focus=position;localKeys=new Position[0];
+        focus=position;localCursor=0;
     }
-    private State localDue(){
-        if(focus==null)return null;
-        if(localKeys.length==0){
-            var keys=new ArrayList<Position>(LOCAL_OFFSETS.size());
-            for(Position offset:LOCAL_OFFSETS){
-                long x=(long)focus.x+offset.x,z=(long)focus.z+offset.z;
-                if(x<Integer.MIN_VALUE||x>Integer.MAX_VALUE||z<Integer.MIN_VALUE||z>Integer.MAX_VALUE)continue;
-                keys.add(new Position((int)x,(int)z));
+    /** Optional active map-camera center hint while the map UI is open; null when closed. */
+    public void viewportFocus(Position position){
+        owner();if(Objects.equals(viewportFocus,position))return;
+        viewportFocus=position;viewportCursor=0;
+    }
+    private State radialDue(Position center,boolean viewport){
+        if(center==null)return null;
+        int idx=viewport?viewportCursor:localCursor;
+        int limit=LOCAL_OFFSETS.size();
+        while(idx<limit){
+            Position offset=LOCAL_OFFSETS.get(idx);
+            long x=(long)center.x+offset.x,z=(long)center.z+offset.z;
+            if(x>=Integer.MIN_VALUE&&x<=Integer.MAX_VALUE&&z>=Integer.MIN_VALUE&&z<=Integer.MAX_VALUE){
+                State s=active.get(new Position((int)x,(int)z));
+                if(s!=null&&!s.paused&&s.dirty&&s.ticket==null){
+                    if(s.due<=now){
+                        if(viewport)viewportCursor=idx;else localCursor=idx;
+                        return s;
+                    }
+                    // A cooling/deferred chunk in an inner ring stays remembered if rewound,
+                    // while allowing outer ready chunks to proceed now.
+                }
             }
-            localKeys=keys.toArray(Position[]::new);
+            idx++;
         }
-        for(Position key:localKeys){
-            State s=active.get(key);
-            if(s!=null&&!s.paused&&s.dirty&&s.ticket==null&&s.due<=now)return s;
-        }
+        if(viewport)viewportCursor=limit;else localCursor=limit;
         return null;
     }
+    private State localDue(){return radialDue(focus,false);}
+    private State viewportDue(){return radialDue(viewportFocus,true);}
     public ActiveChunkScheduler(LoadedCapture factory,long reviewInterval,long retryInterval,int dirtyBurst){
         this.factory=Objects.requireNonNull(factory);
         if(reviewInterval<1||retryInterval<1||dirtyBurst<1)throw new IllegalArgumentException("Intervals");
@@ -97,7 +135,10 @@ public final class ActiveChunkScheduler implements Source {
         if(s.ticket!=null)throw new IllegalStateException("Reserved");
         if(s.paused)return;
         s.due=due;(s.dirty?dirtyQueue:reviewQueue).add(s);
-        if(s.dirty&&s.mutation)mutationQueue.add(s);
+        if(s.dirty){
+            if(s.mutation)mutationQueue.add(s);
+            rewindFocus(s.pos);
+        }
     }
     /** Same-session verified clean unloads may skip immediate recapture; no persisted trust. */
     public void loadedObserved(int x,int z){owner();Position p=new Position(x,z);if(active.containsKey(p))return;loaded(x,z,!cleanUnloaded.containsKey(p));}
@@ -317,16 +358,28 @@ public final class ActiveChunkScheduler implements Source {
         State s=review!=null&&(urgent==null||consecutiveDirty>=dirtyBurst)?review:urgent;
         if(s==null)return null;
         if(s.dirty){
-            // At least every other dirty reservation retains global age order.
-            if(preferLocal){
-                State changed=due(mutationQueue),near=localDue();
-                // Half the reservations always keep global age order. On the other
-                // half, alternate observed mutation and player proximity preference.
-                if(changed!=null&&(preferMutation||near==null))s=changed;
-                else if(near!=null)s=near;
-                preferMutation=!preferMutation;
+            if(viewportFocus!=null){
+                // While the map UI is actively open, serve visible/mutated/player-near
+                // chunks immediately on 7 of 8 reservations, keeping 1 of 8 for global age fairness.
+                if((viewportTurn++&7)!=0){
+                    State changed=due(mutationQueue),view=viewportDue(),near=view==null?localDue():null;
+                    if(changed!=null&&(preferMutation||(view==null&&near==null)))s=changed;
+                    else if(view!=null)s=view;
+                    else if(near!=null)s=near;
+                    preferMutation=!preferMutation;
+                }
+            }else{
+                // At least every other dirty reservation retains global age order.
+                if(preferLocal){
+                    State changed=due(mutationQueue),near=localDue();
+                    // Half the reservations always keep global age order. On the other
+                    // half, alternate observed mutation and player proximity preference.
+                    if(changed!=null&&(preferMutation||near==null))s=changed;
+                    else if(near!=null)s=near;
+                    preferMutation=!preferMutation;
+                }
+                preferLocal=!preferLocal;
             }
-            preferLocal=!preferLocal;
         }
         removeQueued(s);s.cacheProbeEligible=false;
         // Frequent edits must not indefinitely postpone a periodic full check.

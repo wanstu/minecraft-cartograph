@@ -40,6 +40,11 @@ public final class RegionShard {
         if(!id.equals(Id.ofChunk(x,z)))throw new IllegalArgumentException("Chunk outside shard");
         return pyramid.patchChunk(x,z,columns,mask,beforeCommit);
     }
+    int applyMixed(List<DiskGeographicPyramid.ChunkSnapshot> full,List<DiskGeographicPyramid.ChunkPatch> patches,DiskGeographicPyramid.BeforeCommit beforeCommit)throws IOException{
+        for(var chunk:full)if(!id.equals(Id.ofChunk(chunk.x(),chunk.z())))throw new IllegalArgumentException("Chunk outside shard");
+        for(var patch:patches)if(!id.equals(Id.ofChunk(patch.x(),patch.z())))throw new IllegalArgumentException("Chunk outside shard");
+        return pyramid.applyMixed(full,patches,beforeCommit);
+    }
     public Entry get(GeographicPyramid.Cell cell)throws IOException{
         if(!id.equals(Id.ofCell(cell)))throw new IllegalArgumentException("Cell outside shard");
         return pyramid.get(cell);

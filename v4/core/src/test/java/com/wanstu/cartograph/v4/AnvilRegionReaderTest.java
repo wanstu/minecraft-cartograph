@@ -49,6 +49,41 @@ public final class AnvilRegionReaderTest {
                 try(var out=new RandomAccessFile(path.toFile(),"rw")){out.seek(4);out.writeInt((2<<8)|1);}
                 reject(region::discover);
             }
+            // Exact surface and fingerprint parity for the synchronous cold-shard path.
+            Path surfacePath=dir.resolve("r.0.0.mca");
+            try(var out=new RandomAccessFile(surfacePath.toFile(),"rw")){
+                out.setLength(8192);
+                int sector=2;
+                for(int i=0;i<4;i++){
+                    byte[] raw=SavedChunkSurfaceTest.fixture("minecraft:full",i,0);
+                    ByteArrayOutputStream buf=new ByteArrayOutputStream();
+                    if(i==0)try(var zip=new GZIPOutputStream(buf)){zip.write(raw);}
+                    else if(i==1||i==3)try(var zip=new DeflaterOutputStream(buf)){zip.write(raw);}
+                    else buf.write(raw);
+                    byte[] payload=buf.toByteArray();
+                    int codec=i==0?1:i==2?3:2;
+                    int sectors=i==3?1:(payload.length+5+4095)/4096;
+                    out.setLength((long)(sector+sectors)*4096);
+                    out.seek(i*4L);out.writeInt((sector<<8)|sectors);
+                    out.seek((long)sector*4096);
+                    if(i==3){out.writeInt(1);out.writeByte(128|codec);Files.write(dir.resolve("c.3.0.mcc"),payload);}
+                    else{out.writeInt(payload.length+1);out.writeByte(codec);out.write(payload);}
+                    sector+=sectors;
+                }
+            }
+            try(var region=new AnvilRegionReader(surfacePath,0,0)){
+                var all=region.discover();
+                for(var c:all){
+                    var encoded=region.encoded(c);
+                    var expected=region.decodeSurface(encoded,-16,16);
+                    var actual=region.verifiedSurface(c,-16,16);
+                    check(Arrays.equals(expected.columns(),actual.snapshot().columns()),"exact verified columns");
+                    check(expected.starts().equals(actual.snapshot().starts()),"exact verified starts");
+                    check(Arrays.equals(encoded.fingerprint(),actual.hash()),"exact verified fingerprint");
+                }
+                try(var out=new RandomAccessFile(surfacePath.toFile(),"rw")){out.seek(4096);out.writeInt(42);}
+                reject(()->region.verifiedSurface(all.getFirst(),-16,16));
+            }
             // Real open Minecraft files may not pad their final sector until close.
             Path tail=dir.resolve("r.3.4.mca");
             try(var out=new RandomAccessFile(tail.toFile(),"rw")){

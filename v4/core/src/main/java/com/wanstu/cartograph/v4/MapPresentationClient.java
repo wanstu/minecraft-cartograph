@@ -92,9 +92,15 @@ public final class MapPresentationClient implements AutoCloseable {
         var it=pending.entrySet().iterator();
         while(it.hasNext()){
             var item=it.next();var future=item.getValue();Key key=item.getKey();
+            // A camera jump must not wait for obsolete IO/raster jobs to finish.
+            // These are disposable presentation reads, never archive writes.
+            // Keep overlapping desired requests, but cancel off-view work before
+            // admitting the new view in this same render frame.
+            if(!desired.contains(key)){
+                it.remove();future.cancel(false);discarded++;offView++;continue;
+            }
             if(!future.isDone())continue;
             it.remove();
-            if(!desired.contains(key)){discarded++;offView++;continue;}
             try{
                 Observation observed=future.join();
                 if(observed==null||!key.equals(observed.raster().key()))throw new IllegalStateException("Mismatched page");
