@@ -22,15 +22,20 @@ final class V4RegionBorderLayer implements AutoCloseable{
             var regions=next.active().stream().filter(r->r.intersects(view))
                 .sorted(Comparator.comparingLong(NamedRegion::area).reversed().thenComparing(NamedRegion::id)).limit(64).toList();
             var result=RegionDrape.plan(regions,view,lod,RegionDrape.MAX_CELLS,sample);
-            segments=result.segments().size();limited=result.limited();
+            segments=result.segments().size()+result.joins().size();limited=result.limited();
             if(segments>0){
                 originX=camera.x();originZ=camera.z();
                 var builder=Tesselator.getInstance().begin(VertexFormat.Mode.DEBUG_LINES,DefaultVertexFormat.POSITION_COLOR);
                 for(var s:result.segments()){
                     int c=0xe0000000|s.color();
-                    float y=s.y()+.04f;
+                    float y=s.y();
                     builder.addVertex((float)(s.x0()-originX),y,(float)(s.z0()-originZ)).setColor(c);
                     builder.addVertex((float)(s.x1()-originX),y,(float)(s.z1()-originZ)).setColor(c);
+                }
+                for(var join:result.joins()){
+                    int c=0xe0000000|join.color();
+                    builder.addVertex((float)(join.x()-originX),join.y0(),(float)(join.z()-originZ)).setColor(c);
+                    builder.addVertex((float)(join.x()-originX),join.y1(),(float)(join.z()-originZ)).setColor(c);
                 }
                 var data=builder.build();
                 if(data!=null){var v=new VertexBuffer(VertexBuffer.Usage.STATIC);v.bind();
@@ -40,6 +45,9 @@ final class V4RegionBorderLayer implements AutoCloseable{
         }
         if(buffer==null)return;
         double[] m=MapTransform.coefficients(camera,originX,0,originZ,width,height,depthScale,true);
+        // Match contour overlay bias: keep screen coordinates on the actual
+        // ground and move only the depth value, to avoid coplanar z fighting.
+        m[11]+=.01;
         var affine=new org.joml.Matrix4f().set(
             (float)m[0],(float)m[4],(float)m[8],0,(float)m[1],(float)m[5],(float)m[9],0,
             (float)m[2],(float)m[6],(float)m[10],0,(float)m[3],(float)m[7],(float)m[11],1);
