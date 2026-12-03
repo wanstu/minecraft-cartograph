@@ -90,3 +90,17 @@ RC3 settings open-map zoom/pan and scaled fractional layer drag real screen call
 Preserve first-pair logs, visual contact sheet, display logs and all changed/deleted game fixture files in build/v41-{rc3,baseline}-warm/repeat1. Restore each independent test game from the same stopped cold fixture using rsync --checksum --delete --backup; previous changes are retained in old-game-changes. Reverse order (RC3 then visibility11) to reduce run-order bias; reuse identical timing probe and oracle. Process proc_39de8562625b7aad launched and both fixtures restored; RC3 private GPU launched successfully. compare-repeats.py validates all eight scenarios and oracle before reporting two-run medians. Two observations per build will not prove statistical significance; focus on practical regressions, no open-ended tuning. Product RC3 unchanged. No formal installation.
 
 Second RC3 timed pass: all eight exactReady=true; six oracle scenarios 262144/262144. First/open 1070/7196ms, A 589/3501ms, zoom-out 210/2833ms, zoom-in 151/151ms, B 70/1558ms, return 60/60ms, reopen 58/58ms, rapid-final 41/41ms (first/complete, exact-page confirmation for open and zoom-out). Rapid samples 12, blankFrames=0, p95 interval 111ms, max work 15ms. Settings and fractional layer drag pass again. B improved from RC3 first pass 2680 to 1558ms, indicating meaningful run-to-run variability. Second visibility11 counterpart pending; no final comparative verdict until both have completed.
+
+## Bounded paired repeat completed; V4.1 experience candidate release decision
+Both repeated runs exit=0 (pair process proc_39de8562625b7aad); all eight scenarios exactReady=true in both builds, all measured LOD2 oracle checks matched. Two-run median summary:
+case | baseline completion runs ms | RC3 completion runs ms | median delta ms | baseline first median | RC3 first median
+open-local | [7373, 7376] | [6731, 7196] | -411.0 | 1231.0 | 1088.5
+pan-remote | [2979, 3122] | [3040, 3501] | 220.0 | 329.0 | 462.5
+zoom-out | [1857, 2794] | [2407, 2833] | 294.5 | 144.5 | 155.0
+zoom-in | [60, 67] | [202, 151] | 113.0 | 63.5 | 176.5
+pan-other | [1832, 1658] | [2680, 1558] | 374.0 | 75.5 | 118.0
+pan-return | [42, 95] | [89, 60] | 6.0 | 68.5 | 74.5
+reopen | [160, 54] | [111, 58] | -22.5 | 107.0 | 84.5
+rapid-pan-final | [56, 65] | [39, 41] | -20.5 | 60.5 | 40.0
+Two runs per build; order reversed, same frozen fixture. Report mixed results; not a statistically conclusive benchmark.
+Accept RC3 as the V4.1 interaction experience candidate: first opening and reopen remain fast, coverage is complete, interaction passes, small absolute regressions in some scenarios and variable frame intervals remain recorded. This is not a universal performance no-regression guarantee. Stop bounded V4.1 performance tuning. OS-level IME is unverified; user experience acceptance remains after installation. DADM test artifacts preserved. EADM source fast-forwarded from b8cb53a to 72203aa and RC3 built against installed NeoForge 21.1.265 libraries; packaging/installation to be recorded separately.
