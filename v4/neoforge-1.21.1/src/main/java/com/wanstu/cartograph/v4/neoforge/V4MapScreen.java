@@ -47,7 +47,11 @@ final class V4MapScreen extends Screen {
     private final List<TextLabel> pendingLabels=new ArrayList<>(144);
     private String structureStatus="";
     private boolean selectingRegion;
-    private int[] regionCorner;
+    private RegionDraft regionDraft;
+    private NamedRegion redrawOriginal;
+    private String redrawName,redrawDescription,regionDraftError;
+    private Integer redrawColor;
+    private V4RegionEditor redrawReturn;
     V4MapScreen(V4MapSession session,double x,double z){
         super(Component.literal("Cartograph V4"));this.session=session;
         cursorProbe=new MapCursorProbe(session.io.presentationChanges(session.dimension),key->session.io.cursorPage(session.dimension,key));layerPanel=new V4LayerPanel(session.layers);displayPanel=new V4DisplayPanel(session.display);
@@ -177,14 +181,14 @@ final class V4MapScreen extends Screen {
             case LAYERS->{viewPanel.close();displayPanel.close();layerPanel.toggle();}
             case VIEW->{layerPanel.close();displayPanel.close();viewPanel.toggle(hud());}
             case SETTINGS->{layerPanel.close();viewPanel.close();displayPanel.toggle(hud());}
-            case MARKERS->minecraft.setScreen(new V4MarkerManager(this,session));
-            case REGIONS->minecraft.setScreen(new V4RegionManager(this,session.regions));
+            case MARKERS->{if(!selectingRegion)minecraft.setScreen(new V4MarkerManager(this,session));}
+            case REGIONS->{if(!selectingRegion)minecraft.setScreen(new V4RegionManager(this,session.regions));}
             case DIAGNOSTICS->diagnostics=!diagnostics;
             case ZOOM_IN->zoomCenter(1.25);
             case ZOOM_OUT->zoomCenter(.8);
             case CENTER->centerPlayer();
             case NORTH->setCamera(camera.withAngles(0,90));
-            case CLOSE->onClose();
+            case CLOSE->{if(selectingRegion)cancelRegionDraft();else onClose();}
         }
     }
     private void applyView(Choice choice){
@@ -261,7 +265,7 @@ final class V4MapScreen extends Screen {
         int available=Math.max(1,width-38);
         String coords=hoverCoordinates();
         String style=tr("style."+session.style.name().toLowerCase(Locale.ROOT));
-        String status=selectingRegion?tr(regionCorner==null?"first_corner":"second_corner"):
+        String status=selectingRegion?(regionDraftError==null?tr("polygon_draft",regionDraft.size()):regionDraftError):
             session.markers.error!=null?session.markers.error:session.regions.error!=null?session.regions.error:
             session.markers.busy()||session.regions.busy()?tr("loading"):plan.lod()>=7?tr("overview_hint"):tr("hint");
         // Batch glyph submissions only after opaque/translucent panels have
@@ -395,7 +399,33 @@ final class V4MapScreen extends Screen {
             }
         });
     }
-    void beginRegion(){selectingRegion=true;regionCorner=null;setCamera(camera.withAngles(camera.yawDegrees(),90));}
+    void beginRegion(){
+        clearRegionDraft();selectingRegion=true;regionDraft=new RegionDraft();
+        layerPanel.close();viewPanel.close();displayPanel.close();contextMenu.close();gesture.cancel();
+        setCamera(camera.withAngles(camera.yawDegrees(),90));
+    }
+    void redrawRegion(NamedRegion original,String name,String description,int color,V4RegionEditor returnEditor){
+        beginRegion();redrawOriginal=original;redrawName=name;redrawDescription=description;redrawColor=color;redrawReturn=returnEditor;
+    }
+    private void clearRegionDraft(){
+        selectingRegion=false;regionDraft=null;redrawOriginal=null;redrawName=null;redrawDescription=null;redrawColor=null;redrawReturn=null;regionDraftError=null;
+    }
+    private void cancelRegionDraft(){
+        var back=redrawReturn;clearRegionDraft();
+        if(back!=null)minecraft.setScreen(back);
+    }
+    private void addRegionPoint(int x,int z){
+        var result=regionDraft.add(new RegionPolygon.Point(x,z));
+        regionDraftError=result==RegionDraft.Result.ADDED?null:tr(result==RegionDraft.Result.LIMIT?"polygon_limit":"polygon_duplicate");
+    }
+    private void finishRegionDraft(){
+        if(session.regions.busy()||session.regions.snapshot==null){regionDraftError=tr("loading");return;}
+        try{
+            var p=regionDraft.finish();
+            var editor=new V4RegionEditor(this,session.regions,redrawOriginal,p.minX(),p.minZ(),p.maxX()-1,p.maxZ()-1,p,redrawName,redrawDescription,redrawColor);
+            clearRegionDraft();minecraft.setScreen(editor);
+        }catch(IllegalArgumentException ex){regionDraftError=tr("polygon_invalid");}
+    }
     void centerRegion(NamedRegion r){setCamera(new MapCamera(r.centerX(),camera.y(),r.centerZ(),camera.pixelsPerBlock(),camera.yawDegrees(),90));}
     private int[] blockAt(double mx,double my){
         var w=camera.atHeight(mx-width/2.0,my-height/2.0,camera.y());
@@ -404,31 +434,62 @@ final class V4MapScreen extends Screen {
     private void drawRegions(GuiGraphics g,int mx,int my){
         if(camera.elevationDegrees()!=90)return;
         var snapshot=session.regions.snapshot;
-        if(session.layers.visible(Layer.REGIONS)&&snapshot!=null){
+        boolean names=session.layers.visible(Layer.REGIONS),borders=session.layers.visible(Layer.REGION_BORDERS);
+        if((names||borders)&&snapshot!=null){
             var b=projection.bounds(width,height,camera.y(),camera.y());
             var visible=snapshot.active().stream().filter(r->r.intersects(b))
                 .sorted(Comparator.comparingLong(NamedRegion::area).reversed().thenComparing(NamedRegion::id)).limit(64).toList();
-            for(var r:visible)drawRegionRect(g,r.minX(),r.minZ(),r.maxX(),r.maxZ(),r.color(),r.name());
+            for(var r:visible){
+                if(borders){
+                    if(r.polygon()!=null)drawOutline(g,r.polygon().points(),true,r.color(),false);
+                    else drawRectangleBorder(g,r);
+                }
+                if(names){
+                    var p=projection.project(r.centerX(),camera.y(),r.centerZ());
+                    double px=width/2.0+p.x(),py=height/2.0+p.y();
+                    if(px>=0&&px<width&&py>=0&&py<height&&Math.max(r.maxX()-(double)r.minX()+1,r.maxZ()-(double)r.minZ()+1)*camera.pixelsPerBlock()>=18)
+                        pendingLabels.add(new TextLabel(r.name(),(int)px,(int)py-4,0xff000000|r.color(),2));
+                }
+            }
         }
-        if(selectingRegion&&regionCorner!=null&&mx>=0&&mx<width&&my>=0&&my<height&&!hud().blocks(ui().logical(mx),ui().logical(my))){
-            int[] end=blockAt(mx,my);drawRegionRect(g,Math.min(regionCorner[0],end[0]),Math.min(regionCorner[1],end[1]),
-                Math.max(regionCorner[0],end[0]),Math.max(regionCorner[1],end[1]),0xffcc55,"");
+        if(selectingRegion){
+            var points=regionDraft.points();
+            int color=redrawColor==null?0xffcc55:redrawColor;
+            drawOutline(g,points,false,color,true);
+            var u=ui();
+            if(!points.isEmpty()&&mx>=0&&mx<width&&my>=0&&my<height&&!hud().blocks(u.logical(mx),u.logical(my))&&!panelAt(u.logical(mx),u.logical(my),u)){
+                var end=blockAt(mx,my);
+                drawEdge(g,points.getLast().x(),points.getLast().z(),end[0],end[1],0x99000000|color);
+                if(points.size()>=2)drawEdge(g,end[0],end[1],points.getFirst().x(),points.getFirst().z(),0x55000000|color);
+            }
         }
     }
-    private void drawRegionRect(GuiGraphics g,int x0,int z0,int x1,int z1,int color,String name){
-        double cx=(x0+(double)x1+1)/2,cz=(z0+(double)z1+1)/2;
-        double px=width/2.0+projection.screenX(cx,cz),py=height/2.0+projection.screenY(cx,camera.y(),cz);
-        int hw=Math.max(1,(int)Math.ceil((x1-(double)x0+1)*camera.pixelsPerBlock()/2)),
-            hh=Math.max(1,(int)Math.ceil((z1-(double)z0+1)*camera.pixelsPerBlock()/2));
+    private void drawRectangleBorder(GuiGraphics g,NamedRegion r){
+        double x0=r.minX(),z0=r.minZ(),x1=r.maxX()+1.0,z1=r.maxZ()+1.0;int c=0xd0000000|r.color();
+        drawEdge(g,x0,z0,x1,z0,c);drawEdge(g,x1,z0,x1,z1,c);
+        drawEdge(g,x1,z1,x0,z1,c);drawEdge(g,x0,z1,x0,z0,c);
+    }
+    private void drawOutline(GuiGraphics g,List<RegionPolygon.Point> points,boolean closed,int color,boolean vertices){
+        for(int i=1;i<points.size();i++)drawEdge(g,points.get(i-1).x(),points.get(i-1).z(),points.get(i).x(),points.get(i).z(),0xe0000000|color);
+        if(closed&&points.size()>=3)drawEdge(g,points.getLast().x(),points.getLast().z(),points.getFirst().x(),points.getFirst().z(),0xe0000000|color);
+        if(vertices)for(var p:points){
+            var a=projection.project(p.x(),camera.y(),p.z());
+            int x=(int)Math.round(width/2.0+a.x()),y=(int)Math.round(height/2.0+a.y());
+            if(x>=-4&&x<=width+4&&y>=-4&&y<=height+4)g.fill(x-3,y-3,x+4,y+4,0xff000000|color);
+        }
+    }
+    private void drawEdge(GuiGraphics g,double x0,double z0,double x1,double z1,int color){
+        var a=projection.project(x0,camera.y(),z0);var b=projection.project(x1,camera.y(),z1);
+        // Clip in screen space before submitting geometry, even at world-border extents.
+        var segment=RegionLineClip.clip(width/2.0+a.x(),height/2.0+a.y(),width/2.0+b.x(),height/2.0+b.y(),width,height);
+        if(segment==null)return;
+        double dx=segment.x1()-segment.x0(),dy=segment.y1()-segment.y0();
         g.pose().pushPose();
         try{
-            g.pose().translate(px,py,0);
-            g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees((float)-camera.yawDegrees()));
-            g.fill(-hw,-hh,hw,hh,0x18000000|color);
-            g.renderOutline(-hw,-hh,2*hw,2*hh,0xc0000000|color);
+            g.pose().translate(segment.x0(),segment.y0(),0);
+            g.pose().mulPose(com.mojang.math.Axis.ZP.rotation((float)Math.atan2(dy,dx)));
+            g.fill(0,-1,Math.max(1,(int)Math.ceil(Math.hypot(dx,dy))),1,color);
         }finally{g.pose().popPose();}
-        if(!name.isEmpty()&&hw>=15&&hh>=8&&px>=0&&px<width&&py>=0&&py<height)
-            pendingLabels.add(new TextLabel(name,(int)px,(int)py-4,0xffe1e8ec,2));
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
         gesture.press(false,button);
@@ -443,8 +504,7 @@ final class V4MapScreen extends Screen {
         if(button!=1)return super.mouseClicked(mx,my,button);
         if(selectingRegion){
             if(camera.elevationDegrees()!=90||session.regions.busy()||session.regions.snapshot==null)return true;
-            int[] end=blockAt(mx,my);if(regionCorner==null){regionCorner=end;return true;}
-            minecraft.setScreen(new V4RegionEditor(this,session.regions,null,regionCorner[0],regionCorner[1],end[0],end[1]));selectingRegion=false;regionCorner=null;return true;
+            int[] end=blockAt(mx,my);addRegionPoint(end[0],end[1]);return true;
         }
         Marker marker=null;
         if(session.markers.snapshot!=null&&!session.markers.busy()&&camera.equals(lastCamera)&&width==lastWidth&&height==lastHeight)
@@ -458,7 +518,7 @@ final class V4MapScreen extends Screen {
     }
     private void applyContext(V4ContextMenu.Invocation invocation){
         var target=invocation.target();var marker=target.marker();var hit=target.hit();
-        if(invocation.action()==MapContextLayout.Action.NEW_REGION){if(session.regions.snapshot!=null&&!session.regions.busy()){beginRegion();regionCorner=new int[]{target.x(),target.z()};}return;}
+        if(invocation.action()==MapContextLayout.Action.NEW_REGION){if(session.regions.snapshot!=null&&!session.regions.busy()){beginRegion();addRegionPoint(target.x(),target.z());}return;}
         if(marker==null&&hit==null)return;
         var w=marker==null?hit.world():new MapCamera.World(marker.x(),marker.y(),marker.z());
         int x=(int)Math.floor(w.x()),y=(int)Math.floor(w.y()),z=(int)Math.floor(w.z());
@@ -505,7 +565,12 @@ final class V4MapScreen extends Screen {
         if(viewPanel.isOpen()){if(key==GLFW.GLFW_KEY_ESCAPE)viewPanel.close();return true;}
         if(layerPanel.isOpen()){if(key==GLFW.GLFW_KEY_ESCAPE)layerPanel.close();return true;}
         if(key==GLFW.GLFW_KEY_F3){diagnostics=!diagnostics;gesture.cancel();return true;}
-        if(selectingRegion&&key==GLFW.GLFW_KEY_ESCAPE){selectingRegion=false;regionCorner=null;return true;}
+        if(selectingRegion){
+            if(key==GLFW.GLFW_KEY_ESCAPE){cancelRegionDraft();return true;}
+            if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER){finishRegionDraft();return true;}
+            if(key==GLFW.GLFW_KEY_BACKSPACE){regionDraft.undo();regionDraftError=null;return true;}
+            if(key==GLFW.GLFW_KEY_G||key==GLFW.GLFW_KEY_B||key==GLFW.GLFW_KEY_M)return true;
+        }
         if(selectingRegion&&key==GLFW.GLFW_KEY_T)return true;
         if(key==GLFW.GLFW_KEY_G){minecraft.setScreen(new V4RegionManager(this,session.regions));return true;}
         if(key==GLFW.GLFW_KEY_H){session.layers.toggle(Layer.REGIONS);return true;}

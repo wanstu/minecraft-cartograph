@@ -38,7 +38,7 @@
   "cartograph_v4.layers.contours": "等高线 [C]",
   "cartograph_v4.layers.markers": "自定义标点 [V]",
   "cartograph_v4.layers.structures": "自动结构 [S]",
-  "cartograph_v4.layers.regions": "命名区域 [H]",
+  "cartograph_v4.layers.regions": "区域地名",
   "cartograph_v4.layers.category.settlement": "聚落",
   "cartograph_v4.layers.category.landmark": "地表遗迹",
   "cartograph_v4.layers.category.water": "水域结构",
@@ -169,5 +169,14 @@
   "cartograph_v4.manager.all_categories": "全部分类",
   "cartograph_v4.layers.marker_category": "标点：%s",
   "cartograph_v4.layers.markers_all": "显示全部标点分类",
-  "cartograph_v4.layers.markers_none": "隐藏全部标点分类"
+  "cartograph_v4.layers.markers_none": "隐藏全部标点分类",
+  "cartograph_v4.layers.region_borders": "区域边界",
+  "cartograph_v4.hud.polygon_draft": "右键加点 %s · 退格撤销 · 回车完成 · Esc 取消",
+  "cartograph_v4.hud.polygon_limit": "最多 128 个顶点；退格撤销或回车完成",
+  "cartograph_v4.hud.polygon_duplicate": "顶点重复，请选择其他位置",
+  "cartograph_v4.hud.polygon_invalid": "边界无效：至少三个点且不可自相交；退格撤销",
+  "cartograph_v4.editor.polygon_vertices": "多边形 · %s 个顶点",
+  "cartograph_v4.editor.redraw_boundary": "重新圈选边界",
+  "cartograph_v4.editor.polygon_hint": "名称与颜色可独立修改，边界保持不变",
+  "cartograph_v4.editor.redraw_vertices": "重新圈选（%s 个顶点）"
 }

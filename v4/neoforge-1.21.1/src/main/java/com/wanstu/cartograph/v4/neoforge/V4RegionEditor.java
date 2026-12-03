@@ -10,8 +10,10 @@ final class V4RegionEditor extends V4AnnotationPanel{
     private final V4RegionState state;
     private final NamedRegion original;
     private final int[] bounds;
+    private final RegionPolygon polygon;
     private final UUID id;
     private EditBox name,description;
+    private final String draftName,draftDescription;
     private final EditBox[] coords=new EditBox[4];
     private int color;
     private static final int[] COLORS={0x8cc8ef,0xffcc55,0x76c78a,0xec7373,0xc1a1ed,0xffffff};
@@ -19,18 +21,27 @@ final class V4RegionEditor extends V4AnnotationPanel{
     private long receipt;
     private String error;
     V4RegionEditor(V4MapScreen parent,V4RegionState state,NamedRegion original,int x0,int z0,int x1,int z1){
-        super(parent,label(original==null?"new_region":"edit_region"),5);
-        this.state=state;this.original=original;
+        this(parent,state,original,x0,z0,x1,z1,original==null?null:original.polygon(),null,null,null);
+    }
+    V4RegionEditor(V4MapScreen parent,V4RegionState state,NamedRegion original,int x0,int z0,int x1,int z1,RegionPolygon polygon,String draftName,String draftDescription,Integer draftColor){
+        super(parent,label(original==null?"new_region":"edit_region"),polygon==null?5:4);
+        this.state=state;this.original=original;this.polygon=polygon;this.draftName=draftName;this.draftDescription=draftDescription;
         id=original==null?UUID.randomUUID():original.id();bounds=new int[]{x0,z0,x1,z1};
-        color=original==null?COLORS[0]:original.color();
+        color=draftColor!=null?draftColor:original==null?COLORS[0]:original.color();
     }
     private Component colorLabel(){return Component.translatable("cartograph_v4.editor.color",String.format("#%06X",color));}
     @Override void buildFields(){
-        name=field(0,0,1,"name",80,name==null?(original==null?"":original.name()):name.getValue());
-        description=field(1,0,1,"description",512,description==null?(original==null?"":original.description()):description.getValue());
+        name=field(0,0,1,"name",80,name==null?(draftName!=null?draftName:original==null?"":original.name()):name.getValue());
+        description=field(1,0,1,"description",512,description==null?(draftDescription!=null?draftDescription:original==null?"":original.description()):description.getValue());
         String[] labels={"x1","z1","x2","z2"};
-        for(int i=0;i<4;i++)coords[i]=field(2+i/2,i%2,2,labels[i],12,coords[i]==null?Integer.toString(bounds[i]):coords[i].getValue());
-        button(4,0,1,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
+        if(polygon==null){
+            for(int i=0;i<4;i++)coords[i]=field(2+i/2,i%2,2,labels[i],12,coords[i]==null?Integer.toString(bounds[i]):coords[i].getValue());
+        }
+        button(polygon==null?4:2,polygon==null?1:0,polygon==null?2:1,polygon==null?label("redraw_boundary"):Component.translatable("cartograph_v4.editor.redraw_vertices",polygon.points().size()),b->{
+            parent.redrawRegion(original,name.getValue(),description.getValue(),color,this);
+            minecraft.setScreen(parent);
+        });
+        button(polygon==null?4:3,0,polygon==null?2:1,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
         int count=original==null?2:3;
         button(-1,0,count,label("save"),b->save());
         button(-1,1,count,label("cancel"),b->onClose());
@@ -38,7 +49,7 @@ final class V4RegionEditor extends V4AnnotationPanel{
     }
     private void save(){
         if(waiting)return;
-        try{var r=NamedRegion.between(id,Integer.parseInt(coords[0].getValue()),Integer.parseInt(coords[1].getValue()),Integer.parseInt(coords[2].getValue()),Integer.parseInt(coords[3].getValue()),name.getValue(),description.getValue(),color);
+        try{var r=polygon!=null?NamedRegion.polygon(id,polygon.points(),name.getValue(),description.getValue(),color):NamedRegion.between(id,Integer.parseInt(coords[0].getValue()),Integer.parseInt(coords[1].getValue()),Integer.parseInt(coords[2].getValue()),Integer.parseInt(coords[3].getValue()),name.getValue(),description.getValue(),color);
             submit(new NamedRegionStore.Change(Action.UPSERT,id,r));}
         catch(IllegalArgumentException e){error=label("invalid_region").getString();}
     }
@@ -46,5 +57,5 @@ final class V4RegionEditor extends V4AnnotationPanel{
     @Override public void tick(){if(waiting&&receipt!=state.completed){waiting=false;if(state.success){minecraft.setScreen(parent);return;}error=state.error;}}
     @Override boolean waiting(){return waiting;}
     @Override boolean hasError(){return error!=null;}
-    @Override String status(){return waiting?label("saving").getString():error!=null?error:label("inclusive").getString();}
+    @Override String status(){return waiting?label("saving").getString():error!=null?error:label(polygon==null?"inclusive":"polygon_hint").getString();}
 }

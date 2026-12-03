@@ -38,7 +38,7 @@
   "cartograph_v4.layers.contours": "Contours [C]",
   "cartograph_v4.layers.markers": "Custom markers [V]",
   "cartograph_v4.layers.structures": "Structures [S]",
-  "cartograph_v4.layers.regions": "Named regions [H]",
+  "cartograph_v4.layers.regions": "Region names",
   "cartograph_v4.layers.category.settlement": "Settlements",
   "cartograph_v4.layers.category.landmark": "Landmarks",
   "cartograph_v4.layers.category.water": "Water structures",
@@ -169,5 +169,14 @@
   "cartograph_v4.manager.all_categories": "All categories",
   "cartograph_v4.layers.marker_category": "Marker: %s",
   "cartograph_v4.layers.markers_all": "Show all marker categories",
-  "cartograph_v4.layers.markers_none": "Hide all marker categories"
+  "cartograph_v4.layers.markers_none": "Hide all marker categories",
+  "cartograph_v4.layers.region_borders": "Region boundaries",
+  "cartograph_v4.hud.polygon_draft": "Right-click add (%s) | Backspace undo | Enter finish | Esc cancel",
+  "cartograph_v4.hud.polygon_limit": "128 vertex limit; undo or finish",
+  "cartograph_v4.hud.polygon_duplicate": "Duplicate vertex; choose another point",
+  "cartograph_v4.hud.polygon_invalid": "Invalid boundary: at least 3 points, no crossings; undo",
+  "cartograph_v4.editor.polygon_vertices": "Polygon · %s vertices",
+  "cartograph_v4.editor.redraw_boundary": "Redraw boundary",
+  "cartograph_v4.editor.polygon_hint": "Editing name/color preserves boundary",
+  "cartograph_v4.editor.redraw_vertices": "Redraw boundary (%s vertices)"
 }

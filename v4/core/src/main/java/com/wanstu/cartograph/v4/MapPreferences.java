@@ -47,7 +47,7 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
     /** Atomic replacement. Failure leaves the previous file intact. */
     public void write(Path path)throws IOException{
         path=path.toAbsolutePath();Files.createDirectories(path.getParent());
-        int version=markerCategories==MarkerStore.ALL_CATEGORIES?1:VERSION;
+        int version=markerCategories==MarkerStore.ALL_CATEGORIES&&(layers&(1<<MapLayers.Layer.REGION_BORDERS.ordinal()))==0?1:VERSION;
         var b=ByteBuffer.allocate(version==1?LEGACY_LENGTH:LENGTH);
         b.putInt(MAGIC).putInt(version).putInt(style.ordinal()).putInt(layers).putInt(categories)
             .putDouble(ui).putDouble(labels).putDouble(markers).put((byte)(followZoom?1:0));

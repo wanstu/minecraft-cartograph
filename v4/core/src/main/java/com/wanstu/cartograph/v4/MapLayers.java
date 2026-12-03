@@ -4,7 +4,7 @@ import java.util.EnumSet;
 
 /** Render-owned visibility state, independent of geography, style and camera. */
 public final class MapLayers {
-    public enum Layer { CONTOURS, MARKERS, STRUCTURES, REGIONS }
+    public enum Layer { CONTOURS, MARKERS, STRUCTURES, REGIONS, REGION_BORDERS }
     private final EnumSet<Layer> visible=EnumSet.of(Layer.MARKERS,Layer.STRUCTURES,Layer.REGIONS);
     private int categories=StructureCatalog.ALL_CATEGORIES;
     private int markerCategories=MarkerStore.ALL_CATEGORIES;
