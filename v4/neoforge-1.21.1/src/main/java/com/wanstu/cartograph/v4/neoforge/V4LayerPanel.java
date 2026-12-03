@@ -58,12 +58,16 @@ final class V4LayerPanel {
             g.fill(x+w-4,pos,x+w-1,pos+thumb,0xff7794a6);
         }
     }
+    boolean contains(double mx,double my,int width,int height){
+        if(!open)return false;layout(width,height);return mx>=x&&mx<x+w&&my>=y&&my<y+h;
+    }
     boolean click(double mx,double my,int button,int width,int height){
         if(!open)return false;
-        captured=true;
+
         layout(width,height);
-        if(mx<x||mx>=x+w||my<y||my>=y+h){close();return true;}
+        if(mx<x||mx>=x+w||my<y||my>=y+h)return false;
         if(button!=0)return true;
+        captured=true;
         if(my<y+HEADER){
             if(mx>=x+w-25)close();else dragging=true;
             return true;
@@ -75,13 +79,13 @@ final class V4LayerPanel {
         return true;
     }
     boolean drag(double dx,double dy,int width,int height){
-        if(!open&&!captured)return false;
+        if(!captured)return false;
         if(open&&dragging){x=(int)Math.round(x+dx);y=(int)Math.round(y+dy);layout(width,height);}
         return true;
     }
-    boolean release(){boolean consumed=open||captured;captured=false;dragging=false;return consumed;}
-    boolean scroll(double vertical,int width,int height){
-        if(!open)return false;
+    boolean release(){boolean consumed=captured;captured=false;dragging=false;return consumed;}
+    boolean scroll(double mx,double my,double vertical,int width,int height){
+        if(!contains(mx,my,width,height))return false;
         layout(width,height);
         if(vertical!=0)scroll=Math.max(0,Math.min(COUNT-rows,scroll+(vertical>0?-1:1)));
         return true;

@@ -28,6 +28,12 @@ public final class MapRayPickerTest{
         var known=new MapRayPicker(flat,.5,.5);
         known.face(r,0,0,0,32,0,32,0,0,32,32);
         check(known.result()!=null&&known.result().world().y()==70,"flat returns observed height");
+        check(known.result().completeSurface()&&known.result().surfaceY()==70&&"minecraft:plains".equals(known.result().biomeKey()),"exact observed biome and surface");
+        var e=Entry.leaf(new FeatureDictionary.Feature("minecraft:stone","minecraft:forest",FeatureDictionary.Terrain.ROCK),72,72,0,100,100,100);
+        var coarse=MapRaster.build(new WorldGeography.RenderPage(1,new Page(new Key(1,0,0),1,Map.of(0,new Entry(e.stats(),null)))));
+        var partial=new MapRayPicker(flat,.5,.5);
+        partial.face(coarse,0,0,0,64,0,64,0,0,32,32);
+        check(partial.result()!=null&&partial.result().lod()==1&&!partial.result().completeSurface()&&partial.result().biomeKey()==null&&partial.result().surfaceY()==72,"partial coarse surface has no fabricated biome");
         var tilted=new MapCamera(0,64,0,2,0,45);
         var s=tilted.project(new MapCamera.World(.5,69,1));
         var side=new MapRayPicker(tilted,s.x(),s.y());

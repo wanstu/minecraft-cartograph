@@ -2,7 +2,9 @@ package com.wanstu.cartograph.v4;
 
 /** Ray intersection against the same axis-aligned faces emitted by the map renderer. */
 public final class MapRayPicker {
-    public record Hit(MapCamera.World world,int lod,boolean side,double depth){}
+    public record Hit(MapCamera.World world,int lod,boolean side,double depth,float surfaceY,String biomeKey,boolean completeSurface){
+        public Hit(MapCamera.World world,int lod,boolean side,double depth){this(world,lod,side,depth,(float)world.y(),null,lod==0);}
+    }
     private final MapCamera.World start,dir;
     private final boolean raised;
     private Hit best;
@@ -55,7 +57,8 @@ public final class MapRayPicker {
         if(!raised){
             y=raster.surface(iz*32+ix);if(!Double.isFinite(y))return;
         }
-        best=new Hit(new MapCamera.World(x,y,z),raster.key().lod(),side,t);
+        int slot=iz*32+ix;
+        best=new Hit(new MapCamera.World(x,y,z),raster.key().lod(),side,t,raster.surface(slot),raster.biomeKey(slot),raster.completeSurface(slot));
     }
     public Hit result(){return best;}
 }

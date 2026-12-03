@@ -20,6 +20,7 @@ public final class MapRaster {
     private final long generation;
     private final int[][] pixels;
     private final float[] surface,ground;
+    private final String[] biomeKeys;
     private final byte[] coverage;
     private final BitSet completeGround,completeSurface;
     private final boolean empty;
@@ -27,8 +28,8 @@ public final class MapRaster {
     private final MapShorelines shorelines;
     private final MapLandforms landforms;
     private final float minSurface,maxSurface;
-    private MapRaster(Key key,long generation,int[][] pixels,float[] surface,float[] ground,byte[] coverage,BitSet completeGround,BitSet completeSurface,MapShorelines shorelines,MapLandforms landforms){
-        this.landforms=landforms;this.shorelines=shorelines;this.key=key;this.generation=generation;this.pixels=pixels;this.surface=surface;this.ground=ground;this.coverage=coverage;this.completeGround=completeGround;this.completeSurface=completeSurface;boolean any=false;for(byte b:coverage)if(b!=0){any=true;break;}empty=!any;relief=ReliefMesh.build(surface,coverage);
+    private MapRaster(Key key,long generation,int[][] pixels,float[] surface,float[] ground,String[] biomeKeys,byte[] coverage,BitSet completeGround,BitSet completeSurface,MapShorelines shorelines,MapLandforms landforms){
+        this.landforms=landforms;this.shorelines=shorelines;this.key=key;this.generation=generation;this.pixels=pixels;this.surface=surface;this.ground=ground;this.biomeKeys=biomeKeys;this.coverage=coverage;this.completeGround=completeGround;this.completeSurface=completeSurface;boolean any=false;for(byte b:coverage)if(b!=0){any=true;break;}empty=!any;relief=ReliefMesh.build(surface,coverage);
         float min=Float.POSITIVE_INFINITY,max=Float.NEGATIVE_INFINITY;
         for(int i=0;i<surface.length;i++)if(coverage[i]!=0&&Float.isFinite(surface[i])){min=Math.min(min,surface[i]);max=Math.max(max,surface[i]);}
         minSurface=min;maxSurface=max;
@@ -38,6 +39,8 @@ public final class MapRaster {
     public int argb(Style style,int slot){return pixels[style.ordinal()][slot];}
     public float surface(int slot){return surface[slot];}
     public float ground(int slot){return ground[slot];}
+    /** Only exact leaf pages have an observed biome identity. */
+    public String biomeKey(int slot){return biomeKeys==null?null:biomeKeys[slot];}
     public int coverage(int slot){return Byte.toUnsignedInt(coverage[slot]);}
     public boolean completeGround(int slot){return completeGround.get(slot);}
     public boolean completeSurface(int slot){return completeSurface.get(slot);}
@@ -51,12 +54,14 @@ public final class MapRaster {
     static MapRaster build(WorldGeography.RenderPage page){
         var source=page.data();int[][] pixels=new int[Style.values().length][N];
         float[] surface=new float[N],ground=new float[N];byte[] coverage=new byte[N],shore=new byte[N];BitSet completeGround=new BitSet(N),completeSurface=new BitSet(N);
+        String[] biomeKeys=source.key().lod()==0?new String[N]:null;
         Arrays.fill(surface,Float.NaN);Arrays.fill(ground,Float.NaN);
         long area=1L<<(2*source.key().lod());
         Aggregate previous=null;int previousSlot=-1;
         for(int i=0;i<N;i++){
             var e=source.entryAt(i);if(e==null)continue;
             var a=e.stats();
+            if(biomeKeys!=null&&e.feature()!=null)biomeKeys[i]=e.feature().biomeKey();
             // Exact immutable aggregate identity within this page proves
             // all palette inputs, coverage and heights identical. Spatial
             // relief, shore geometry and symbols are still built per page.
@@ -86,6 +91,6 @@ public final class MapRaster {
             int displayAlpha=source.key().lod()>=7?Math.max(96,alpha):alpha;
             MapStylePalette.color(pixels,i,displayAlpha,sat,a,histogram);
         }
-        return new MapRaster(source.key(),page.generation(),pixels,surface,ground,coverage,completeGround,completeSurface,MapShorelines.build(source.key(),shore),MapLandforms.build(source,ground,completeGround,shore));
+        return new MapRaster(source.key(),page.generation(),pixels,surface,ground,biomeKeys,coverage,completeGround,completeSurface,MapShorelines.build(source.key(),shore),MapLandforms.build(source,ground,completeGround,shore));
     }
 }

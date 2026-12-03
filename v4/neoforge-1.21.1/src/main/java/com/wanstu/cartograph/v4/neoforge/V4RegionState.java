@@ -20,7 +20,7 @@ final class V4RegionState {
     void tick(){
         if(pending==null||!pending.isDone())return;
         try{snapshot=pending.join();success=true;error=null;}
-        catch(CompletionException|CancellationException e){success=false;error="Region operation failed: "+e.getMessage();}
+        catch(CompletionException|CancellationException e){success=false;org.slf4j.LoggerFactory.getLogger("cartograph.v4.regions").warn("Region operation failed",e);error=net.minecraft.network.chat.Component.translatable("cartograph_v4.manager.region_error").getString();}
         finally{pending=null;completed++;}
     }
 }

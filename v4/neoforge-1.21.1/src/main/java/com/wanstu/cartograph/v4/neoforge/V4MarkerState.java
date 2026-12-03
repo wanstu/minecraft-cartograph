@@ -24,7 +24,7 @@ final class V4MarkerState {
         try{snapshot=pending.join();success=true;error=null;}
         catch(CompletionException|CancellationException e){
             success=false;Throwable cause=e.getCause()==null?e:e.getCause();
-            error=cause.getMessage()==null?"Marker IO failed":cause.getMessage();
+            org.slf4j.LoggerFactory.getLogger("cartograph.v4.markers").warn("Marker operation failed",cause);error=net.minecraft.network.chat.Component.translatable("cartograph_v4.manager.marker_error").getString();
         }finally{pending=null;completed++;}
     }
 }

@@ -34,7 +34,10 @@ final class V4MapScreen extends Screen {
     private MapViewport.Plan plan;
     private final MapProjection.MinimumScaleCache zoomLimit=new MapProjection.MinimumScaleCache();
     private int lastWidth,lastHeight;
-    private MapRayPicker.Hit picked;
+    private MapRayPicker.Hit picked,hoverHit;
+    private long hoverSampleTime;
+    private MapCamera hoverCamera;
+    private int hoverX,hoverY;
     private record DrawnMarker(Marker marker,int x,int y,int radius){}
     private final List<DrawnMarker> drawnMarkers=new ArrayList<>();
     private final MapLabelLayout labelLayout=new MapLabelLayout();
@@ -105,6 +108,7 @@ final class V4MapScreen extends Screen {
         graphics.flush();graphics.pose().pushPose();
         try{
             graphics.pose().scale((float)ui.scale(),(float)ui.scale(),1);
+            updateHover(mouseX,mouseY,mx,my,ui);
             drawHud(graphics,mx,my,ui.width(),ui.height());
             // Finish the HUD's deferred text before drawing opaque modal/popover backgrounds.
             session.icons.flush(graphics);graphics.flush();
@@ -192,6 +196,38 @@ final class V4MapScreen extends Screen {
         setCamera(camera.zoomAt(Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*factor)),new MapCamera.World(camera.x(),camera.y(),camera.z())));
     }
     private static void panel(GuiGraphics g,MapHudLayout.Rect r,int color){if(r.w()>0&&r.h()>0)g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),color);}
+    private boolean panelAt(double x,double y,MapDisplaySettings.Ui ui){
+        return displayPanel.contains(x,y,ui.width(),ui.height())||viewPanel.contains(x,y,ui.width(),ui.height())||layerPanel.contains(x,y,ui.width(),ui.height());
+    }
+    private void updateHover(int mx,int my,int ux,int uy,MapDisplaySettings.Ui ui){
+        if(mx<0||my<0||mx>=width||my>=height||hud().blocks(ux,uy)||panelAt(ux,uy,ui)||contextMenu.isOpen()){
+            hoverHit=null;hoverCamera=null;hoverSampleTime=0;hoverX=-1;hoverY=-1;return;
+        }
+        long now=System.nanoTime();
+        if(now-hoverSampleTime<100_000_000L){if(!camera.equals(hoverCamera))hoverHit=null;return;}
+        hoverSampleTime=now;hoverCamera=camera;hoverX=mx;hoverY=my;
+        hoverHit=session.pick(camera,mx-width/2.0,my-height/2.0);
+    }
+    private String hoverCoordinates(){
+        if(hoverHit==null){
+            if(hoverX>=0&&hoverY>=0&&camera.equals(hoverCamera)&&camera.elevationDegrees()==90){
+                var w=camera.atHeight(hoverX-width/2.0,hoverY-height/2.0,camera.y());
+                return tr("cursor_coords_unknown",(int)Math.floor(w.x()),(int)Math.floor(w.z()));
+            }
+            return tr("cursor_unknown");
+        }
+        var hit=hoverHit;var w=hit.world();
+        String y=Float.isFinite(hit.surfaceY())?Integer.toString((int)Math.floor(hit.surfaceY())):tr("unknown");
+        if(hit.lod()!=0||!hit.completeSurface())y="~"+y;
+        return tr("cursor_coords",(int)Math.floor(w.x()),y,(int)Math.floor(w.z()),1<<hit.lod());
+    }
+    private String hoverBiome(){
+        if(hoverHit==null||hoverHit.biomeKey()==null||hoverHit.biomeKey().isBlank())return tr("biome",tr("unknown"));
+        String key=hoverHit.biomeKey();
+        var id=net.minecraft.resources.ResourceLocation.tryParse(key);
+        String label=id==null?key:Component.translatableWithFallback("biome."+id.getNamespace()+"."+id.getPath().replace('/','.'),key).getString();
+        return tr("biome",label);
+    }
     private void drawHud(GuiGraphics g,int mx,int my,int width,int height){
         long hudStarted=frameTiming==null?0:System.nanoTime();
         var layout=hud();
@@ -203,7 +239,7 @@ final class V4MapScreen extends Screen {
             if(d.w()>0)panel(g,d,0xf3212e37);
         });
         int available=Math.max(1,width-38);
-        String coords=tr("center_coords",(int)Math.floor(camera.x()),(int)Math.floor(camera.z()));
+        String coords=hoverCoordinates();
         String style=tr("style."+session.style.name().toLowerCase(Locale.ROOT));
         String status=selectingRegion?tr(regionCorner==null?"first_corner":"second_corner"):
             session.markers.error!=null?session.markers.error:session.regions.error!=null?session.regions.error:
@@ -211,8 +247,8 @@ final class V4MapScreen extends Screen {
         // Batch glyph submissions only after opaque/translucent panels have
         // finished. Do not cross the toolbar icon shader or popover layers.
         g.drawManaged(()->{
-            g.drawString(font,font.plainSubstrByWidth("Cartograph  |  "+session.dimension,available),8,5,0xffecf2f5);
-            g.drawString(font,font.plainSubstrByWidth(coords+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"°",available),8,18,0xffbacbd4);
+            g.drawString(font,font.plainSubstrByWidth(coords,available),8,5,0xffecf2f5);
+            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"°",available),8,18,0xffbacbd4);
             if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,0xffc7d6df);
             if(d.w()>0){
                 String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
@@ -245,7 +281,7 @@ final class V4MapScreen extends Screen {
         }
         session.icons.flush(g);
         long hudIconsDone=frameTiming==null?0:System.nanoTime();
-        if(hovered!=null&&!layerPanel.isOpen()&&!viewPanel.isOpen()&&!contextMenu.isOpen()&&!displayPanel.isOpen()){
+        if(hovered!=null&&!contextMenu.isOpen()&&!panelAt(mx,my,ui())){
             String label=font.plainSubstrByWidth(tr(hovered.name().toLowerCase(Locale.ROOT)),Math.max(1,width-12));
             int w=font.width(label)+8,x=Math.max(0,Math.min(width-w,hoverRect.x()+hoverRect.w()+4)),y=Math.max(32,Math.min(height-35,hoverRect.y()));
             if(hoverRect.x()>width/2)x=Math.max(0,hoverRect.x()-w-4);
@@ -275,13 +311,13 @@ final class V4MapScreen extends Screen {
         }
     }
     private void drawStructures(GuiGraphics g){
-        if(!session.layers.structuresActive()){structureStatus="Structures off";return;}
+        if(!session.layers.structuresActive()){structureStatus=tr("structures_off");return;}
         boolean raised=camera.elevationDegrees()!=90;
         double minY=raised&&minecraft.level!=null?minecraft.level.getMinBuildHeight():camera.y();
         double maxY=raised&&minecraft.level!=null?minecraft.level.getMaxBuildHeight():camera.y();
         var bounds=StructureView.bounds(projection.bounds(width,height,minY,maxY));
         var result=session.structureView.tick(bounds,session.io.structureRevision(session.dimension),session.layers.categoryMask());
-        structureStatus=result.limited()?"Structure view limited; zoom in":session.structureView.error()!=null?session.structureView.error():session.structureView.busy()?"Structures loading":"Structures "+result.starts().size();
+        structureStatus=result.limited()?tr("structures_limited"):session.structureView.error()!=null?tr("structures_error"):session.structureView.busy()?tr("structures_loading"):tr("structures_count",result.starts().size());
         int displayed=0,size=session.display.markerSize(camera.pixelsPerBlock()),radius=session.display.markerRadius(camera.pixelsPerBlock());
         for(var start:result.starts()){
             double yAnchor=camera.y();
@@ -417,8 +453,8 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean mouseDragged(double mx,double my,int button,double dx,double dy){
         var ui=ui();double ux=ui.logical(dx),uy=ui.logical(dy);
-        if(contextMenu.drag()||displayPanel.drag(ux,uy,ui.width(),ui.height())||viewPanel.drag(ux,uy,ui.width(),ui.height())||layerPanel.drag(ux,uy,ui.width(),ui.height()))return true;
         if(button!=0)return super.mouseDragged(mx,my,button,dx,dy);
+        if(contextMenu.drag()||displayPanel.drag(ux,uy,ui.width(),ui.height())||viewPanel.drag(ux,uy,ui.width(),ui.height())||layerPanel.drag(ux,uy,ui.width(),ui.height()))return true;
         if(!gesture.canPan(button))return true;
         var p=camera.atHeight(-dx,-dy,camera.y());
         setCamera(new MapCamera(p.x(),camera.y(),p.z(),camera.pixelsPerBlock(),camera.yawDegrees(),camera.elevationDegrees()));
@@ -432,7 +468,8 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         var ui=ui();
-        if(displayPanel.isOpen()||contextMenu.scroll(vertical,ui.width(),ui.height())||viewPanel.scroll(vertical,ui.width(),ui.height())||layerPanel.scroll(vertical,ui.width(),ui.height())||hud().blocks(ui.logical(mx),ui.logical(my)))return true;
+        double ux=ui.logical(mx),uy=ui.logical(my);
+        if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.contains(ux,uy,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy))return true;
         double next=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*Math.pow(1.25,vertical)));
         var hit=session.pick(camera,mx-width/2.0,my-height/2.0);
         var anchor=hit==null?camera.atHeight(mx-width/2.0,my-height/2.0,camera.y()):hit.world();

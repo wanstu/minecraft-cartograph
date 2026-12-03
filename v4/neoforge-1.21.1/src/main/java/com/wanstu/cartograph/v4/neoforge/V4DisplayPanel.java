@@ -51,11 +51,13 @@ final class V4DisplayPanel {
             }else if(i==3)g.drawCenteredString(font,values[i],right-31,top+6,0xffb7dce9);
         }
     }
+    boolean contains(double mx,double my,int width,int height){return open&&layout(width,height).contains(mx,my);}
     boolean click(double mx,double my,int button,int width,int height){
         if(!open)return false;
-        captured=true;var r=layout(width,height);
-        if(!r.contains(mx,my)){close();return true;}
+        var r=layout(width,height);
+        if(!r.contains(mx,my))return false;
         if(button!=0)return true;
+        captured=true;
         if(my<r.y()+HEADER){if(mx>=r.x()+r.w()-24)close();else dragging=true;return true;}
         if(r.w()<120)return true;
         int row=(int)((my-r.y()-HEADER)/ROW),right=r.x()+r.w();
@@ -68,9 +70,9 @@ final class V4DisplayPanel {
         return true;
     }
     boolean drag(double dx,double dy,int width,int height){
-        if(!open&&!captured)return false;
+        if(!captured)return false;
         if(open&&dragging){x+=dx;y+=dy;layout(width,height);}
         return true;
     }
-    boolean release(){boolean consumed=open||captured;captured=false;dragging=false;return consumed;}
+    boolean release(){boolean consumed=captured;captured=false;dragging=false;return consumed;}
 }

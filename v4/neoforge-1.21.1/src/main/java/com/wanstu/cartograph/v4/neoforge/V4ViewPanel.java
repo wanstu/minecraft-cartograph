@@ -60,12 +60,14 @@ final class V4ViewPanel {
             g.fill(r.x()+r.w()-4,pos,r.x()+r.w()-1,pos+thumb,0xff7794a6);
         }
     }
+    boolean contains(double mx,double my,int width,int height){return open&&layout(width,height).bounds().contains(mx,my);}
     boolean click(double mx,double my,int button,int width,int height,boolean regionSelection,Consumer<Choice> apply){
         if(!open)return false;
-        captured=true;
+
         var l=layout(width,height);var r=l.bounds();
-        if(!r.contains(mx,my)){close();return true;}
+        if(!r.contains(mx,my))return false;
         if(button!=0)return true;
+        captured=true;
         if(my<r.y()+l.header()){
             if(mx>=r.x()+r.w()-22)close();else dragging=true;
             return true;
@@ -75,13 +77,13 @@ final class V4ViewPanel {
         return true;
     }
     boolean drag(double dx,double dy,int width,int height){
-        if(!open&&!captured)return false;
+        if(!captured)return false;
         if(open&&dragging){positioned=true;x+=dx;y+=dy;layout(width,height);}
         return true;
     }
-    boolean release(){boolean consumed=open||captured;captured=false;dragging=false;return consumed;}
-    boolean scroll(double vertical,int width,int height){
-        if(!open)return false;
+    boolean release(){boolean consumed=captured;captured=false;dragging=false;return consumed;}
+    boolean scroll(double mx,double my,double vertical,int width,int height){
+        if(!contains(mx,my,width,height))return false;
         if(vertical!=0){first+=vertical>0?-1:1;layout(width,height);}
         return true;
     }
