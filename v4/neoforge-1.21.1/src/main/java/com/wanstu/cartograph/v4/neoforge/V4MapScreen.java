@@ -459,14 +459,17 @@ final class V4MapScreen extends Screen {
         return new int[]{(int)Math.floor(clamp(w.x())),(int)Math.floor(clamp(w.z()))};
     }
     private void drawRegions(GuiGraphics g,int mx,int my){
-        if(camera.elevationDegrees()!=90)return;
+        boolean raised=camera.elevationDegrees()!=90;
         var snapshot=session.regions.snapshot;
-        boolean names=session.layers.visible(Layer.REGIONS),borders=session.layers.visible(Layer.REGION_BORDERS);
+        boolean names=session.layers.visible(Layer.REGIONS),borders=!raised&&session.layers.visible(Layer.REGION_BORDERS);
+        if(raised&&names)session.beginRegionLabels(camera);
         if((names||borders)&&snapshot!=null){
             if(borders&&(outlineSnapshot!=snapshot||outlineScale!=camera.pixelsPerBlock())){
                 outlineSnapshot=snapshot;outlineScale=camera.pixelsPerBlock();simplifiedOutlines.clear();
             }
-            var b=projection.bounds(width,height,camera.y(),camera.y());
+            double minY=raised&&minecraft.level!=null?minecraft.level.getMinBuildHeight():camera.y();
+            double maxY=raised&&minecraft.level!=null?minecraft.level.getMaxBuildHeight():camera.y();
+            var b=projection.bounds(width,height,minY,maxY);
             var visible=snapshot.active().stream().filter(r->r.intersects(b))
                 .sorted(Comparator.comparingLong(NamedRegion::area).reversed().thenComparing(NamedRegion::id)).limit(64).toList();
             for(var r:visible){
@@ -475,10 +478,21 @@ final class V4MapScreen extends Screen {
                     else drawRectangleBorder(g,r);
                 }
                 if(names){
-                    var p=projection.project(r.centerX(),camera.y(),r.centerZ());
+                    if(Math.max(r.maxX()-(double)r.minX()+1,r.maxZ()-(double)r.minZ()+1)*camera.pixelsPerBlock()<18)continue;
+                    double ax=r.centerX(),az=r.centerZ(),ay=camera.y();
+                    boolean approximate=false;
+                    if(raised){
+                        // The region is still a horizontal footprint. Label altitude
+                        // comes only from a complete, currently rendered surface cell.
+                        var sample=session.structureHeight(plan.lod(),(int)Math.floor(ax),(int)Math.floor(az));
+                        if(sample==null)continue;
+                        ay=sample.y();approximate=!sample.exact();
+                    }
+                    var p=projection.project(ax,ay,az);
                     double px=width/2.0+p.x(),py=height/2.0+p.y();
-                    if(px>=0&&px<width&&py>=0&&py<height&&Math.max(r.maxX()-(double)r.minX()+1,r.maxZ()-(double)r.minZ()+1)*camera.pixelsPerBlock()>=18)
-                        pendingLabels.add(new TextLabel(r.name(),(int)px,(int)py-4,0xff000000|r.color(),2));
+                    if(px<0||px>=width||py<0||py>=height)continue;
+                    if(raised&&!session.regionAnchorVisible(camera,ax,ay,az))continue;
+                    pendingLabels.add(new TextLabel((approximate?"~ ":"")+r.name(),(int)px,(int)py-4,0xff000000|r.color(),2));
                 }
             }
         }

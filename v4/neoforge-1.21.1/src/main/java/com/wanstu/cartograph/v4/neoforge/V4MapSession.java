@@ -395,6 +395,14 @@ final class V4MapSession implements AutoCloseable {
         if(lastRaised&&seamBuffer!=null)seamFaces((p,x0,y0,z0,x1,y1,z1,u0,v0,u1,v1,light)->picker.face(p.raster,x0,y0,z0,x1,y1,z1,u0,v0,u1,v1));
         return picker.result();
     }
+    private final ContourLabelVisibility regionVisibility=new ContourLabelVisibility();
+    void beginRegionLabels(MapCamera camera){
+        regionVisibility.begin(camera,List.of(drawnParts,seamWalls));
+    }
+    boolean regionAnchorVisible(MapCamera camera,double x,double y,double z){
+        var anchor=new ContourLabelVisibility.Anchor(x,y,z,0);
+        return regionVisibility.visible(anchor,a->contourAnchorVisible(camera,a));
+    }
     private boolean contourAnchorVisible(MapCamera camera,ContourLabelVisibility.Anchor anchor){
         if(!camera.equals(lastRenderedCamera))return false;
         var screen=camera.project(new MapCamera.World(anchor.x(),anchor.y(),anchor.z()));
@@ -476,7 +484,7 @@ final class V4MapSession implements AutoCloseable {
             drawnParts=List.copyOf(rendered);lastRenderedCamera=camera;
             exactPages=(int)drawnParts.stream().filter(p->p.target.equals(p.patch.source())).map(Part::target).distinct().count();
             fallbackPages=(int)drawnParts.stream().filter(p->!p.target.equals(p.patch.source())).map(Part::target).distinct().count();
-            if(raised&&layers.structuresActive()){
+            if(raised&&(layers.structuresActive()||layers.visible(MapLayers.Layer.REGIONS))){
                 if(!anchorDependencies.equals(drawnParts)){
                     var index=new HashMap<Key,List<Part>>();
                     for(var part:drawnParts)index.computeIfAbsent(part.target,k->new ArrayList<>(4)).add(part);
