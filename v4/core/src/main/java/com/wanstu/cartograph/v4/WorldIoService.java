@@ -359,6 +359,12 @@ public final class WorldIoService {
         });
         return result;
     }
+    /** Optional cursor detail: cancellable, read-only, no raster construction or capture. */
+    public CompletableFuture<MapCursorProbe.Observation> cursorPage(String dimension,Key key){
+        directory(dimension);Objects.requireNonNull(key);
+        if(key.lod()!=0)throw new IllegalArgumentException("Cursor requires L0");
+        return submitRead(()->new MapCursorProbe.Observation(open(dimension).world.read(key).data(),presentationChanges(dimension).sequence()));
+    }
     public CompletableFuture<WorldGeography.RenderPage> read(String dimension,Key key){
         directory(dimension);Objects.requireNonNull(key);
         return submit(()->open(dimension).world.read(key));

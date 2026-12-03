@@ -35,6 +35,8 @@ final class V4MapScreen extends Screen {
     private final MapProjection.MinimumScaleCache zoomLimit=new MapProjection.MinimumScaleCache();
     private int lastWidth,lastHeight;
     private MapRayPicker.Hit picked,hoverHit;
+    private final MapCursorProbe cursorProbe;
+    private MapCursorProbe.Detail hoverDetail;
     private long hoverSampleTime;
     private MapCamera hoverCamera;
     private int hoverX,hoverY;
@@ -47,7 +49,8 @@ final class V4MapScreen extends Screen {
     private boolean selectingRegion;
     private int[] regionCorner;
     V4MapScreen(V4MapSession session,double x,double z){
-        super(Component.literal("Cartograph V4"));this.session=session;layerPanel=new V4LayerPanel(session.layers);displayPanel=new V4DisplayPanel(session.display);
+        super(Component.literal("Cartograph V4"));this.session=session;
+        cursorProbe=new MapCursorProbe(session.io.presentationChanges(session.dimension),key->session.io.cursorPage(session.dimension,key));layerPanel=new V4LayerPanel(session.layers);displayPanel=new V4DisplayPanel(session.display);
         var player=net.minecraft.client.Minecraft.getInstance().player;
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
@@ -87,7 +90,7 @@ final class V4MapScreen extends Screen {
         }
         renderMap(graphics,mouseX,mouseY,partialTick);
     }
-    @Override public void removed(){if(frameTiming!=null)frameTiming.reset();super.removed();}
+    @Override public void removed(){cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
     private void renderMap(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         long frameStarted=frameTiming==null?0:System.nanoTime();
         updatePlan();long mapStarted=System.nanoTime();session.prepare(plan.keys());
@@ -201,14 +204,31 @@ final class V4MapScreen extends Screen {
     }
     private void updateHover(int mx,int my,int ux,int uy,MapDisplaySettings.Ui ui){
         if(mx<0||my<0||mx>=width||my>=height||hud().blocks(ux,uy)||panelAt(ux,uy,ui)||contextMenu.isOpen()){
-            hoverHit=null;hoverCamera=null;hoverSampleTime=0;hoverX=-1;hoverY=-1;return;
+            hoverHit=null;hoverDetail=null;hoverCamera=null;hoverSampleTime=0;hoverX=-1;hoverY=-1;cursorProbe.clear();return;
         }
         long now=System.nanoTime();
-        if(now-hoverSampleTime<100_000_000L){if(!camera.equals(hoverCamera))hoverHit=null;return;}
-        hoverSampleTime=now;hoverCamera=camera;hoverX=mx;hoverY=my;
-        hoverHit=session.pick(camera,mx-width/2.0,my-height/2.0);
+        boolean same=camera.equals(hoverCamera)&&hoverX==mx&&hoverY==my;
+        if(!same){hoverHit=null;hoverDetail=null;}
+        if(now-hoverSampleTime>=100_000_000L){
+            hoverSampleTime=now;hoverCamera=camera;hoverX=mx;hoverY=my;
+            hoverHit=session.pick(camera,mx-width/2.0,my-height/2.0);
+            same=true;
+        }
+        // Flat map: X/Z are exact geometry even before the next ray sample.
+        // Optional L0 read only after stationary hover; never requests world generation.
+        if(camera.elevationDegrees()==90){
+            var w=camera.atHeight(mx-width/2.0,my-height/2.0,camera.y());
+            if(same&&hoverHit!=null&&hoverHit.lod()!=0)
+                hoverDetail=cursorProbe.update((int)Math.floor(w.x()),(int)Math.floor(w.z()),now);
+            else if(hoverHit==null||hoverHit.lod()==0){cursorProbe.clear();hoverDetail=null;}
+        }else{cursorProbe.clear();hoverDetail=null;}
+        if(!same){hoverX=mx;hoverY=my;hoverCamera=camera;}
     }
     private String hoverCoordinates(){
+        if(hoverDetail!=null){
+            var w=camera.atHeight(hoverX-width/2.0,hoverY-height/2.0,camera.y());
+            return tr("cursor_coords",(int)Math.floor(w.x()),Integer.toString(hoverDetail.height()),(int)Math.floor(w.z()),1);
+        }
         if(hoverHit==null){
             if(hoverX>=0&&hoverY>=0&&camera.equals(hoverCamera)&&camera.elevationDegrees()==90){
                 var w=camera.atHeight(hoverX-width/2.0,hoverY-height/2.0,camera.y());
@@ -218,12 +238,12 @@ final class V4MapScreen extends Screen {
         }
         var hit=hoverHit;var w=hit.world();
         String y=Float.isFinite(hit.surfaceY())?Integer.toString((int)Math.floor(hit.surfaceY())):tr("unknown");
-        if(hit.lod()!=0||!hit.completeSurface())y="~"+y;
+        if(hit.lod()!=0||!hit.completeSurface()||hit.side())y="~"+y;
         return tr("cursor_coords",(int)Math.floor(w.x()),y,(int)Math.floor(w.z()),1<<hit.lod());
     }
     private String hoverBiome(){
-        if(hoverHit==null||hoverHit.biomeKey()==null||hoverHit.biomeKey().isBlank())return tr("biome",tr("unknown"));
-        String key=hoverHit.biomeKey();
+        String key=hoverDetail!=null?hoverDetail.biome():hoverHit==null?null:hoverHit.biomeKey();
+        if(key==null||key.isBlank())return tr("biome",tr("unknown"));
         var id=net.minecraft.resources.ResourceLocation.tryParse(key);
         String label=id==null?key:Component.translatableWithFallback("biome."+id.getNamespace()+"."+id.getPath().replace('/','.'),key).getString();
         return tr("biome",label);
