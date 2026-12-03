@@ -38,6 +38,17 @@ public final class MapStylePaletteTest {
         for(var style:new MapRaster.Style[]{MapRaster.Style.SATELLITE_ANCIENT,MapRaster.Style.HAND_MODERN,MapRaster.Style.HAND_ANCIENT,MapRaster.Style.HAND_ANIME}){
             int water=raster.argb(style,8);check(channel(water,0)>channel(water,16),"water retains blue hue");
         }
+        // The intended visual roles are explicit, rather than five near-identical tints.
+        int grassSlot=FeatureDictionary.Terrain.GRASS.ordinal(),forestSlot=FeatureDictionary.Terrain.FOREST.ordinal();
+        int rockSlot=FeatureDictionary.Terrain.ROCK.ordinal();
+        int survey=raster.argb(MapRaster.Style.HAND_MODERN,grassSlot),parchment=raster.argb(MapRaster.Style.HAND_ANCIENT,grassSlot),
+            anime=raster.argb(MapRaster.Style.HAND_ANIME,grassSlot);
+        check(channel(survey,8)>channel(survey,16),"modern hand green land");
+        check(channel(parchment,16)>channel(parchment,8),"ancient hand warm land");
+        check(channel(anime,8)>channel(survey,8),"anime brighter green");
+        int ancientForest=raster.argb(MapRaster.Style.HAND_ANCIENT,forestSlot),animeRock=raster.argb(MapRaster.Style.HAND_ANIME,rockSlot);
+        check(channel(ancientForest,16)>channel(ancientForest,0),"ancient olive forest");
+        check(channel(animeRock,0)>channel(animeRock,16),"anime violet rock");
         var grass=leaf(FeatureDictionary.Terrain.GRASS,64,0);
         var forest=leaf(FeatureDictionary.Terrain.FOREST,64,0);
         var mixed=Aggregate.merge(List.of(grass.stats(),grass.stats(),forest.stats(),forest.stats()));

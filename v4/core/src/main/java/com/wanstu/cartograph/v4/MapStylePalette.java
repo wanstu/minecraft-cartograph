@@ -8,10 +8,14 @@ import static com.wanstu.cartograph.v4.RegionPageStore.Aggregate;
 final class MapStylePalette {
     private static final int[][] COLORS={
         // OTHER, GRASS, FOREST, ROCK, SAND, WATER, SNOW, BUILT
-        {0xb1a58f,0xc6bb89,0x7c8964,0x9b9083,0xe5cfa7,0x6896a5,0xe9e3ce,0xad927b},
-        {0xb6b7aa,0xaac78b,0x68966d,0x9c9e99,0xe3d1a6,0x609dc6,0xeaf1f3,0xa89a8b},
-        {0xd1bfa1,0xcfc396,0x879265,0xb4a28a,0xe4cfaa,0x86a7b3,0xf0e5cc,0xb99c7e},
-        {0xb3aaa9,0xb1dc88,0x58aa77,0xb6a7c6,0xf4dba1,0x6fbcf0,0xf2f6ff,0xc79e8d}
+        // Ancient satellite: muted pigments, recognizable material texture.
+        {0xc1aa8c,0xc7b77c,0x7b8656,0xa49681,0xe7c998,0x658b9c,0xf0e6ce,0xa58468},
+        // Modern hand-drawn: clear survey-map terrain classes.
+        {0xbac3b6,0xa5cc8b,0x548e65,0xa0a7aa,0xe5d4ac,0x579bcb,0xe8f3f6,0xa78d7a},
+        // Ancient hand-drawn: ochre parchment, olive woodland, slate-blue water.
+        {0xd4bd97,0xdfc995,0x8c955c,0xb69e7c,0xefdbb0,0x8babb7,0xf7ead0,0xb48868},
+        // Anime hand-drawn: fresh spring green, violet stone and luminous cyan-blue.
+        {0xc6c1c7,0xb6e791,0x42a778,0xb4a5cf,0xf6dcac,0x75c8f2,0xf4f9ff,0xd1a2a4}
     };
     private MapStylePalette(){}
     static int rgb(int r,int g,int b){return r<<16|g<<8|b;}
@@ -40,7 +44,7 @@ final class MapStylePalette {
         // Ancient satellite retains material detail and mixes with terrain-specific ink/paper tones.
         // A water cell is never blended into a generic brown paper tint.
         int antique=weighted(COLORS[0],histogram,known);
-        pixels[1][slot]=alpha<<24|shade(mix(satellite,antique,.38),1-.23*wet*depth);
+        pixels[1][slot]=alpha<<24|shade(mix(satellite,antique,.48),1-.23*wet*depth);
         // Only valid ground for every known sample contributes coarse relief contrast. No neighbor reads,
         // no page-local normalization and no invented ridges in unknown areas.
         double roughness=a.groundCount()==known?Math.min(1,((long)a.maxGround()-a.minGround())/48.0):0;
@@ -48,8 +52,8 @@ final class MapStylePalette {
         double landRelief=roughness*(double)land/known*(1-wet);
         for(int i=1;i<COLORS.length;i++){
             int c=weighted(COLORS[i],histogram,known);
-            double contrast=switch(i){case 1->.09;case 2->.12;default->.07;};
-            double water=switch(i){case 1->.22;case 2->.18;default->.26;};
+            double contrast=switch(i){case 1->.13;case 2->.17;default->.10;};
+            double water=switch(i){case 1->.27;case 2->.20;default->.31;};
             pixels[i+1][slot]=alpha<<24|shade(c,1-water*wet*depth-contrast*landRelief);
         }
     }
