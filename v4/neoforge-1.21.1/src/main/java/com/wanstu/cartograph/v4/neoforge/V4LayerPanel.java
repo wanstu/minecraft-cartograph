@@ -1,6 +1,7 @@
 package com.wanstu.cartograph.v4.neoforge;
 
 import com.wanstu.cartograph.v4.MapLayers;
+import com.wanstu.cartograph.v4.MarkerStore;
 import com.wanstu.cartograph.v4.MapLayers.Layer;
 import com.wanstu.cartograph.v4.StructureCatalog;
 import net.minecraft.client.gui.Font;
@@ -9,9 +10,11 @@ import net.minecraft.network.chat.Component;
 
 /** Modal map-local layer popover; input is consumed before map interaction. */
 final class V4LayerPanel {
-    private static final int ROW=20,HEADER=24,COUNT=14;
+    private static final int ROW=20,HEADER=24,STRUCTURE_END=14;
     private static final Layer[] LAYERS=Layer.values();
     private static final StructureCatalog.Category[] CATEGORIES=StructureCatalog.Category.values();
+    private static final MarkerStore.Category[] MARKER_CATEGORIES=MarkerStore.Category.values();
+    private static final int COUNT=STRUCTURE_END+MARKER_CATEGORIES.length+2;
     private final MapLayers state;
     private boolean open,dragging,captured;
     private double positionX=34,positionY=38;
@@ -44,9 +47,13 @@ final class V4LayerPanel {
             String label;boolean selected;
             if(row<4){label=tr(LAYERS[row].name().toLowerCase(java.util.Locale.ROOT));selected=state.visible(LAYERS[row]);}
             else if(row<12){var category=CATEGORIES[row-4];label=tr("category."+category.name().toLowerCase(java.util.Locale.ROOT));selected=state.categoryVisible(category);}
-            else {label=tr(row==12?"all":"none");selected=false;}
-            int left=x+(row>=4&&row<12?16:7);
-            if(row<12){
+            else if(row<STRUCTURE_END){label=tr(row==12?"all":"none");selected=false;}
+            else if(row<COUNT-2){
+                var category=MARKER_CATEGORIES[row-STRUCTURE_END];
+                label=Component.translatable("cartograph_v4.layers.marker_category",Component.translatable("cartograph_v4.marker.category."+category.name().toLowerCase(java.util.Locale.ROOT))).getString();selected=state.markerCategoryVisible(category);
+            }else{label=tr(row==COUNT-2?"markers_all":"markers_none");selected=false;}
+            int left=x+((row>=4&&row<12||row>=STRUCTURE_END&&row<COUNT-2)?16:7);
+            if(row<12||row>=STRUCTURE_END&&row<COUNT-2){
                 g.renderOutline(left,top+5,10,10,0xff8296a4);
                 if(selected)g.fill(left+2,top+7,left+8,top+13,0xff86c7e6);
                 left+=15;
@@ -76,7 +83,9 @@ final class V4LayerPanel {
         int row=scroll+(int)(my-y-HEADER)/ROW;
         if(row<4)state.toggle(LAYERS[row]);
         else if(row<12)state.toggleCategory(CATEGORIES[row-4]);
-        else if(row<COUNT)state.setAllCategories(row==12);
+        else if(row<STRUCTURE_END)state.setAllCategories(row==12);
+        else if(row<COUNT-2)state.toggleMarkerCategory(MARKER_CATEGORIES[row-STRUCTURE_END]);
+        else if(row<COUNT)state.setAllMarkerCategories(row==COUNT-2);
         return true;
     }
     boolean drag(double dx,double dy,int width,int height){

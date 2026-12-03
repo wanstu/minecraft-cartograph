@@ -156,5 +156,18 @@
   "cartograph_v4.hud.cursor_coords": "Cursor X %s  Y %s  Z %s | %s block resolution",
   "cartograph_v4.hud.structures_count": "Structures %s",
   "cartograph_v4.hud.structures_off": "Structures off",
-  "cartograph_v4.hud.cursor_coords_unknown": "Cursor X %s  Y unknown  Z %s"
+  "cartograph_v4.hud.cursor_coords_unknown": "Cursor X %s  Y unknown  Z %s",
+  "cartograph_v4.marker.category.general": "Uncategorized",
+  "cartograph_v4.marker.category.settlement": "Settlement",
+  "cartograph_v4.marker.category.transport": "Transport",
+  "cartograph_v4.marker.category.resource": "Resources",
+  "cartograph_v4.marker.category.agriculture": "Agriculture",
+  "cartograph_v4.marker.category.landmark": "Landmark",
+  "cartograph_v4.marker.category.danger": "Danger",
+  "cartograph_v4.editor.category": "Category: %s",
+  "cartograph_v4.manager.category_filter": "Filter category: %s",
+  "cartograph_v4.manager.all_categories": "All categories",
+  "cartograph_v4.layers.marker_category": "Marker: %s",
+  "cartograph_v4.layers.markers_all": "Show all marker categories",
+  "cartograph_v4.layers.markers_none": "Hide all marker categories"
 }

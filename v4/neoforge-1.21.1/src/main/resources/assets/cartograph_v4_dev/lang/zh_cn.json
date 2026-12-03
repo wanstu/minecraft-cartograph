@@ -156,5 +156,18 @@
   "cartograph_v4.hud.cursor_coords": "光标 X %s  Y %s  Z %s | 精度 %s 格",
   "cartograph_v4.hud.structures_count": "结构 %s",
   "cartograph_v4.hud.structures_off": "结构已关闭",
-  "cartograph_v4.hud.cursor_coords_unknown": "光标 X %s  Y 未知  Z %s"
+  "cartograph_v4.hud.cursor_coords_unknown": "光标 X %s  Y 未知  Z %s",
+  "cartograph_v4.marker.category.general": "未分类",
+  "cartograph_v4.marker.category.settlement": "居民点",
+  "cartograph_v4.marker.category.transport": "交通运输",
+  "cartograph_v4.marker.category.resource": "资源矿产",
+  "cartograph_v4.marker.category.agriculture": "农业",
+  "cartograph_v4.marker.category.landmark": "地标",
+  "cartograph_v4.marker.category.danger": "危险",
+  "cartograph_v4.editor.category": "分类：%s",
+  "cartograph_v4.manager.category_filter": "筛选分类：%s",
+  "cartograph_v4.manager.all_categories": "全部分类",
+  "cartograph_v4.layers.marker_category": "标点：%s",
+  "cartograph_v4.layers.markers_all": "显示全部标点分类",
+  "cartograph_v4.layers.markers_none": "隐藏全部标点分类"
 }

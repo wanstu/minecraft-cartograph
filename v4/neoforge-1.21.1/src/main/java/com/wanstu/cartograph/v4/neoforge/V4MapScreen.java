@@ -319,6 +319,7 @@ final class V4MapScreen extends Screen {
         if(!session.layers.visible(Layer.MARKERS)||snapshot==null)return;
         int size=session.display.markerSize(camera.pixelsPerBlock()),radius=session.display.markerRadius(camera.pixelsPerBlock());
         for(Marker m:snapshot.active()){
+            if(!session.layers.markerVisible(m))continue;
             var p=projection.project(m.x()+.5,m.y()+1,m.z()+.5);
             int x=(int)Math.round(width/2.0+p.x()),y=(int)Math.round(height/2.0+p.y());
             if(drawnMarkers.size()>=128)break;

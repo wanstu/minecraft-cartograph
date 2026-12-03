@@ -13,18 +13,21 @@ final class V4MarkerEditor extends V4AnnotationPanel {
     private final boolean approximate;
     private EditBox name,description,x,y,z;
     private Icon icon;
+    private Category category;
     private int color;
     private static final int[] COLORS={0xffcc55,0xffffff,0x72b9e8,0x76c78a,0xec7373,0xc1a1ed};
     private boolean waiting,deleteConfirmation;
     private long receipt;
     private String error;
     V4MarkerEditor(V4MapScreen parent,V4MapSession session,Marker original,int x,int y,int z,boolean approximate){
-        super(parent,label(original==null?"new_marker":"edit_marker"),4);this.session=session;this.original=original;
+        super(parent,label(original==null?"new_marker":"edit_marker"),5);this.session=session;this.original=original;
         id=original==null?UUID.randomUUID():original.id();
         initialX=x;initialY=y;initialZ=z;this.approximate=approximate;
+        category=original==null?Category.GENERAL:original.category();
         icon=original==null?Icon.POINT:original.icon();color=original==null?COLORS[0]:original.color();
     }
     private Component iconLabel(){return Component.translatable("cartograph_v4.editor.icon",label("icon."+icon.name().toLowerCase(Locale.ROOT)));}
+    private Component categoryLabel(){return Component.translatable("cartograph_v4.editor.category",Component.translatable("cartograph_v4.marker.category."+category.name().toLowerCase(Locale.ROOT)));}
     private Component colorLabel(){return Component.translatable("cartograph_v4.editor.color",String.format("#%06X",color));}
     @Override void buildFields(){
         name=field(0,0,1,"name",80,name==null?(original==null?"":original.name()):name.getValue());
@@ -34,6 +37,7 @@ final class V4MarkerEditor extends V4AnnotationPanel {
         z=field(2,2,3,"z",12,z==null?Integer.toString(initialZ):z.getValue());
         button(3,0,2,iconLabel(),b->{icon=Icon.values()[(icon.ordinal()+1)%Icon.values().length];b.setMessage(iconLabel());});
         button(3,1,2,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
+        button(4,0,1,categoryLabel(),b->{category=Category.values()[(category.ordinal()+1)%Category.values().length];b.setMessage(categoryLabel());});
         int count=original==null?2:3;
         button(-1,0,count,label("save"),b->save());
         button(-1,1,count,label("cancel"),b->onClose());
@@ -41,7 +45,7 @@ final class V4MarkerEditor extends V4AnnotationPanel {
     }
     private void save(){
         if(waiting)return;
-        try{var m=new Marker(id,Integer.parseInt(x.getValue()),Integer.parseInt(y.getValue()),Integer.parseInt(z.getValue()),name.getValue(),description.getValue(),icon,color);
+        try{var m=new Marker(id,Integer.parseInt(x.getValue()),Integer.parseInt(y.getValue()),Integer.parseInt(z.getValue()),name.getValue(),description.getValue(),icon,color,category);
             submit(new Change(Action.UPSERT,id,m));}
         catch(IllegalArgumentException e){error=label("invalid_marker").getString();}
     }
