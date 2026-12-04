@@ -171,7 +171,7 @@
   "cartograph_v4.layers.markers_all": "显示全部标点分类",
   "cartograph_v4.layers.markers_none": "隐藏全部标点分类",
   "cartograph_v4.layers.region_borders": "区域边界",
-  "cartograph_v4.hud.polygon_draft": "右键加点 %s · 退格撤销 · 回车完成 · Esc 取消",
+  "cartograph_v4.hud.polygon_draft": "绘制区域 · %s 点 · 右键加点 / 左键拖顶点",
   "cartograph_v4.hud.polygon_limit": "最多 128 个顶点；退格撤销或回车完成",
   "cartograph_v4.hud.polygon_duplicate": "顶点重复，请选择其他位置",
   "cartograph_v4.hud.polygon_invalid": "边界无效：至少三个点且不可自相交；退格撤销",
@@ -302,12 +302,16 @@
   "cartograph_v4.categories.delete_confirm": "再次点击删除确认迁移（含回收站）",
   "cartograph_v4.categories.builtins_note": "内置分类与“未分类”不可删除。删除自定义分类前必须选择迁移目标。",
   "cartograph_v4.manager.unavailable": "当前操作不可用，请稍后重试",
-  "cartograph_v4.color.title": "选择标点颜色",
+  "cartograph_v4.color.title": "选择颜色",
   "cartograph_v4.color.hex": "RGB 十六进制颜色",
   "cartograph_v4.color.sample": "预览",
   "cartograph_v4.color.apply": "应用颜色",
   "cartograph_v4.color.cancel": "取消",
   "cartograph_v4.categories.choose": "选择分类",
   "cartograph_v4.categories.search": "搜索分类",
-  "cartograph_v4.categories.new_draft": "新建 / 取消修改"
+  "cartograph_v4.categories.new_draft": "新建 / 取消修改",
+  "cartograph_v4.editor.edit_vertices": "编辑顶点",
+  "cartograph_v4.hud.draft_remove": "删除顶点",
+  "cartograph_v4.hud.polygon_edit": "编辑边界 · %s 点 · 拖顶点 / 右键边插点",
+  "cartograph_v4.hud.polygon_edge_required": "请在已有边附近右键插入顶点"
 }

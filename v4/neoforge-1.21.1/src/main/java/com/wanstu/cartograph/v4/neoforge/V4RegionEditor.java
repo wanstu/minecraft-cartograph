@@ -24,7 +24,7 @@ final class V4RegionEditor extends V4AnnotationPanel{
         this(parent,state,original,x0,z0,x1,z1,original==null?null:original.polygon(),null,null,null);
     }
     V4RegionEditor(V4MapScreen parent,V4RegionState state,NamedRegion original,int x0,int z0,int x1,int z1,RegionPolygon polygon,String draftName,String draftDescription,Integer draftColor){
-        super(parent,label(original==null?"new_region":"edit_region"),polygon==null?5:4);
+        super(parent,label(original==null?"new_region":"edit_region"),polygon==null?6:4);
         this.state=state;this.original=original;this.polygon=polygon;this.draftName=draftName;this.draftDescription=draftDescription;
         id=original==null?UUID.randomUUID():original.id();bounds=new int[]{x0,z0,x1,z1};
         color=draftColor!=null?draftColor:original==null?COLORS[0]:original.color();
@@ -37,11 +37,23 @@ final class V4RegionEditor extends V4AnnotationPanel{
         if(polygon==null){
             for(int i=0;i<4;i++)coords[i]=field(2+i/2,i%2,2,labels[i],12,coords[i]==null?Integer.toString(bounds[i]):coords[i].getValue());
         }
-        button(polygon==null?4:2,polygon==null?1:0,polygon==null?2:1,polygon==null?label("redraw_boundary"):Component.translatable("cartograph_v4.editor.redraw_vertices",polygon.points().size()),b->{
+        int row=polygon==null?4:2;
+        button(row,0,2,label("edit_vertices"),b->{
+            try{
+                RegionPolygon current=polygon;
+                if(current==null){
+                    var rect=NamedRegion.between(id,Integer.parseInt(coords[0].getValue()),Integer.parseInt(coords[1].getValue()),Integer.parseInt(coords[2].getValue()),Integer.parseInt(coords[3].getValue()),"draft","",color);
+                    current=RegionDraft.fromRegion(rect).finish();
+                }
+                ((V4MapScreen)parent).editRegionBoundary(original,current,name.getValue(),description.getValue(),color,this);
+                minecraft.setScreen(parent);
+            }catch(IllegalArgumentException|ArithmeticException ex){error=label("invalid_region").getString();}
+        });
+        button(row,1,2,label("redraw_boundary"),b->{
             ((V4MapScreen)parent).redrawRegion(original,name.getValue(),description.getValue(),color,this);
             minecraft.setScreen(parent);
         });
-        button(polygon==null?4:3,0,polygon==null?2:1,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
+        button(row+1,0,1,colorLabel(),b->minecraft.setScreen(new V5ColorPicker(this,((V4MapScreen)parent)::displaySettings,color,value->color=value)));
         int count=original==null?2:3;
         button(-1,0,count,label("save"),b->save());
         button(-1,1,count,label("cancel"),b->onClose());

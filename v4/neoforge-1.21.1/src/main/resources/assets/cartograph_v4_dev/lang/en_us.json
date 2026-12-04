@@ -171,7 +171,7 @@
   "cartograph_v4.layers.markers_all": "Show all marker categories",
   "cartograph_v4.layers.markers_none": "Hide all marker categories",
   "cartograph_v4.layers.region_borders": "Region boundaries",
-  "cartograph_v4.hud.polygon_draft": "Right-click add (%s) | Backspace undo | Enter finish | Esc cancel",
+  "cartograph_v4.hud.polygon_draft": "Draft · %s vertices · right-click add / drag point",
   "cartograph_v4.hud.polygon_limit": "128 vertex limit; undo or finish",
   "cartograph_v4.hud.polygon_duplicate": "Duplicate vertex; choose another point",
   "cartograph_v4.hud.polygon_invalid": "Invalid boundary: at least 3 points, no crossings; undo",
@@ -302,12 +302,16 @@
   "cartograph_v4.categories.delete_confirm": "Click delete again to migrate all markers, including trash",
   "cartograph_v4.categories.builtins_note": "Built-in categories and Unclassified cannot be deleted. Choose a destination before deleting a custom category.",
   "cartograph_v4.manager.unavailable": "This operation is unavailable. Try again later.",
-  "cartograph_v4.color.title": "Choose marker color",
+  "cartograph_v4.color.title": "Choose color",
   "cartograph_v4.color.hex": "RGB hex color",
   "cartograph_v4.color.sample": "Preview",
   "cartograph_v4.color.apply": "Apply color",
   "cartograph_v4.color.cancel": "Cancel",
   "cartograph_v4.categories.choose": "Choose category",
   "cartograph_v4.categories.search": "Search categories",
-  "cartograph_v4.categories.new_draft": "New / cancel edit"
+  "cartograph_v4.categories.new_draft": "New / cancel edit",
+  "cartograph_v4.editor.edit_vertices": "Edit vertices",
+  "cartograph_v4.hud.draft_remove": "Remove point",
+  "cartograph_v4.hud.polygon_edit": "Edit · %s vertices · drag point / right-click edge",
+  "cartograph_v4.hud.polygon_edge_required": "Right-click near an existing edge to insert a vertex"
 }

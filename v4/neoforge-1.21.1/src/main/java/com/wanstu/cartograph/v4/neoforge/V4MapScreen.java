@@ -53,6 +53,9 @@ final class V4MapScreen extends Screen {
     private final Map<UUID,List<RegionPolygon.Point>> simplifiedOutlines=new HashMap<>();
     private boolean selectingRegion;
     private RegionDraft regionDraft;
+    private boolean editRegionBoundary;
+    private int selectedRegionVertex=-1,dragRegionVertex=-1;
+    private RegionPolygon.Point dragRegionPreview;
     private NamedRegion redrawOriginal;
     private String redrawName,redrawDescription,regionDraftError;
     private Integer redrawColor;
@@ -221,17 +224,17 @@ final class V4MapScreen extends Screen {
     }
     private static void panel(GuiGraphics g,MapHudLayout.Rect r,int color){if(r.w()>0&&r.h()>0)g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),color);}
     private List<RegionDraftControls.Button> draftControls(){
-        var u=ui();return selectingRegion?RegionDraftControls.layout(u.width(),u.height(),hud()):List.of();
+        var u=ui();return selectingRegion?RegionDraftControls.layout(u.width(),u.height(),hud(),true):List.of();
     }
     private boolean draftBlocks(double x,double y){return RegionDraftControls.at(draftControls(),x,y)!=null;}
     private void drawDraftControls(GuiGraphics g,int mx,int my){
         for(var button:draftControls()){
-            var r=button.bounds();boolean enabled=button.action()!=RegionDraftControls.Action.UNDO||regionDraft.size()>0;
-            boolean hover=r.contains(mx,my);
-            panel(g,r,enabled&&hover?0xff405d6c:0xff202932);
-            g.renderOutline(r.x(),r.y(),r.w(),r.h(),0xff708795);
-            String label=tr("draft_"+button.action().name().toLowerCase(Locale.ROOT));
-            g.drawCenteredString(font,font.plainSubstrByWidth(label,Math.max(1,r.w()-6)),r.x()+r.w()/2,r.y()+7,enabled?0xffeef4f7:0xff81929c);
+            var r=button.bounds();boolean enabled=switch(button.action()){
+                case UNDO->regionDraft.canUndo();case REMOVE->selectedRegionVertex>=0;case FINISH->regionDraft.size()>=3;case CANCEL->true;
+            };
+            V5MapChrome.button(g,r,enabled,r.contains(mx,my));
+            String label=font.plainSubstrByWidth(tr("draft_"+button.action().name().toLowerCase(Locale.ROOT)),Math.max(1,r.w()-6));
+            g.drawString(font,label,r.x()+(r.w()-font.width(label))/2,r.y()+7,V5MapChrome.color(enabled?MapUiPalette.Role.TEXT:MapUiPalette.Role.DISABLED),false);
         }
     }
     private boolean panelAt(double x,double y,MapDisplaySettings.Ui ui){
@@ -287,7 +290,7 @@ final class V4MapScreen extends Screen {
         long hudStarted=frameTiming==null?0:System.nanoTime();
         var layout=hud();var d=layout.debug();
         String style=tr("style."+session.style.name().toLowerCase(Locale.ROOT));
-        String status=selectingRegion?(regionDraftError==null?tr("polygon_draft",regionDraft.size()):regionDraftError):
+        String status=selectingRegion?(regionDraftError==null?tr(editRegionBoundary?"polygon_edit":"polygon_draft",regionDraft.size()):regionDraftError):
             session.markers.error!=null?session.markers.error:session.regions.error!=null?session.regions.error:
             session.markers.busy()||session.regions.busy()?tr("loading"):plan.lod()>=7?tr("overview_hint"):"";
         var chrome=V5MapChrome.colors(V4UiTheme.current());
@@ -446,23 +449,43 @@ final class V4MapScreen extends Screen {
         });
     }
     void beginRegion(){
-        clearRegionDraft();selectingRegion=true;regionDraft=new RegionDraft();
+        clearRegionDraft();selectingRegion=true;regionDraft=new RegionDraft();setToolMenu(false);
         layerPanel.close();viewPanel.close();displayPanel.close();contextMenu.close();gesture.cancel();orbit.cancel();
         setCamera(camera.withAngles(camera.yawDegrees(),90));
     }
     void redrawRegion(NamedRegion original,String name,String description,int color,V4RegionEditor returnEditor){
         beginRegion();redrawOriginal=original;redrawName=name;redrawDescription=description;redrawColor=color;redrawReturn=returnEditor;
     }
+    void editRegionBoundary(NamedRegion original,RegionPolygon polygon,String name,String description,int color,V4RegionEditor returnEditor){
+        // Validate before entering draft mode. Legacy rectangles use inclusive block extents.
+        var initial=polygon!=null?new RegionDraft(polygon.points()):RegionDraft.fromRegion(original);
+        redrawRegion(original,name,description,color,returnEditor);
+        regionDraft=initial;editRegionBoundary=true;
+        var p=initial.finish();
+        setCamera(new MapCamera(p.centerX(),camera.y(),p.centerZ(),
+            Math.max(minScale(),Math.min(camera.pixelsPerBlock(),Math.min(width,height)*.65/Math.max(1,Math.max(p.maxX()-(double)p.minX(),p.maxZ()-(double)p.minZ())))),
+            camera.yawDegrees(),90));
+    }
+    private void undoRegionEdit(){regionDraft.undo();selectedRegionVertex=-1;dragRegionVertex=-1;dragRegionPreview=null;regionDraftError=null;}
+    private void removeRegionVertex(){
+        if(selectedRegionVertex>=0&&regionDraft.remove(selectedRegionVertex)){selectedRegionVertex=-1;regionDraftError=null;}
+    }
+    private int regionVertexAt(double mx,double my){
+        return RegionDraftHit.vertex(regionDraft.points(),camera,mx-width/2.0,my-height/2.0,Math.max(6,ui().scale()*5));
+    }
     private void clearRegionDraft(){
-        selectingRegion=false;regionDraft=null;redrawOriginal=null;redrawName=null;redrawDescription=null;redrawColor=null;redrawReturn=null;regionDraftError=null;
+        selectingRegion=false;regionDraft=null;editRegionBoundary=false;selectedRegionVertex=-1;dragRegionVertex=-1;dragRegionPreview=null;redrawOriginal=null;redrawName=null;redrawDescription=null;redrawColor=null;redrawReturn=null;regionDraftError=null;
     }
     private void cancelRegionDraft(){
         var back=redrawReturn;clearRegionDraft();
         if(back!=null)minecraft.setScreen(back);
     }
     private void addRegionPoint(int x,int z){
-        var result=regionDraft.add(new RegionPolygon.Point(x,z));
-        regionDraftError=result==RegionDraft.Result.ADDED?null:tr(result==RegionDraft.Result.LIMIT?"polygon_limit":"polygon_duplicate");
+        var result=regionDraft.add(new RegionPolygon.Point(x,z));regionEditResult(result);
+        if(result==RegionDraft.Result.ADDED)selectedRegionVertex=regionDraft.size()-1;
+    }
+    private void regionEditResult(RegionDraft.Result result){
+        regionDraftError=switch(result){case ADDED,UNCHANGED->null;case LIMIT->tr("polygon_limit");case DUPLICATE->tr("polygon_duplicate");};
     }
     private void finishRegionDraft(){
         if(session.regions.busy()||session.regions.snapshot==null){regionDraftError=tr("loading");return;}
@@ -492,6 +515,7 @@ final class V4MapScreen extends Screen {
             var visible=snapshot.active().stream().filter(r->r.intersects(b))
                 .sorted(Comparator.comparingLong(NamedRegion::area).reversed().thenComparing(NamedRegion::id)).limit(64).toList();
             for(var r:visible){
+                if(selectingRegion&&redrawOriginal!=null&&r.id().equals(redrawOriginal.id()))continue;
                 if(borders){
                     if(r.polygon()!=null)drawOutline(g,simplifiedOutlines.computeIfAbsent(r.id(),id->RegionOutline.simplify(r.polygon().points(),outlineScale)),true,r.color(),false);
                     else drawRectangleBorder(g,r);
@@ -516,11 +540,17 @@ final class V4MapScreen extends Screen {
             }
         }
         if(selectingRegion){
-            var points=regionDraft.points();
+            var points=new ArrayList<>(regionDraft.points());
+            if(dragRegionVertex>=0&&dragRegionPreview!=null)points.set(dragRegionVertex,dragRegionPreview);
             int color=redrawColor==null?0xffcc55:redrawColor;
-            drawOutline(g,points,false,color,true);
+            drawOutline(g,points,editRegionBoundary,color,true);
+            if(selectedRegionVertex>=0&&selectedRegionVertex<points.size()){
+                var p=points.get(selectedRegionVertex);var v=projection.project(p.x(),camera.y(),p.z());
+                int x=(int)Math.round(width/2.0+v.x()),y=(int)Math.round(height/2.0+v.y());
+                if(x>=0&&x<width&&y>=0&&y<height)g.renderOutline(x-5,y-5,11,11,0xffFFFFFF);
+            }
             var u=ui();
-            if(!points.isEmpty()&&mx>=0&&mx<width&&my>=0&&my<height&&!hud().blocks(u.logical(mx),u.logical(my))&&!panelAt(u.logical(mx),u.logical(my),u)&&!draftBlocks(u.logical(mx),u.logical(my))){
+            if(!editRegionBoundary&&dragRegionVertex<0&&!points.isEmpty()&&mx>=0&&mx<width&&my>=0&&my<height&&!hud().blocks(u.logical(mx),u.logical(my))&&!panelAt(u.logical(mx),u.logical(my),u)&&!draftBlocks(u.logical(mx),u.logical(my))){
                 var end=blockAt(mx,my);
                 drawEdge(g,points.getLast().x(),points.getLast().z(),end[0],end[1],0x99000000|color);
                 if(points.size()>=2)drawEdge(g,end[0],end[1],points.getFirst().x(),points.getFirst().z(),0x55000000|color);
@@ -557,6 +587,7 @@ final class V4MapScreen extends Screen {
     @Override public boolean mouseClicked(double mx,double my,int button){
         // Middle button is unbound, including while another gesture is held.
         if(button!=0&&button!=1)return super.mouseClicked(mx,my,button);
+        if(dragRegionVertex>=0)return true;
         orbit.cancel();gesture.cancel();
         var ui=ui();double ux=ui.logical(mx),uy=ui.logical(my);
         if(contextMenu.click(ux,uy,button,ui.width(),ui.height(),this::applyContext))return true;
@@ -565,7 +596,8 @@ final class V4MapScreen extends Screen {
         var draftAction=RegionDraftControls.at(draftControls(),ux,uy);
         if(draftAction!=null){
             if(button==0)switch(draftAction){
-                case UNDO->{regionDraft.undo();regionDraftError=null;}
+                case UNDO->undoRegionEdit();
+                case REMOVE->removeRegionVertex();
                 case FINISH->finishRegionDraft();
                 case CANCEL->cancelRegionDraft();
             }
@@ -580,6 +612,10 @@ final class V4MapScreen extends Screen {
         if(hud().blocks(ux,uy))return true;
         if(toolMenuOpen){setToolMenu(false);return true;}
         if(button==0){
+            if(selectingRegion&&!hasControlDown()){
+                selectedRegionVertex=regionVertexAt(mx,my);
+                if(selectedRegionVertex>=0){dragRegionVertex=selectedRegionVertex;dragRegionPreview=regionDraft.points().get(selectedRegionVertex);return true;}
+            }
             if(hasControlDown()){if(!selectingRegion)orbit.press(true,button,centerPivot());}
             else gesture.press(true,button);
             return true;
@@ -587,7 +623,15 @@ final class V4MapScreen extends Screen {
         if(button!=1)return super.mouseClicked(mx,my,button);
         if(selectingRegion){
             if(camera.elevationDegrees()!=90||session.regions.busy()||session.regions.snapshot==null)return true;
-            int[] end=blockAt(mx,my);addRegionPoint(end[0],end[1]);return true;
+            int[] end=blockAt(mx,my);
+            if(editRegionBoundary){
+                int vertex=regionVertexAt(mx,my);
+                if(vertex>=0){selectedRegionVertex=vertex;return true;}
+                int insertion=RegionDraftHit.edge(regionDraft.points(),camera,mx-width/2.0,my-height/2.0,Math.max(8,ui.scale()*6));
+                if(insertion<0){regionDraftError=tr("polygon_edge_required");return true;}
+                var result=regionDraft.insert(insertion,new RegionPolygon.Point(end[0],end[1]));regionEditResult(result);
+                if(result==RegionDraft.Result.ADDED)selectedRegionVertex=insertion;
+            }else addRegionPoint(end[0],end[1]);return true;
         }
         Marker marker=null;
         if(session.markers.snapshot!=null&&!session.markers.busy()&&camera.equals(lastCamera)&&width==lastWidth&&height==lastHeight)
@@ -617,6 +661,9 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean mouseDragged(double mx,double my,int button,double dx,double dy){
         var ui=ui();double ux=ui.logical(dx),uy=ui.logical(dy);
+        if(button==0&&selectingRegion&&dragRegionVertex>=0){
+            int[] at=blockAt(mx,my);dragRegionPreview=new RegionPolygon.Point(at[0],at[1]);return true;
+        }
         if(button==0&&orbit.active()){
             if(!selectingRegion)setCamera(orbit.drag(camera,button,dx,dy));
             return true;
@@ -630,12 +677,17 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean mouseReleased(double mx,double my,int button){
         gesture.release(button);orbit.release(button);
+        if(button==0&&selectingRegion&&dragRegionVertex>=0){
+            if(dragRegionPreview!=null)regionEditResult(regionDraft.move(dragRegionVertex,dragRegionPreview));
+            dragRegionVertex=-1;dragRegionPreview=null;return true;
+        }
         if(button!=0){if(button==1&&contextMenu.release())return true;return super.mouseReleased(mx,my,button);}
         boolean contextRelease=contextMenu.release(),viewRelease=viewPanel.release(),layerRelease=layerPanel.release(),displayRelease=displayPanel.release();
         if(contextRelease||viewRelease||layerRelease||displayRelease)return true;
         return super.mouseReleased(mx,my,button);
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
+        if(dragRegionVertex>=0)return true;
         orbit.cancel();var ui=ui();
         double ux=ui.logical(mx),uy=ui.logical(my);
         if(toolMenuOpen){if(!hud().blocks(ux,uy))setToolMenu(false);return true;}
@@ -658,7 +710,8 @@ final class V4MapScreen extends Screen {
         if(selectingRegion){
             if(key==GLFW.GLFW_KEY_ESCAPE){cancelRegionDraft();return true;}
             if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER){finishRegionDraft();return true;}
-            if(key==GLFW.GLFW_KEY_BACKSPACE){regionDraft.undo();regionDraftError=null;return true;}
+            if(key==GLFW.GLFW_KEY_BACKSPACE||(key==GLFW.GLFW_KEY_Z&&hasControlDown())){undoRegionEdit();return true;}
+            if(key==GLFW.GLFW_KEY_DELETE){removeRegionVertex();return true;}
             if(key==GLFW.GLFW_KEY_G||key==GLFW.GLFW_KEY_B||key==GLFW.GLFW_KEY_M)return true;
         }
         if(selectingRegion&&key==GLFW.GLFW_KEY_T)return true;
