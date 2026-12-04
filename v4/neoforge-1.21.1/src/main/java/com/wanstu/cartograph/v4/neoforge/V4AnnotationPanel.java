@@ -1,6 +1,7 @@
 package com.wanstu.cartograph.v4.neoforge;
 
 import com.wanstu.cartograph.v4.MapContextLayout;
+import com.wanstu.cartograph.v4.MapUiPalette;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.Screen;
@@ -38,7 +39,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         items.add(new Item(addRenderableWidget(f),row,col,cols,key));return f;
     }
     final Button button(int row,int col,int cols,Component name,Button.OnPress press){
-        var b=addRenderableWidget(Button.builder(name,press).bounds(0,0,1,20).build());
+        var b=addRenderableWidget(new V4UiButton(0,0,1,20,name,press));
         items.add(new Item(b,row,col,cols,null));return b;
     }
     private void place(){
@@ -86,18 +87,18 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     @Override protected void renderUi(GuiGraphics g,int mx,int my,float partial){
         if(lastWaiting!=waiting())place();
         var r=layout.bounds();
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),0xff202932);
-        g.renderOutline(r.x(),r.y(),r.w(),r.h(),0xff708795);
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+layout.header(),0xff354653);
-        if(layout.header()>=15&&r.w()>=32)g.drawString(font,font.plainSubstrByWidth(title.getString(),Math.max(1,r.w()-12)),r.x()+6,r.y()+7,0xffeef4f7);
+        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),MapUiPalette.PANEL);
+        g.renderOutline(r.x(),r.y(),r.w(),r.h(),MapUiPalette.BORDER);
+        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+layout.header(),MapUiPalette.HEADER);
+        if(layout.header()>=15&&r.w()>=32)g.drawString(font,font.plainSubstrByWidth(title.getString(),Math.max(1,r.w()-12)),r.x()+6,r.y()+7,MapUiPalette.TEXT);
         for(var item:items)if(item.label()!=null&&item.widget().visible)
-            g.drawString(font,font.plainSubstrByWidth(label(item.label()).getString(),item.widget().getWidth()),item.widget().getX(),item.widget().getY()-10,0xffc1cad0);
+            g.drawString(font,font.plainSubstrByWidth(label(item.label()).getString(),item.widget().getWidth()),item.widget().getX(),item.widget().getY()-10,MapUiPalette.MUTED);
         g.flush(); // panel background and labels precede native widget sprites
         super.renderUi(g,mx,my,partial);
         if(layout.footer()>=38){
             String msg=status();
             if(layout.rows()<rowCount&&!waiting())msg=msg.isEmpty()?label("scroll").getString():msg+" · "+label("scroll").getString();
-            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?0xffff9999:0xffb7cbd6);
+            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?MapUiPalette.ERROR:MapUiPalette.MUTED);
         }
     }
 }

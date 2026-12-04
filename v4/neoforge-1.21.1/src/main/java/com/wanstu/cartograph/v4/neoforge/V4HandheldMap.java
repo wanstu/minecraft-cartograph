@@ -39,7 +39,7 @@ final class V4HandheldMap {
         if(next<0){
             // Outside the purchased pages show only a message, not unexplored geography.
             var message=Component.translatable("cartograph_v4.book.outside");
-            g.drawString(mc.font,message,Math.max(4,w-8-mc.font.width(message)),y,0xffecdcb8,true);
+            g.drawString(mc.font,message,Math.max(4,w-8-mc.font.width(message)),y,MapUiPalette.TEXT,true);
             if(active)session.pages.suspend();
             reset();return;
         }
@@ -48,8 +48,8 @@ final class V4HandheldMap {
         }
         var b=MapBookPageLayout.bounds(ox,oz,page);
         var camera=new MapCamera(b.minX()+64.,64,b.minZ()+64.,side/128.,0,90);
-        g.fill(x-2,y-2,x+side+2,y+side+2,0xffbba681);
-        g.fill(x,y,x+side,y+side,0xff34393d);
+        g.fill(x-2,y-2,x+side+2,y+side+2,MapUiPalette.PAPER_FRAME);
+        g.fill(x,y,x+side,y+side,MapUiPalette.PANEL);
         session.prepareBook(keys,MapBookData.colorMask(book,page));
         g.flush();g.enableScissor(x,y,x+side,y+side);g.pose().pushPose();
         try{
@@ -69,7 +69,7 @@ final class V4HandheldMap {
             }
         }
         V4BookPosition.draw(g,book,mc.player,b,x,y,side);
-        g.drawCenteredString(mc.font,Component.translatable("cartograph_v4.book.page",page+1,MapBookData.pages(book)),x+side/2,y+side+4,0xffecdcb8);
+        g.drawCenteredString(mc.font,Component.translatable("cartograph_v4.book.page",page+1,MapBookData.pages(book)),x+side/2,y+side+4,MapUiPalette.TEXT);
         active=true;draws++;
     }
 }

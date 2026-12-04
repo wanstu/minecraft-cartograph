@@ -287,7 +287,7 @@ final class V4MapScreen extends Screen {
         // The three panel bounds are disjoint in normal layouts; on tiny
         // layouts debug is disabled. Keep their original rectangle order.
         g.drawManaged(()->{
-            panel(g,layout.header(),0xef192329);panel(g,layout.status(),0xe9192329);
+            panel(g,layout.header(),MapUiPalette.HEADER);panel(g,layout.status(),MapUiPalette.PANEL);
             if(d.w()>0)panel(g,d,0xf3212e37);
         });
         int available=Math.max(1,width-38);
@@ -299,9 +299,9 @@ final class V4MapScreen extends Screen {
         // Batch glyph submissions only after opaque/translucent panels have
         // finished. Do not cross the toolbar icon shader or popover layers.
         g.drawManaged(()->{
-            g.drawString(font,font.plainSubstrByWidth(coords,available),8,5,0xffecf2f5);
-            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"° / "+(int)camera.yawDegrees()+"°",available),8,18,0xffbacbd4);
-            if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,0xffc7d6df);
+            g.drawString(font,font.plainSubstrByWidth(coords,available),8,5,MapUiPalette.TEXT);
+            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"° / "+(int)camera.yawDegrees()+"°",available),8,18,MapUiPalette.MUTED);
+            if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,MapUiPalette.MUTED);
             if(d.w()>0){
                 String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
                     "Draw "+session.drawCalls()+" | quads "+session.quads(),
@@ -320,15 +320,15 @@ final class V4MapScreen extends Screen {
             for(var control:layout.controls()){
                 var r=control.bounds();boolean hover=r.contains(mx,my);
                 boolean active=control.action()==Action.LAYERS&&layerPanel.isOpen()||control.action()==Action.VIEW&&viewPanel.isOpen()||control.action()==Action.SETTINGS&&displayPanel.isOpen()||control.action()==Action.DIAGNOSTICS&&diagnostics;
-                panel(g,r,active?0xff405a69:hover?0xff374954:0xeb202e37);
-                g.renderOutline(r.x(),r.y(),r.w(),r.h(),0xff627b8a);
+                panel(g,r,active?MapUiPalette.SELECTED:hover?MapUiPalette.HOVER:MapUiPalette.CONTROL);
+                g.renderOutline(r.x(),r.y(),r.w(),r.h(),MapUiPalette.BORDER);
             }
         });
         long hudControlsDone=frameTiming==null?0:System.nanoTime();
         Action hovered=null;MapHudLayout.Rect hoverRect=null;
         for(var control:layout.controls()){
             var r=control.bounds();
-            session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(16,r.w()-4)),0xffe4eef4);
+            session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(16,r.w()-4)),MapUiPalette.TEXT);
             if(r.contains(mx,my)){hovered=control.action();hoverRect=r;}
         }
         session.icons.flush(g);
@@ -337,7 +337,7 @@ final class V4MapScreen extends Screen {
             String label=font.plainSubstrByWidth(tr(hovered.name().toLowerCase(Locale.ROOT)),Math.max(1,width-12));
             int w=font.width(label)+8,x=Math.max(0,Math.min(width-w,hoverRect.x()+hoverRect.w()+4)),y=Math.max(32,Math.min(height-35,hoverRect.y()));
             if(hoverRect.x()>width/2)x=Math.max(0,hoverRect.x()-w-4);
-            g.fill(x,y,x+w,y+15,0xff182229);g.drawString(font,label,x+4,y+4,0xffe4eef4);
+            g.fill(x,y,x+w,y+15,MapUiPalette.PANEL);g.drawString(font,label,x+4,y+4,MapUiPalette.TEXT);
         }
         if(frameTiming!=null){
             hudTextNanos=hudTextDone-hudStarted;hudControlsNanos=hudControlsDone-hudTextDone;

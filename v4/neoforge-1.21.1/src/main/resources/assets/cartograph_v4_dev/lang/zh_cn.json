@@ -227,5 +227,8 @@
   "cartograph_v4.editor.book_glow_cost": "荧光消耗倍率",
   "cartograph_v4.book.create_normal": "创建普通标点（免费）",
   "cartograph_v4.book.create_glow": "创建发光标点（消耗 %s 单位）",
-  "cartograph_v4.book.glow_create_fallback": "标点已保存为普通标点，地图册或荧光墨水状态已变化，未扣除荧光墨水。"
+  "cartograph_v4.book.glow_create_fallback": "标点已保存为普通标点，地图册或荧光墨水状态已变化，未扣除荧光墨水。",
+  "cartograph_v4.book.ui_ink": "墨水：%s",
+  "cartograph_v4.book.ui_pigment": "颜料：%s",
+  "cartograph_v4.book.ui_glow": "荧光墨水：%s"
 }
