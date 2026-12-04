@@ -242,8 +242,7 @@
   "cartograph_v4.hud.precision": "精度：%s 格",
   "cartograph_v4.hud.world_map": "世界地图",
   "cartograph_v4.hud.exit_map": "退出地图",
-  "cartograph_v4.hud.locate": "回到玩家"
-,
+  "cartograph_v4.hud.locate": "回到玩家",
   "cartograph_v4.editor.icon.target": "目标",
   "cartograph_v4.editor.icon.star": "星标",
   "cartograph_v4.editor.icon.map": "地图",
@@ -290,5 +289,22 @@
   "cartograph_v4.icons.all": "全部图标",
   "cartograph_v4.icons.empty": "没有匹配的图标",
   "cartograph_v4.icons.choose": "确认选择",
-  "cartograph_v4.icons.preview": "预览：%s"
+  "cartograph_v4.icons.preview": "预览：%s",
+  "cartograph_v4.categories.title": "自定义分类管理",
+  "cartograph_v4.categories.name": "分类名称（最多 32 字）",
+  "cartograph_v4.categories.add": "新增分类",
+  "cartograph_v4.categories.rename_save": "保存分类修改",
+  "cartograph_v4.categories.migrate_to": "删除后迁移标点至：%s",
+  "cartograph_v4.categories.edit": "重命名",
+  "cartograph_v4.categories.manage": "分类管理",
+  "cartograph_v4.categories.invalid": "名称无效：不能为空、不能重复，最多 32 个字符",
+  "cartograph_v4.categories.choose_target": "请选择不同的迁移目标",
+  "cartograph_v4.categories.delete_confirm": "再次点击确认删除；该分类的活动标点和回收站标点都会迁移",
+  "cartograph_v4.categories.builtins_note": "内置分类与“未分类”不可删除。删除自定义分类前必须选择迁移目标。",
+  "cartograph_v4.manager.unavailable": "当前操作不可用，请稍后重试",
+  "cartograph_v4.color.title": "选择标点颜色",
+  "cartograph_v4.color.hex": "RGB 十六进制颜色",
+  "cartograph_v4.color.sample": "预览",
+  "cartograph_v4.color.apply": "应用颜色",
+  "cartograph_v4.color.cancel": "取消"
 }

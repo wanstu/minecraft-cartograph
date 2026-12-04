@@ -18,6 +18,9 @@ final class V4BookMarkerAction {
         return create(server,player,hand,dim,ox,oz,page,x,z,name,description,icon,color,category,false);
     }
     static CompletableFuture<MarkerStore.Snapshot> create(MinecraftServer server,UUID player,InteractionHand hand,String dim,int ox,int oz,int page,int x,int z,String name,String description,MarkerStore.Icon icon,int color,MarkerStore.Category category,boolean glowing){
+        return create(server,player,hand,dim,ox,oz,page,x,z,name,description,icon,color,MarkerStore.builtinId(category),glowing);
+    }
+    static CompletableFuture<MarkerStore.Snapshot> create(MinecraftServer server,UUID player,InteractionHand hand,String dim,int ox,int oz,int page,int x,int z,String name,String description,MarkerStore.Icon icon,int color,String categoryId,boolean glowing){
         var result=new CompletableFuture<MarkerStore.Snapshot>();
         if(server==null){result.completeExceptionally(new IllegalStateException("No local server"));return result;}
         server.execute(()->{
@@ -41,7 +44,7 @@ final class V4BookMarkerAction {
                     var entry=obs.page().entryAt(RegionPageStore.Key.slot(cell));
                     if(entry==null||entry.stats().surfaceCount()!=1)throw new IllegalStateException("No observed surface");
                     if(glowing&&!MapBookData.canCreateGlow(book))throw new IllegalStateException("Glow ink insufficient");
-                    var marker=new MarkerStore.Marker(UUID.randomUUID(),x,(int)entry.stats().surfaceSum(),z,name,description,icon,color,category);
+                    var marker=MarkerStore.isBuiltinId(categoryId)?new MarkerStore.Marker(UUID.randomUUID(),x,(int)entry.stats().surfaceSum(),z,name,description,icon,color,MarkerStore.Category.valueOf(categoryId.substring(8))):new MarkerStore.Marker(UUID.randomUUID(),x,(int)entry.stats().surfaceSum(),z,name,description,icon,color,categoryId);
                     io.changeMarker(dim,snapshot.revision(),new MarkerStore.Change(MarkerStore.Action.UPSERT,marker.id(),marker))
                         .whenComplete((saved,ex)->{
                             if(ex!=null){result.completeExceptionally(ex);return;}

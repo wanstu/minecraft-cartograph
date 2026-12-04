@@ -27,6 +27,17 @@ public final class MapPreferencesTest {
                 byte[] corrupt=original.clone();corrupt[i]^=1;Files.write(path,corrupt);bad(path);
             }
             for(int n:new int[]{0,1,15,48,50,5000}){Files.write(path,new byte[n]);bad(path);}
+            String hidden=UUID.randomUUID().toString(),visible=UUID.randomUUID().toString();
+            var custom=new MapPreferences(MapRaster.Style.SATELLITE_MODERN,MapLayers.ALL_LAYERS,StructureCatalog.ALL_CATEGORIES,
+                1,1,1,false,MarkerStore.ALL_CATEGORIES,false,List.of(visible));
+            custom.write(path);check(custom.equals(MapPreferences.read(path)),"custom category filter v3 round trip");
+            var customLayers=new MapLayers();var customDisplay=new MapDisplaySettings();custom.apply(customLayers,customDisplay);
+            check(!customLayers.markerCategoryVisible(hidden)&&customLayers.markerCategoryVisible(visible),"custom category filter restored");
+            check(MapPreferences.capture(custom.style(),customLayers,customDisplay).equals(custom),"custom filter capture");
+            var hiddenByDefault=new MapPreferences(MapRaster.Style.SATELLITE_MODERN,MapLayers.ALL_LAYERS,StructureCatalog.ALL_CATEGORIES,
+                1,1,1,false,MarkerStore.ALL_CATEGORIES,true,List.of(hidden));
+            hiddenByDefault.write(path);var hiddenLayers=new MapLayers();hiddenByDefault.apply(hiddenLayers,new MapDisplaySettings());
+            check(!hiddenLayers.markerCategoryVisible(hidden),"custom hidden override");
             var defaults=MapPreferences.defaults();defaults.write(path);
             check(defaults.equals(MapPreferences.read(path)),"replace corrupt only on explicit write");
             try(var files=Files.list(path.getParent())){check(files.count()==1,"temporary files removed");}

@@ -19,6 +19,10 @@ final class V4MarkerState {
         if(busy()||snapshot==null)return false;
         error=null;pending=io.changeMarker(dimension,snapshot.revision(),change);return true;
     }
+    boolean changeCategory(MarkerStore.CategoryChange change){
+        if(busy()||snapshot==null)return false;
+        error=null;pending=io.changeMarkerCategory(dimension,snapshot.revision(),change);return true;
+    }
     void tick(){
         if(pending==null||!pending.isDone())return;
         try{snapshot=pending.join();success=true;error=null;}

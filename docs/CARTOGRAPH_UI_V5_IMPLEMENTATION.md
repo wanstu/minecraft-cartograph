@@ -43,3 +43,10 @@ Design authority: `Cartograph_UI_高保真交互原型_v5.html` (532775 bytes, C
 - Implemented the prototype's 41 marker icons in six searchable presentation groups, preserving six legacy marker IDs. The 56-symbol shared raster atlas is regenerated; both map and mapbook editors share a picker with color preview, group filter, localized names, paging, confirmation/cancel and draft-only changes. Grouping in the picker is independent from persisted marker categories.
 - Existing markers remain readable by V5. Older binaries cannot read files containing new icon IDs; do not roll back against a modified marker file without backup. No formal deployment or real save changes.
 - Core checks passed: 56 distinct anti-aliased atlas masks, 41 icon mapping/roundtrip/search, existing marker CRUD/corruption tests; bundled mask regeneration passed. Native client visual and input verification, arbitrary marker colors and custom category management remain pending. DADM unavailable; EADM isolated worktree retained.
+
+## Fifth slice: UI-03 category and color implementation
+
+- Added per-dimension UUID-backed custom marker categories (64 maximum), category create/rename/delete with atomic migration of active and trash markers, revision validation and legacy V1/V2 marker file reads. New files with custom categories use V3.
+- Connected world/mapbook marker editors, manager filtering, category management and layer visibility. Added RGB hex input and swatches. Custom visibility preferences use a new V3 representation when required.
+- Full rebuild (compileJava, compileTestJava, jar) passed. Targeted marker store, category store, icon, mapbook, preferences and WorldIO tests passed; both existing adapter input probes passed before the final minor adjustments. Latest category and preference probes also report PASS. Full core suite result not confirmed. Native client visual and keyboard/mouse QA remain outstanding. Review cross-dimension filter retention, manager narrow layout, category selection interaction, reserved General display label and V3 rollback before acceptance.
+- DADM unavailable; isolated EADM branch, no official deployment or save changes.

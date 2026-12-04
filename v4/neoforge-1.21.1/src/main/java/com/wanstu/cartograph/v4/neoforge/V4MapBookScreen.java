@@ -51,8 +51,8 @@ final class V4MapBookScreen extends Screen {
         if(key==GLFW.GLFW_KEY_RIGHT){turn(1);return true;}
         return super.keyPressed(key,scan,mods);
     }
-    java.util.concurrent.CompletableFuture<MarkerStore.Snapshot> createMarker(MapBookAnnotations.Block block,String name,String description,MarkerStore.Icon icon,int color,MarkerStore.Category category,boolean glow){
-        return V4BookMarkerAction.create(minecraft.getSingleplayerServer(),minecraft.player.getUUID(),hand,session.dimension,originX,originZ,page,block.x(),block.z(),name,description,icon,color,category,glow);
+    java.util.concurrent.CompletableFuture<MarkerStore.Snapshot> createMarker(MapBookAnnotations.Block block,String name,String description,MarkerStore.Icon icon,int color,String categoryId,boolean glow){
+        return V4BookMarkerAction.create(minecraft.getSingleplayerServer(),minecraft.player.getUUID(),hand,session.dimension,originX,originZ,page,block.x(),block.z(),name,description,icon,color,categoryId,glow);
     }
     java.util.concurrent.CompletableFuture<MarkerStore.Snapshot> changeMarker(MarkerStore.Marker original,MarkerStore.Change change){
         return V4BookMarkerAction.change(minecraft.getSingleplayerServer(),minecraft.player.getUUID(),hand,session.dimension,originX,originZ,page,original,change);

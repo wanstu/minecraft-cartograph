@@ -30,6 +30,18 @@ public final class MarkerCategoryPanelProbe {
         check(layers.markerCategoryMask()==0,"last row reachable on small screen");
         click(panel,x,y+20*(rows-2)+10,320,180);
         check(layers.markerCategoryMask()==MarkerStore.ALL_CATEGORIES,"all reachable on small screen");
+        var custom=MarkerStore.CustomCategory.create("港口",0x55b7d8);
+        var snapshot=new MarkerStore.Snapshot(1,java.util.List.of(),java.util.List.of(),java.util.List.of(custom));
+        var customLayers=new MapLayers();var customPanel=new V4LayerPanel(customLayers,()->snapshot);
+        customPanel.toggle(MapHudLayout.floating(new MapDisplaySettings.Ui(1,640,600),false,true));
+        at=origin(customPanel,640,600);x=at[0]+10;y=at[1]+24;
+        int customRow=MapLayers.Layer.values().length+StructureCatalog.Category.values().length+2+Category.values().length;
+        click(customPanel,x,y+20*customRow+10,640,600);
+        check(!customLayers.markerCategoryVisible(custom.id()),"custom category toggle");
+        click(customPanel,x,y+20*(customRow+2)+10,640,600);
+        check(!customLayers.markerCategoryVisible(custom.id())&&customLayers.markerCategoryMask()==0,"none hides built-in and custom");
+        click(customPanel,x,y+20*(customRow+1)+10,640,600);
+        check(customLayers.markerCategoryVisible(custom.id())&&customLayers.markerCategoryMask()==MarkerStore.ALL_CATEGORIES,"all restores custom");
         System.out.println("PASS: actual category layer input, all/none, small-screen scrolling, independent structure mask");
     }
 }

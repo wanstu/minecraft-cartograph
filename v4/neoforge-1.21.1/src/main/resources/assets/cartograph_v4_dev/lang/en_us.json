@@ -242,8 +242,7 @@
   "cartograph_v4.hud.precision": "Precision: %s blocks",
   "cartograph_v4.hud.world_map": "World map",
   "cartograph_v4.hud.exit_map": "Exit map",
-  "cartograph_v4.hud.locate": "Locate player"
-,
+  "cartograph_v4.hud.locate": "Locate player",
   "cartograph_v4.editor.icon.target": "Target",
   "cartograph_v4.editor.icon.star": "Star",
   "cartograph_v4.editor.icon.map": "Map",
@@ -290,5 +289,22 @@
   "cartograph_v4.icons.all": "All icons",
   "cartograph_v4.icons.empty": "No matching icons",
   "cartograph_v4.icons.choose": "Choose",
-  "cartograph_v4.icons.preview": "Preview: %s"
+  "cartograph_v4.icons.preview": "Preview: %s",
+  "cartograph_v4.categories.title": "Manage custom categories",
+  "cartograph_v4.categories.name": "Category name (up to 32)",
+  "cartograph_v4.categories.add": "Add category",
+  "cartograph_v4.categories.rename_save": "Save category",
+  "cartograph_v4.categories.migrate_to": "Migrate markers to: %s",
+  "cartograph_v4.categories.edit": "Rename",
+  "cartograph_v4.categories.manage": "Categories",
+  "cartograph_v4.categories.invalid": "Invalid name: required, unique, and at most 32 characters",
+  "cartograph_v4.categories.choose_target": "Choose a different migration target",
+  "cartograph_v4.categories.delete_confirm": "Click again to confirm; active and trashed markers will be migrated",
+  "cartograph_v4.categories.builtins_note": "Built-in categories and Unclassified cannot be deleted. Choose a destination before deleting a custom category.",
+  "cartograph_v4.manager.unavailable": "This operation is unavailable. Try again later.",
+  "cartograph_v4.color.title": "Choose marker color",
+  "cartograph_v4.color.hex": "RGB hex color",
+  "cartograph_v4.color.sample": "Preview",
+  "cartograph_v4.color.apply": "Apply color",
+  "cartograph_v4.color.cancel": "Cancel"
 }

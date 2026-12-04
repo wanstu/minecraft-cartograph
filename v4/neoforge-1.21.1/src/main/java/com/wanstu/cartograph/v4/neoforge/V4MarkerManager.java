@@ -1,5 +1,6 @@
 package com.wanstu.cartograph.v4.neoforge;
 
+import com.wanstu.cartograph.v4.MarkerStore;
 import com.wanstu.cartograph.v4.MarkerStore.*;
 import com.wanstu.cartograph.v4.MapUiPalette;
 import com.wanstu.cartograph.v4.MapManagerPage;
@@ -17,7 +18,7 @@ final class V4MarkerManager extends V4ScaledScreen {
     private int page;
     private MapManagerPage pagination=MapManagerPage.of(0,1,0);
     private final Map<Button,Component> details=new LinkedHashMap<>();
-    private Category filter;
+    private String filterId;
     private long seen=-1;
     private boolean waiting;
     private UUID purgeConfirmation;
@@ -31,13 +32,14 @@ final class V4MarkerManager extends V4ScaledScreen {
         addRenderableWidget(V4UiButton.at(Component.translatable(trash?"cartograph_v4.manager.trash":"cartograph_v4.manager.active"),b->{trash=!trash;page=0;purgeConfirmation=null;rebuildWidgets();},left,13,100,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.reload"),b->session.markers.reload(),left+105,13,90,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.back"),b->onClose(),left+200,13,90,20));
-        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.category_filter",filter==null?Component.translatable("cartograph_v4.manager.all_categories"):categoryLabel(filter)),b->{
-            filter=filter==null?Category.values()[0]:filter.ordinal()+1<Category.values().length?Category.values()[filter.ordinal()+1]:null;
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.category_filter",filterId==null?Component.translatable("cartograph_v4.manager.all_categories"):categoryLabel(filterId)),b->{
+            var ids=categoryIds();int at=ids.indexOf(filterId);filterId=filterId==null?(ids.isEmpty()?null:ids.get(0)):at+1<ids.size()?ids.get(at+1):null;
             page=0;purgeConfirmation=null;rebuildWidgets();
-        },left,37,290,20));
+        },left,37,208,20));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.manage"),b->minecraft.setScreen(new V5MarkerCategoryManager(this,session)),left+212,37,78,20));
         for(int i=pagination.from();i<pagination.to();i++){
             Marker m=list.get(i);int y=top+(i-page*rows)*24;
-            var full=Component.literal("["+categoryLabel(m.category()).getString()+"] "+m.name()+" ("+m.x()+", "+m.y()+", "+m.z()+")");
+            var full=Component.literal("["+categoryLabel(m.categoryId()).getString()+"] "+m.name()+" ("+m.x()+", "+m.y()+", "+m.z()+")");
             var entry=addRenderableWidget(V4UiButton.at(Component.literal(m.name()),b->{
                 if(waiting||trash||session.markers.busy())return;
                 minecraft.setScreen(new V4MarkerEditor(parent,session,m,m.x(),m.y(),m.z(),false));
@@ -69,12 +71,25 @@ final class V4MarkerManager extends V4ScaledScreen {
         }
         seen=session.markers.completed;
     }
-    private static Component categoryLabel(Category category){return Component.translatable("cartograph_v4.marker.category."+category.name().toLowerCase(Locale.ROOT));}
+    private List<String> categoryIds(){
+        var ids=new ArrayList<String>();for(Category c:Category.values())ids.add(MarkerStore.builtinId(c));
+        if(session.markers.snapshot!=null)for(var c:session.markers.snapshot.categories())ids.add(c.id());
+        return ids;
+    }
+    private Component categoryLabel(String id){
+        if(MarkerStore.isBuiltinId(id))return Component.translatable("cartograph_v4.marker.category."+id.substring(8).toLowerCase(Locale.ROOT));
+        if(session.markers.snapshot!=null)for(var c:session.markers.snapshot.categories())if(c.id().equals(id))return Component.literal(c.name());
+        return Component.translatable("cartograph_v4.marker.category.general");
+    }
+    void refreshCategories(){
+        if(filterId!=null&&!categoryIds().contains(filterId))filterId=null;
+        page=0;rebuildWidgets();
+    }
     private List<Marker> visibleList(){
         var s=session.markers.snapshot;
         if(s==null)return List.of();
         var list=trash?s.trash():s.active();
-        return filter==null?list:list.stream().filter(m->m.category()==filter).toList();
+        return filterId==null?list:list.stream().filter(m->m.categoryId().equals(filterId)).toList();
     }
     @Override public void tick(){if(seen!=session.markers.completed){waiting=false;rebuildWidgets();}}
     @Override protected boolean scrollUi(double mx,double my,double h,double v){

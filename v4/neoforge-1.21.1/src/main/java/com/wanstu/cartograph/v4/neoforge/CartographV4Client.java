@@ -121,6 +121,8 @@ public final class CartographV4Client {
             // Pending durable annotation receipts must still be acknowledged
             // when the map or editor is closed.
             if(session.markers.busy())session.markers.tick();
+            if(session.markers.snapshot!=null)session.layers.retainCustomMarkerCategories(
+                session.markers.snapshot.categories().stream().map(com.wanstu.cartograph.v4.MarkerStore.CustomCategory::id).toList());
             if(session.regions.busy())session.regions.tick();
             if(visible||mc.screen instanceof V4ScaledScreen)preferences.update(session.preferences());
             else if(wasVisible)preferences.update(session.preferences());

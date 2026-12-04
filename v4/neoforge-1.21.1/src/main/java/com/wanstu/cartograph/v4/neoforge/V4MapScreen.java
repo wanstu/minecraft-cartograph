@@ -59,7 +59,7 @@ final class V4MapScreen extends Screen {
     private V4RegionEditor redrawReturn;
     V4MapScreen(V4MapSession session,double x,double z){
         super(Component.literal("Cartograph V4"));this.session=session;
-        cursorProbe=new MapCursorProbe(session.io.presentationChanges(session.dimension),key->session.io.cursorPage(session.dimension,key));layerPanel=new V4LayerPanel(session.layers);displayPanel=new V4DisplayPanel(session.display);
+        cursorProbe=new MapCursorProbe(session.io.presentationChanges(session.dimension),key->session.io.cursorPage(session.dimension,key));layerPanel=new V4LayerPanel(session.layers,()->session.markers.snapshot);displayPanel=new V4DisplayPanel(session.display);
         var player=net.minecraft.client.Minecraft.getInstance().player;
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
