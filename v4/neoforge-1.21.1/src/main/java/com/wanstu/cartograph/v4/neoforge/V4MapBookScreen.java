@@ -28,7 +28,7 @@ final class V4MapBookScreen extends Screen {
         return minecraft!=null&&minecraft.getSingleplayerServer()!=null&&minecraft.player!=null&&
             minecraft.getSingleplayerServer().isSingleplayerOwner(minecraft.player.getGameProfile())&&V4BookConfig.SPEC.isLoaded();
     }
-    private int pageSide(){return Math.min(width-24,height-(width<370&&settingsAllowed()?112:84));}
+    private int pageSide(){return Math.min(width-24,height-(width<370&&settingsAllowed()&&height>=128?112:84));}
     @Override protected void init(){
         previous=addRenderableWidget(Button.builder(Component.literal("<"),b->turn(-1)).bounds(width/2-82,height-28,32,20).build());
         next=addRenderableWidget(Button.builder(Component.literal(">"),b->turn(1)).bounds(width/2+50,height-28,32,20).build());
