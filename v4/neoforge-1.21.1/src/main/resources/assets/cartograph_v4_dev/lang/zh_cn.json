@@ -193,5 +193,6 @@
   "cartograph_v4.book.dimension": "绑定维度：%s",
   "cartograph_v4.book.wrong_dimension": "此地图册绑定于 %s，请返回对应维度翻阅",
   "cartograph_v4.book.title_dimension": "%s · %s",
-  "cartograph_v4.book.outside": "不在地图册范围内"
+  "cartograph_v4.book.outside": "不在地图册范围内",
+  "cartograph_v4.book.ink": "墨水储量：%s（测绘消耗接入中）"
 }

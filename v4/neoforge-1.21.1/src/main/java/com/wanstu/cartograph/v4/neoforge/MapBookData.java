@@ -1,6 +1,7 @@
 package com.wanstu.cartograph.v4.neoforge;
 
 import com.wanstu.cartograph.v4.MapBookPageLayout;
+import com.wanstu.cartograph.v4.MapBookInk;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
@@ -8,12 +9,30 @@ import net.minecraft.world.item.component.CustomData;
 
 /** Durable per-item map-book state. Kept in vanilla CUSTOM_DATA so the item can be moved between inventories. */
 public final class MapBookData {
+    private static final String INK="cartograph_v4_ink_tenths";
+    private static final String INKED="cartograph_v4_inked_chunks";
     private static final String PAGES="cartograph_v4_pages";
     private static final String DIMENSION="cartograph_v4_dimension";
     private static final String ORIGIN_SET="cartograph_v4_origin_set";
     private static final String ORIGIN_X="cartograph_v4_origin_page_x";
     private static final String ORIGIN_Z="cartograph_v4_origin_page_z";
     private MapBookData(){}
+    public static MapBookInk.State ink(ItemStack stack){
+        var tag=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
+        return new MapBookInk.State(tag.getInt(INK),tag.getLongArray(INKED));
+    }
+    public static boolean refillInk(ItemStack stack){
+        if(stack==null||stack.isEmpty())return false;
+        var before=ink(stack);var after=MapBookInk.refill(before);
+        if(after==before)return false;
+        // Only the refill balance is written. Existing origin, pages, and
+        // all other vanilla/mod data remain intact.
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->t.putInt(INK,after.balance()));
+        return true;
+    }
+    public static boolean canRefillInk(ItemStack stack){
+        return stack!=null&&!stack.isEmpty()&&ink(stack).balance()<=MapBookInk.MAX_TENTHS-MapBookInk.SAC_TENTHS;
+    }
     public static int pages(ItemStack stack){
         if(stack==null||stack.isEmpty())return 0;
         CompoundTag tag=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();

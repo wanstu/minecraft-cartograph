@@ -15,6 +15,8 @@ public final class MapBookRegistry {
     public static final DeferredHolder<Item,MapBookItem> MAP_BOOK=ITEMS.register("map_book",()->new MapBookItem(new Item.Properties()));
     public static final DeferredHolder<RecipeSerializer<?>,RecipeSerializer<MapBookExpandRecipe>> MAP_BOOK_EXPAND=
         SERIALIZERS.register("map_book_expand",()->MapBookExpandRecipe.SERIALIZER);
+    public static final DeferredHolder<RecipeSerializer<?>,RecipeSerializer<MapBookInkRecipe>> MAP_BOOK_INK=
+        SERIALIZERS.register("map_book_ink",()->MapBookInkRecipe.SERIALIZER);
     private MapBookRegistry(){}
     public static void register(IEventBus modBus){
         ITEMS.register(modBus);SERIALIZERS.register(modBus);modBus.addListener(MapBookRegistry::addCreative);
