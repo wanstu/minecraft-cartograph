@@ -14,6 +14,7 @@ final class V4MapBookScreen extends Screen {
     private final V4MapSession session;
     private final int originX,originZ,count;
     private int page;
+    private final V4BookAnnotations annotations=new V4BookAnnotations();
     private Button previous,next;
     private List<RegionPageStore.Key> keys;
     V4MapBookScreen(V4MapSession session,int originX,int originZ,int count){
@@ -61,6 +62,9 @@ final class V4MapBookScreen extends Screen {
             session.draw(g,keys,camera,projection,width,height,new MapHudLayout(width,height,false));
             g.flush();
         }finally{g.pose().popPose();g.disableScissor();}
+        g.enableScissor(x,y,x+side,y+side);
+        try{annotations.draw(g,font,session,b,x,y,side);g.flush();}
+        finally{g.disableScissor();}
         var coverage=session.coverageStatus(keys);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension),width/2,8,0xffecdcb8);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,0xffbfb9ad);
