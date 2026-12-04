@@ -12,7 +12,7 @@ public final class MarkerCategoryPanelProbe {
         throw new AssertionError("panel absent");
     }
     public static void main(String[] args){
-        var layers=new MapLayers();var panel=new V4LayerPanel(layers);panel.toggle();
+        var layers=new MapLayers();var panel=new V4LayerPanel(layers);panel.toggle(MapHudLayout.floating(new MapDisplaySettings.Ui(1,640,600),false,true));
         var at=origin(panel,640,600);
         int x=at[0]+10,y=at[1]+24;
         int structureMask=layers.categoryMask();
@@ -23,7 +23,7 @@ public final class MarkerCategoryPanelProbe {
         click(panel,x,y+20*((MapLayers.Layer.values().length+StructureCatalog.Category.values().length+2)+Category.values().length)+10,640,600);
         check(layers.markerCategoryMask()==MarkerStore.ALL_CATEGORIES,"all");
         at=origin(panel,320,180);x=at[0]+10;y=at[1]+24;
-        check(!panel.scroll(319,179,-1,320,180),"outside scroll ignored");
+        check(!panel.scroll(-1,-1,-1,320,180),"outside scroll ignored");
         for(int i=0;i<30;i++)check(panel.scroll(x,y+10,-1,320,180),"small-screen scroll");
         int rows=Math.min((MapLayers.Layer.values().length+StructureCatalog.Category.values().length+2)+Category.values().length+2,(180-24-8)/20);
         click(panel,x,y+20*(rows-1)+10,320,180);

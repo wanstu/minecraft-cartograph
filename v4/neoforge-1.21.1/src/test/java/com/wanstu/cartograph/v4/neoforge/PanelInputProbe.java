@@ -7,8 +7,8 @@ public final class PanelInputProbe {
         for(int[] dims:new int[][]{{450,270},{640,360},{1280,720},{320,180}})for(double scale:new double[]{1,1.25,1.5,2,3,4}){
             var settings=new MapDisplaySettings();settings.ui(scale);
             var u=MapDisplaySettings.Ui.of(settings,dims[0],dims[1]);
-            int w=u.width(),h=u.height();var hud=MapHudLayout.scaled(u,false);
-            var layers=new V4LayerPanel(new MapLayers());layers.toggle();
+            int w=u.width(),h=u.height();var hud=MapHudLayout.floating(u,false,true);
+            var layers=new V4LayerPanel(new MapLayers());layers.toggle(hud);
             var view=new V4ViewPanel();view.toggle(hud);
             var display=new V4DisplayPanel(settings);display.toggle(hud);
             // All ordinary panels leave an outside point unconsumed and capture an inside press.
@@ -31,9 +31,12 @@ public final class PanelInputProbe {
                 int left=-1,top=-1;
                 outer:for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(layers.contains(x,y,w,h)){left=x;top=y;break outer;}
                 layers.click(left+5,top+5,0,w,h);
-                for(int i=0;i<20;i++)layers.drag(.25,0,w,h);
+                int direction=left+192+6<=w?1:-1;
+                for(int i=0;i<20;i++)layers.drag(.25*direction,0,w,h);
                 layers.release();
-                if(layers.contains(left,top,w,h))subpixelFailures++;
+                int moved=-1;
+                for(int x=0;x<w;x++)if(layers.contains(x,top,w,h)){moved=x;break;}
+                if(moved==left)subpixelFailures++;
             }
             cases++;
         }

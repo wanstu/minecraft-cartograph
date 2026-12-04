@@ -31,3 +31,9 @@ Design authority: `Cartograph_UI_高保真交互原型_v5.html` (532775 bytes, C
 - View panel initial placement follows the new right-side entry. Layer panel height is bounded even for extremely small windows. Tool menu wheel input is consumed, and middle-button events no longer interrupt active left-button input or release panel capture.
 - DADM unavailable (repeated tool errors); used isolated EADM worktree based on 6a351b6, not the deployment worktree. NeoForge offline compileJava/jar passed twice, including final input changes. Ten existing targeted core tests passed before the final adapter-only change. Full 116-test suite and native client visual/mouse QA still pending.
 - No official deployment or save changes. Preserve RC2. Next: real client validation, finish shared UI and screen layout, then markers/categories.
+
+## Third slice: shared native editor controls
+
+- Migrated shared native buttons, annotation editor surface, text input chrome, marker and region list surfaces to V5 theme tokens. Retained native focus/narration and editor persistence/receipt logic. Added a header close action; save/cancel behavior retained. Mapbook uses shared buttons but its main layout remains UI-08 work.
+- Updated stale adapter probes for the V5 layout and current layer panel API. Both executable adapter probes pass using Java 21: 24 panel size/scale/drag combinations (zero fractional drag failures), category filtering/all/none and narrow scrolling. Production compileJava/jar and compileTestJava passed. No real client visual or keyboard/mouse verification yet; full core regression still pending.
+- DADM still unreachable. Continued on EADM isolated branch, no official pack or save changes. Next: visual/interaction QA and marker icon library/custom categories.

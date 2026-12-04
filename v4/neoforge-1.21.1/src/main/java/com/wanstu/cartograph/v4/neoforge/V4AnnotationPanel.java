@@ -34,7 +34,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     final EditBox field(int row,int col,int cols,String key,int max,String value){
         int space=Math.max(1,Math.min(316,ui.width())-8);
         int initialWidth=Math.max(1,(col+1)*space/cols-col*space/cols-3);
-        var f=new EditBox(font,0,0,initialWidth,20,label(key));
+        var f=new EditBox(font,0,0,initialWidth,14,label(key));
         f.setMaxLength(max);f.setValue(value);f.moveCursorToStart(false);
         items.add(new Item(addRenderableWidget(f),row,col,cols,key));return f;
     }
@@ -51,13 +51,15 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
             var widget=item.widget();widget.visible=visible;widget.active=visible&&!waiting();
             if(widget instanceof EditBox edit){
                 edit.setEditable(visible&&!waiting());
-                edit.setTextColor(V4UiTheme.color(MapUiPalette.Role.TEXT));
-                edit.setTextColorUneditable(V4UiTheme.color(MapUiPalette.Role.DISABLED));
+                edit.setBordered(false);
+                edit.setTextColor(V5MapChrome.color(MapUiPalette.Role.TEXT));
+                edit.setTextColorUneditable(V5MapChrome.color(MapUiPalette.Role.DISABLED));
             }
             if(!visible){if(getFocused()==widget)setFocused(null);continue;}
             int space=Math.max(1,r.w()-8),left=r.x()+4+item.col()*space/item.cols(),right=r.x()+4+(item.col()+1)*space/item.cols();
-            widget.setX(left);widget.setWidth(Math.max(1,right-left-3));
-            widget.setY(item.row()<0?r.y()+r.h()-layout.footer()+1:layout.row(item.row()-first).y()+11);
+            int inset=widget instanceof EditBox?4:0;
+            widget.setX(left+inset);widget.setWidth(Math.max(1,right-left-3-2*inset));
+            widget.setY(item.row()<0?r.y()+r.h()-layout.footer()+1:layout.row(item.row()-first).y()+11+(widget instanceof EditBox?6:0));
         }
     }
     @Override public boolean isPauseScreen(){return false;}
@@ -65,6 +67,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     @Override protected boolean clickUi(double mx,double my,int button){
         if(waiting())return true;
         if(button==0&&layout.bounds().contains(mx,my)&&my<layout.bounds().y()+layout.header()){
+            if(mx>=layout.bounds().x()+layout.bounds().w()-24){onClose();return true;}
             dragging=true;return true;
         }
         super.clickUi(mx,my,button);return true;
@@ -82,7 +85,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     @Override public boolean charTyped(char ch,int modifiers){return waiting()||super.charTyped(ch,modifiers);}
     @Override protected void backdrop(GuiGraphics g,float partial){
         if(parent.width==width&&parent.height==height){parent.render(g,-10000,-10000,partial);g.flush();}
-        else g.fill(0,0,width,height,V4UiTheme.color(MapUiPalette.Role.BACKGROUND));
+        else g.fill(0,0,width,height,V5MapChrome.color(MapUiPalette.Role.BACKGROUND));
         // Parent map has its own raised GUI layers. Keep the modal dimmer above them.
         g.pose().pushPose();
         try{g.pose().translate(0,0,250);g.fill(0,0,width,height,0x99111920);g.flush();}
@@ -91,26 +94,23 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     @Override protected void renderUi(GuiGraphics g,int mx,int my,float partial){
         if(lastWaiting!=waiting())place();
         var r=layout.bounds();
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
-        g.renderOutline(r.x(),r.y(),r.w(),r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+layout.header(),V4UiTheme.color(MapUiPalette.Role.HEADER));
-        if(layout.header()>=15&&r.w()>=32)g.drawString(font,font.plainSubstrByWidth(title.getString(),Math.max(1,r.w()-12)),r.x()+6,r.y()+7,V4UiTheme.color(MapUiPalette.Role.TEXT));
+        V5MapChrome.popup(g,font,r,layout.header(),title.getString(),mx,my);
         for(var item:items)if(item.label()!=null&&item.widget().visible)
-            g.drawString(font,font.plainSubstrByWidth(label(item.label()).getString(),item.widget().getWidth()),item.widget().getX(),item.widget().getY()-10,V4UiTheme.color(MapUiPalette.Role.MUTED));
+            g.drawString(font,font.plainSubstrByWidth(label(item.label()).getString(),item.widget().getWidth()),item.widget().getX()-4,item.widget().getY()-16,V5MapChrome.color(MapUiPalette.Role.MUTED),false);
         if(layout.footer()>=22){
             int footerY=r.y()+r.h()-layout.footer();
-            g.fill(r.x()+1,footerY,r.x()+r.w()-1,r.y()+r.h()-1,V4UiTheme.color(MapUiPalette.Role.HEADER));
-            g.fill(r.x()+4,footerY,r.x()+r.w()-4,footerY+1,V4UiTheme.color(MapUiPalette.Role.BORDER));
+            g.fill(r.x()+4,footerY,r.x()+r.w()-4,footerY+1,V5MapChrome.color(MapUiPalette.Role.BORDER));
         }
-        g.flush(); // panel background and labels precede native widget sprites
-        super.renderUi(g,mx,my,partial);
         for(var item:items)if(item.widget() instanceof EditBox edit&&edit.visible){
-            g.renderOutline(edit.getX(),edit.getY(),edit.getWidth(),edit.getHeight(),V4UiTheme.color(edit.isFocused()?MapUiPalette.Role.ACCENT:MapUiPalette.Role.BORDER));
+            var bounds=new com.wanstu.cartograph.v4.MapHudLayout.Rect(edit.getX()-4,edit.getY()-6,edit.getWidth()+8,20);
+            V5MapChrome.button(g,bounds,edit.active,edit.isFocused());
         }
+        g.flush();
+        super.renderUi(g,mx,my,partial);
         if(layout.footer()>=38){
             String msg=status();
             if(layout.rows()<rowCount&&!waiting())msg=msg.isEmpty()?label("scroll").getString():msg+" · "+label("scroll").getString();
-            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?V4UiTheme.color(MapUiPalette.Role.ERROR):V4UiTheme.color(MapUiPalette.Role.MUTED));
+            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?V5MapChrome.color(MapUiPalette.Role.ERROR):V5MapChrome.color(MapUiPalette.Role.MUTED));
         }
     }
 }

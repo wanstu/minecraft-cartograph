@@ -1,5 +1,6 @@
 package com.wanstu.cartograph.v4.neoforge;
 import com.wanstu.cartograph.v4.MapUiPalette;
+import com.wanstu.cartograph.v4.MapHudLayout.Rect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -14,9 +15,9 @@ final class V4UiButton extends Button {
     @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
-        g.fill(x,y,x+w,y+h,!active?V4UiTheme.color(MapUiPalette.Role.PANEL):isHoveredOrFocused()?V4UiTheme.color(MapUiPalette.Role.HOVER):V4UiTheme.color(MapUiPalette.Role.CONTROL));
-        g.renderOutline(x,y,w,h,active&&isHoveredOrFocused()?V4UiTheme.color(MapUiPalette.Role.ACCENT):V4UiTheme.color(MapUiPalette.Role.BORDER));
+        V5MapChrome.button(g,new Rect(x,y,w,h),active,isHoveredOrFocused());
         var font=Minecraft.getInstance().font;
-        g.drawCenteredString(font,font.plainSubstrByWidth(getMessage().getString(),Math.max(0,w-8)),x+w/2,y+(h-8)/2,active?V4UiTheme.color(MapUiPalette.Role.TEXT):V4UiTheme.color(MapUiPalette.Role.DISABLED));
+        String label=font.plainSubstrByWidth(getMessage().getString(),Math.max(0,w-8));
+        g.drawString(font,label,x+(w-font.width(label))/2,y+(h-8)/2,V5MapChrome.color(active?MapUiPalette.Role.TEXT:MapUiPalette.Role.DISABLED),false);
     }
 }

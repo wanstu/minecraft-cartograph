@@ -30,6 +30,11 @@ final class V5MapChrome {
             default->V4UiTheme.color(role);
         };
     }
+    static void button(GuiGraphics g,Rect r,boolean enabled,boolean highlighted){
+        var c=current();
+        rounded(g,r.x(),r.y(),r.w(),r.h(),enabled&&highlighted?c.accent():c.line());
+        if(r.w()>2&&r.h()>2)rounded(g,r.x()+1,r.y()+1,r.w()-2,r.h()-2,enabled&&highlighted?c.soft():c.paper());
+    }
     static void popup(GuiGraphics g,Font font,Rect r,int header,String title,int mx,int my){
         var c=current();
         surface(g,r,c);
