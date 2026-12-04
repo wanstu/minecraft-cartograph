@@ -31,18 +31,21 @@ final class V4BookSurvey {
                 try{
                     var result=job.read.join();
                     long observed=MapBookInk.observedChunks(result.page(),job.tile);
-                    if(MapBookData.reveal(book,job.page,observed))p.containerMenu.broadcastChanges();
+                    boolean changed=MapBookData.reveal(book,job.page,observed);
+                    changed|=MapBookData.colorSurveyed(book);
+                    if(changed)p.containerMenu.broadcastChanges();
                 }catch(java.util.concurrent.CompletionException|java.util.concurrent.CancellationException ignored){}
             }
         }
-        if(++ticks%5!=0||io.failed()||io.queued()>4)return;
+        if(++ticks%5!=0)return;
         var players=server.getPlayerList().getPlayers();
         cursors.keySet().removeIf(id->server.getPlayerList().getPlayer(id)==null);
         for(int n=0;n<players.size();n++){
             var p=players.get(Math.floorMod(playerCursor++,players.size()));
             if(p.isSpectator()||!CartographV4Dev.supportsSurface(p.level()))continue;
             var book=held(p);if(book.isEmpty())continue;
-            var ink=MapBookData.ink(book);if(ink.balance()==0)continue;
+            if(MapBookData.colorSurveyed(book))p.containerMenu.broadcastChanges();
+            var ink=MapBookData.ink(book);if(ink.balance()==0||io.failed()||io.queued()>4)continue;
             int count=MapBookData.pages(book),total=count*16;
             int start=Math.floorMod(cursors.getOrDefault(p.getUUID(),0),total);
             for(int i=0;i<total;i++){

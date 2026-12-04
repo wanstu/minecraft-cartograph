@@ -50,7 +50,7 @@ final class V4HandheldMap {
         var camera=new MapCamera(b.minX()+64.,64,b.minZ()+64.,side/128.,0,90);
         g.fill(x-2,y-2,x+side+2,y+side+2,0xffbba681);
         g.fill(x,y,x+side,y+side,0xff34393d);
-        session.prepare(keys,MapBookData.palette(book));
+        session.prepareBook(keys,MapBookData.colorMask(book,page));
         g.flush();g.enableScissor(x,y,x+side,y+side);g.pose().pushPose();
         try{
             g.pose().translate(x+side/2.-w/2.,y+side/2.-h/2.,0);

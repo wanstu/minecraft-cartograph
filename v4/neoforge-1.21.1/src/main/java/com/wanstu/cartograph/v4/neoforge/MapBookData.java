@@ -11,17 +11,39 @@ import net.minecraft.world.item.component.CustomData;
 public final class MapBookData {
     private static final String INK="cartograph_v4_ink_tenths";
     private static final String INKED="cartograph_v4_inked_chunks";
-    private static final String PIGMENT="cartograph_v4_pigment";
-    public static boolean colored(ItemStack stack){
-        return stack!=null&&!stack.isEmpty()&&stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getBoolean(PIGMENT);
+    private static final String LEGACY_PIGMENT="cartograph_v4_pigment";
+    private static final String PIGMENT="cartograph_v4_pigment_tenths",COLORED="cartograph_v4_colored_chunks";
+    public static MapBookInk.State pigment(ItemStack stack){
+        var tag=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
+        // Alpha9 prototype had a permanent flag. Preserve already colored
+        // coverage and convert one pigment input to its finite allowance.
+        if(!tag.contains(PIGMENT)&&tag.getBoolean(LEGACY_PIGMENT)){
+            var survey=ink(stack);
+            return new MapBookInk.State(Math.max(0,MapBookInk.SAC_TENTHS-survey.drawnChunks()),survey.inked());
+        }
+        return new MapBookInk.State(tag.getInt(PIGMENT),tag.getLongArray(COLORED));
+    }
+    private static void savePigment(ItemStack stack,MapBookInk.State state){
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{
+            t.putInt(PIGMENT,state.balance());t.putLongArray(COLORED,state.inked());t.remove(LEGACY_PIGMENT);
+        });
+    }
+    static boolean canRefillPigment(ItemStack stack){
+        return stack!=null&&!stack.isEmpty()&&pigment(stack).balance()<=MapBookInk.MAX_TENTHS-MapBookInk.SAC_TENTHS;
     }
     static boolean addPigment(ItemStack stack){
-        if(stack==null||stack.isEmpty()||colored(stack))return false;
-        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->t.putBoolean(PIGMENT,true));
-        return true;
+        if(!canRefillPigment(stack))return false;
+        var before=pigment(stack);var after=com.wanstu.cartograph.v4.MapBookPigment.refill(before);
+        if(after==before)return false;
+        savePigment(stack,after);return true;
     }
-    static com.wanstu.cartograph.v4.MapRaster.Style palette(ItemStack stack){
-        return colored(stack)?com.wanstu.cartograph.v4.MapRaster.Style.SATELLITE_MODERN:com.wanstu.cartograph.v4.MapRaster.Style.BOOK_MONOCHROME;
+    static boolean colorSurveyed(ItemStack stack){
+        var before=pigment(stack);var after=com.wanstu.cartograph.v4.MapBookPigment.color(before,ink(stack),pages(stack));
+        if(after==before)return false;
+        savePigment(stack,after);return true;
+    }
+    static long colorMask(ItemStack stack,int page){
+        return com.wanstu.cartograph.v4.MapBookPigment.visibleColor(pigment(stack),ink(stack),page);
     }
     private static final String PAGES="cartograph_v4_pages";
     private static final String DIMENSION="cartograph_v4_dimension";

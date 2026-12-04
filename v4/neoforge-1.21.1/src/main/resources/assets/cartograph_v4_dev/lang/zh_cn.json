@@ -195,7 +195,8 @@
   "cartograph_v4.book.title_dimension": "%s · %s",
   "cartograph_v4.book.outside": "不在地图册范围内",
   "cartograph_v4.book.ink": "墨水储量：%s（测绘消耗接入中）",
-  "cartograph_v4.book.inked": "已测绘区块：%s/%s",
+  "cartograph_v4.book.inked": "测绘 %s/%s · 彩色 %s",
   "cartograph_v4.book.mono": "地图色彩：黑白（可使用颜料升级）",
-  "cartograph_v4.book.color": "地图色彩：彩色"
+  "cartograph_v4.book.color": "地图色彩：彩色",
+  "cartograph_v4.book.pigment_balance": "颜料：%s（已上色 %s 区块）"
 }

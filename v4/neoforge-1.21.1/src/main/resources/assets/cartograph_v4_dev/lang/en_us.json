@@ -195,7 +195,8 @@
   "cartograph_v4.book.title_dimension": "%s · %s",
   "cartograph_v4.book.outside": "Outside atlas coverage",
   "cartograph_v4.book.ink": "Ink reserve: %s (reveal accounting pending)",
-  "cartograph_v4.book.inked": "Inked chunks: %s/%s",
+  "cartograph_v4.book.inked": "Surveyed %s/%s · Color %s",
   "cartograph_v4.book.mono": "Map color: monochrome (upgrade with dyes)",
-  "cartograph_v4.book.color": "Map color: color"
+  "cartograph_v4.book.color": "Map color: color",
+  "cartograph_v4.book.pigment_balance": "Pigment: %s (%s colored chunks)"
 }

@@ -7,7 +7,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.level.Level;
 
-/** Shapeless atlas + red, green and blue dyes; one permanent color upgrade. */
+/** Shapeless atlas + red, yellow and blue dyes; finite refill. */
 public final class MapBookPigmentRecipe extends CustomRecipe {
     public static final RecipeSerializer<MapBookPigmentRecipe> SERIALIZER=new SimpleCraftingRecipeSerializer<>(MapBookPigmentRecipe::new);
     public MapBookPigmentRecipe(CraftingBookCategory category){super(category);}
@@ -16,10 +16,10 @@ public final class MapBookPigmentRecipe extends CustomRecipe {
         for(int i=0;i<input.size();i++){
             var stack=input.getItem(i);if(stack.isEmpty())continue;
             if(stack.is(MapBookRegistry.MAP_BOOK.get())){
-                if(!book.isEmpty()||MapBookData.colored(stack))return ItemStack.EMPTY;
+                if(!book.isEmpty()||!MapBookData.canRefillPigment(stack))return ItemStack.EMPTY;
                 book=stack;continue;
             }
-            int bit=stack.is(Items.RED_DYE)?1:stack.is(Items.GREEN_DYE)?2:stack.is(Items.BLUE_DYE)?4:0;
+            int bit=stack.is(Items.RED_DYE)?1:stack.is(Items.YELLOW_DYE)?2:stack.is(Items.BLUE_DYE)?4:0;
             if(bit==0||(colors&bit)!=0)return ItemStack.EMPTY;
             colors|=bit;
         }
@@ -37,7 +37,7 @@ public final class MapBookPigmentRecipe extends CustomRecipe {
         MapBookData.addPigment(result);return result;
     }
     @Override public NonNullList<Ingredient> getIngredients(){
-        return NonNullList.of(Ingredient.EMPTY,Ingredient.of(MapBookRegistry.MAP_BOOK.get()),Ingredient.of(Items.RED_DYE),Ingredient.of(Items.GREEN_DYE),Ingredient.of(Items.BLUE_DYE));
+        return NonNullList.of(Ingredient.EMPTY,Ingredient.of(MapBookRegistry.MAP_BOOK.get()),Ingredient.of(Items.RED_DYE),Ingredient.of(Items.YELLOW_DYE),Ingredient.of(Items.BLUE_DYE));
     }
     @Override public RecipeSerializer<?> getSerializer(){return SERIALIZER;}
 }

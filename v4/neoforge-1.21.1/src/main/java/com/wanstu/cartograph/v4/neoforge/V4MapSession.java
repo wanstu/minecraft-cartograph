@@ -24,6 +24,37 @@ final class V4MapSession implements AutoCloseable {
     final MapPresentationClient pages;
     MapRaster.Style style=MapRaster.Style.SATELLITE_MODERN;
     private MapRaster.Style renderStyle=MapRaster.Style.SATELLITE_MODERN;
+    private Map<Key,Integer> bookColors=Map.of();
+    void prepareBook(List<Key> visible,long colorMask){
+        var colors=new HashMap<Key,Integer>();
+        for(int i=0;i<visible.size();i++){
+            int bits=MapBookPigment.tileBits(colorMask,i);
+            if(bits!=0)colors.put(visible.get(i),bits);
+        }
+        if(!colors.equals(bookColors)){
+            var changed=new HashSet<Key>(bookColors.keySet());changed.addAll(colors.keySet());
+            var plane=planes.get(MapRaster.Style.BOOK_MONOCHROME);
+            if(plane!=null)for(var k:changed){
+                int before=bookColors.getOrDefault(k,0),after=colors.getOrDefault(k,0);
+                if(before==after)continue;
+                var raster=published.get(k);
+                if(raster!=null&&slots.ready(key(raster),MapRaster.Style.BOOK_MONOCHROME))
+                    uploadPixels(plane.texture(),slots.slot(key(raster)),raster,MapRaster.Style.BOOK_MONOCHROME,after);
+            }
+            bookColors=Map.copyOf(colors);
+        }
+        prepare(visible,MapRaster.Style.BOOK_MONOCHROME);
+    }
+    private void uploadPixels(DynamicTexture texture,int slot,MapRaster raster,MapRaster.Style palette,int bits){
+        int ox=slot%32*EDGE,oy=slot/32*EDGE;
+        var image=texture.getPixels();
+        for(int i=0;i<1024;i++){
+            var pixelStyle=palette==MapRaster.Style.BOOK_MONOCHROME&&MapBookPigment.coloredPixel(bits,i)?MapRaster.Style.SATELLITE_MODERN:palette;
+            image.setPixelRGBA(ox+i%EDGE,oy+i/EDGE,abgr(raster.argb(pixelStyle,i)));
+        }
+        texture.bind();image.upload(0,ox,oy,ox,oy,EDGE,EDGE,false,false);
+    }
+
     MapCamera camera;
     MapPreferences preferences(){return MapPreferences.capture(style,layers,display);}
     private static final int WIDTH=1024,HEIGHT=512,EDGE=32,COUNT=512,MAX_PLANES=3;
@@ -105,7 +136,7 @@ final class V4MapSession implements AutoCloseable {
             if(fresh!=null&&fresh.empty()){slots.discard(e.getKey());return true;}
             return slots.slot(key(e.getValue()))==null;
         }))publicationRevision++;
-        boolean raised=camera!=null&&camera.elevationDegrees()!=90;
+        boolean raised=renderStyle!=MapRaster.Style.BOOK_MONOCHROME&&camera!=null&&camera.elevationDegrees()!=90;
         boolean samePresentation=presentedStyle==renderStyle&&presentedRaised==raised;
         Set<MapAtlasSlots.Page> protectedKeys=new HashSet<>(),previewKeys=new LinkedHashSet<>();
         var branches=coverageBranches();
@@ -150,10 +181,7 @@ final class V4MapSession implements AutoCloseable {
             Integer slot=raised?slots.reserveStaged(key,protectedKeys):slots.reserve(key,protectedKeys);
             if(slot==null)continue;
             var texture=ensureAtlas().texture();
-            int ox=slot%32*EDGE,oy=slot/32*EDGE;
-            var image=texture.getPixels();
-            for(int i=0;i<1024;i++)image.setPixelRGBA(ox+i%EDGE,oy+i/EDGE,abgr(raster.argb(renderStyle,i)));
-            texture.bind();image.upload(0,ox,oy,ox,oy,EDGE,EDGE,false,false);
+            uploadPixels(texture,slot,raster,renderStyle,renderStyle==MapRaster.Style.BOOK_MONOCHROME?bookColors.getOrDefault(k,0):0);
             slots.uploaded(key,slot,renderStyle);published.put(k,raster);protectedKeys.add(key);budget--;uploads++;publicationRevision++;
         }
     }
