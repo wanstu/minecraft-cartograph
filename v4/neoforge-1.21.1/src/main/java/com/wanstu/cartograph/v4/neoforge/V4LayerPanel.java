@@ -4,6 +4,7 @@ import com.wanstu.cartograph.v4.MapLayers;
 import com.wanstu.cartograph.v4.MarkerStore;
 import com.wanstu.cartograph.v4.MapLayers.Layer;
 import com.wanstu.cartograph.v4.StructureCatalog;
+import com.wanstu.cartograph.v4.MapUiPalette;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -36,15 +37,15 @@ final class V4LayerPanel {
     void render(GuiGraphics g,Font font,int width,int height,int mx,int my){
         if(!open)return;
         layout(width,height);
-        g.fill(x,y,x+w,y+h,0xff202932);
-        g.renderOutline(x,y,w,h,0xff708795);
-        g.fill(x+1,y+1,x+w-1,y+HEADER,0xff354653);
-        g.drawString(font,font.plainSubstrByWidth(tr("title"),Math.max(1,w-30)),x+7,y+8,0xfff0f5f8);
-        g.drawCenteredString(font,"×",x+w-13,y+8,0xfff0f5f8);
+        g.fill(x,y,x+w,y+h,MapUiPalette.PANEL);
+        g.renderOutline(x,y,w,h,MapUiPalette.BORDER);
+        g.fill(x+1,y+1,x+w-1,y+HEADER,MapUiPalette.HEADER);
+        g.drawString(font,font.plainSubstrByWidth(tr("title"),Math.max(1,w-30)),x+7,y+8,MapUiPalette.TEXT);
+        g.drawCenteredString(font,"×",x+w-13,y+8,MapUiPalette.TEXT);
         for(int i=0;i<rows;i++){
             int row=scroll+i,top=y+HEADER+i*ROW;
             boolean hovered=mx>=x&&mx<x+w&&my>=top&&my<top+ROW;
-            if(hovered)g.fill(x+1,top,x+w-1,top+ROW,0xff32424e);
+            if(hovered)g.fill(x+1,top,x+w-1,top+ROW,MapUiPalette.HOVER);
             String label;boolean selected;
             if(row<STRUCTURE_START){label=tr(LAYERS[row].name().toLowerCase(java.util.Locale.ROOT));selected=state.visible(LAYERS[row]);}
             else if(row<STRUCTURE_ACTIONS){var category=CATEGORIES[row-STRUCTURE_START];label=tr("category."+category.name().toLowerCase(java.util.Locale.ROOT));selected=state.categoryVisible(category);}
@@ -55,16 +56,16 @@ final class V4LayerPanel {
             }else{label=tr(row==COUNT-2?"markers_all":"markers_none");selected=false;}
             int left=x+((row>=STRUCTURE_START&&row<STRUCTURE_ACTIONS||row>=STRUCTURE_END&&row<COUNT-2)?16:7);
             if(row<STRUCTURE_ACTIONS||row>=STRUCTURE_END&&row<COUNT-2){
-                g.renderOutline(left,top+5,10,10,0xff8296a4);
-                if(selected)g.fill(left+2,top+7,left+8,top+13,0xff86c7e6);
+                g.renderOutline(left,top+5,10,10,MapUiPalette.BORDER);
+                if(selected)g.fill(left+2,top+7,left+8,top+13,MapUiPalette.ACCENT);
                 left+=15;
             }
-            g.drawString(font,font.plainSubstrByWidth(label,Math.max(1,x+w-left-8)),left,top+6,0xffdae6ee);
+            g.drawString(font,font.plainSubstrByWidth(label,Math.max(1,x+w-left-8)),left,top+6,MapUiPalette.TEXT);
         }
         if(rows>0&&rows<COUNT){
             int top=y+HEADER,track=rows*ROW,thumb=Math.max(5,track*rows/COUNT);
             int pos=top+(track-thumb)*scroll/(COUNT-rows);
-            g.fill(x+w-4,pos,x+w-1,pos+thumb,0xff7794a6);
+            g.fill(x+w-4,pos,x+w-1,pos+thumb,MapUiPalette.ACCENT);
         }
     }
     boolean contains(double mx,double my,int width,int height){
