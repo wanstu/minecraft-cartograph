@@ -34,4 +34,24 @@ public final class MapBookInk{
         }
         return new State(balance,masks);
     }
+    /** Only fully recorded 16x16 chunks in a real L0 archive tile qualify.
+     * Tile index is row-major within the atlas page's 4x4 tiles. */
+    public static long observedChunks(RegionPageStore.Page tile,int tileIndex){
+        if(tile.key().lod()!=0||tileIndex<0||tileIndex>=16)throw new IllegalArgumentException("Atlas tile");
+        long mask=0;
+        for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
+            boolean complete=true;
+            for(int z=0;z<16&&complete;z++)for(int x=0;x<16;x++){
+                var e=tile.entryAt((dz*16+z)*32+dx*16+x);
+                if(e==null||e.stats().surfaceCount()!=1){complete=false;break;}
+            }
+            if(complete)mask|=1L<<((tileIndex/4*2+dz)*8+tileIndex%4*2+dx);
+        }
+        return mask;
+    }
+    public static long tileMask(int tileIndex){
+        if(tileIndex<0||tileIndex>=16)throw new IllegalArgumentException("Atlas tile");
+        int shift=tileIndex/4*16+tileIndex%4*2;
+        return 0x303L<<shift;
+    }
 }

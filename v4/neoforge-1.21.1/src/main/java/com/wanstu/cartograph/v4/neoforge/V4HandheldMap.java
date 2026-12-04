@@ -57,6 +57,7 @@ final class V4HandheldMap {
             session.draw(g,keys,camera,new MapProjection(camera),w,h,new MapHudLayout(w,h,false));
             g.flush();
         }finally{g.pose().popPose();g.disableScissor();}
+        V4BookInkMask.draw(g,x,y,side,MapBookData.ink(book).pageMask(page));
         // The player dot is deliberately independent of the terrain sample readiness.
         int px=x+(int)((mc.player.getX()-b.minX())*side/128.),py=y+(int)((mc.player.getZ()-b.minZ())*side/128.);
         g.fill(Math.max(x,px-2),Math.max(y,py-2),Math.min(x+side,px+3),Math.min(y+side,py+3),0xff20252b);

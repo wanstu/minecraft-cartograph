@@ -302,6 +302,7 @@ public final class CartographV4Dev {
         }
     }
     private static final class Runtime{
+        final V4BookSurvey bookSurvey=new V4BookSurvey();
         final MinecraftServer server;
         final WorldIoService io;
         final Map<ServerLevel,Dimension> dimensions=new LinkedHashMap<>();
@@ -342,6 +343,7 @@ public final class CartographV4Dev {
         }
         Dimension dimension(ServerLevel level){return dimensions.computeIfAbsent(level,l->new Dimension(l,io));}
         void tick(){
+            bookSurvey.tick(server,io);
             long started=tickStarted;
             tickStarted=0;
             long captureStarted=timing!=null?System.nanoTime():0;

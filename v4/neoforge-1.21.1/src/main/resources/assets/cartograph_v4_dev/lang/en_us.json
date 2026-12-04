@@ -194,5 +194,6 @@
   "cartograph_v4.book.wrong_dimension": "This atlas is bound to %s. Return there to read it.",
   "cartograph_v4.book.title_dimension": "%s · %s",
   "cartograph_v4.book.outside": "Outside atlas coverage",
-  "cartograph_v4.book.ink": "Ink reserve: %s (reveal accounting pending)"
+  "cartograph_v4.book.ink": "Ink reserve: %s (reveal accounting pending)",
+  "cartograph_v4.book.inked": "Inked chunks: %s/%s"
 }

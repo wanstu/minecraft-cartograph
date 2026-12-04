@@ -14,12 +14,13 @@ final class V4MapBookScreen extends Screen {
     private final V4MapSession session;
     private final int originX,originZ,count;
     private int page;
+    private final net.minecraft.world.InteractionHand hand;
     private final V4BookAnnotations annotations=new V4BookAnnotations();
     private Button previous,next;
     private List<RegionPageStore.Key> keys;
-    V4MapBookScreen(V4MapSession session,int originX,int originZ,int count){
+    V4MapBookScreen(V4MapSession session,int originX,int originZ,int count,net.minecraft.world.InteractionHand hand){
         super(Component.translatable("item.cartograph_v4_dev.map_book"));
-        this.session=session;this.originX=originX;this.originZ=originZ;this.count=MapBookPageLayout.clampPages(count);
+        this.hand=hand;this.session=session;this.originX=originX;this.originZ=originZ;this.count=MapBookPageLayout.clampPages(count);
         keys=MapBookPageLayout.renderKeys(originX,originZ,0);
     }
     @Override public boolean isPauseScreen(){return false;}
@@ -65,10 +66,16 @@ final class V4MapBookScreen extends Screen {
         g.enableScissor(x,y,x+side,y+side);
         try{annotations.draw(g,font,session,b,x,y,side);g.flush();}
         finally{g.disableScissor();}
+        var book=minecraft.player==null?net.minecraft.world.item.ItemStack.EMPTY:minecraft.player.getItemInHand(hand);
+        long inked=0;
+        if(book.is(MapBookRegistry.MAP_BOOK.get())&&MapBookData.dimension(book).equals(session.dimension)&&
+            MapBookData.originPageX(book)==originX&&MapBookData.originPageZ(book)==originZ&&page<MapBookData.pages(book))
+            inked=MapBookData.ink(book).pageMask(page);
+        V4BookInkMask.draw(g,x,y,side,inked);
         var coverage=session.coverageStatus(keys);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension),width/2,8,0xffecdcb8);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,0xffbfb9ad);
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coverage",coverage.exact(),keys.size()),width/2,y+side+5,0xffc1d2cd);
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.inked",Long.bitCount(inked),64),width/2,y+side+5,0xffc1d2cd);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,height-22,0xffecdcb8);
         super.render(g,mouseX,mouseY,partialTick);
     }

@@ -21,6 +21,14 @@ public final class MapBookData {
         var tag=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
         return new MapBookInk.State(tag.getInt(INK),tag.getLongArray(INKED));
     }
+    static boolean reveal(ItemStack stack,int page,long observed){
+        var before=ink(stack);var after=MapBookInk.reveal(before,page,pages(stack),observed);
+        if(after==before)return false;
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{
+            t.putInt(INK,after.balance());t.putLongArray(INKED,after.inked());
+        });
+        return true;
+    }
     public static boolean refillInk(ItemStack stack){
         if(stack==null||stack.isEmpty())return false;
         var before=ink(stack);var after=MapBookInk.refill(before);

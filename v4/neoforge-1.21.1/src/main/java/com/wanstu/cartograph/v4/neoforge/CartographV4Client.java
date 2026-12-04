@@ -76,7 +76,7 @@ public final class CartographV4Client {
         if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
         HANDHELD.reset();
         if(warmup!=null)warmup.opened();
-        if(book!=null)mc.setScreen(new V4MapBookScreen(session,MapBookData.originPageX(book),MapBookData.originPageZ(book),MapBookData.pages(book)));
+        if(book!=null)mc.setScreen(new V4MapBookScreen(session,MapBookData.originPageX(book),MapBookData.originPageZ(book),MapBookData.pages(book),book==mc.player.getOffhandItem()?net.minecraft.world.InteractionHand.OFF_HAND:net.minecraft.world.InteractionHand.MAIN_HAND));
         else mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));
         mapVisible=true;
     }
