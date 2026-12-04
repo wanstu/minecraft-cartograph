@@ -41,8 +41,8 @@ final class V4HandheldMap {
             var message=Component.translatable("cartograph_v4.book.outside");
             String text=mc.font.plainSubstrByWidth(message.getString(),Math.max(0,w-20));
             int left=Math.max(4,w-8-mc.font.width(text)-10);
-            g.fill(left,y,w-4,y+16,MapUiPalette.PANEL);
-            g.drawString(mc.font,text,left+5,y+4,MapUiPalette.TEXT,false);
+            g.fill(left,y,w-4,y+16,V4UiTheme.color(MapUiPalette.Role.PANEL));
+            g.drawString(mc.font,text,left+5,y+4,V4UiTheme.color(MapUiPalette.Role.TEXT),false);
             if(active)session.pages.suspend();
             reset();return;
         }
@@ -51,8 +51,8 @@ final class V4HandheldMap {
         }
         var b=MapBookPageLayout.bounds(ox,oz,page);
         var camera=new MapCamera(b.minX()+64.,64,b.minZ()+64.,side/128.,0,90);
-        g.fill(x-2,y-2,x+side+2,y+side+2,MapUiPalette.PAPER_FRAME);
-        g.fill(x,y,x+side,y+side,MapUiPalette.PANEL);
+        g.fill(x-2,y-2,x+side+2,y+side+2,V4UiTheme.color(MapUiPalette.Role.PAPER_FRAME));
+        g.fill(x,y,x+side,y+side,V4UiTheme.color(MapUiPalette.Role.PANEL));
         session.prepareBook(keys,MapBookData.colorMask(book,page));
         g.flush();g.enableScissor(x,y,x+side,y+side);g.pose().pushPose();
         try{
@@ -73,12 +73,12 @@ final class V4HandheldMap {
         }
         V4BookPosition.draw(g,book,mc.player,b,x,y,side);
         int footer=y+side+2;
-        g.fill(x-2,footer,x+side+2,footer+17,MapUiPalette.PANEL);
-        g.drawCenteredString(mc.font,Component.translatable("cartograph_v4.book.page",page+1,MapBookData.pages(book)),x+side/2,footer+3,MapUiPalette.TEXT);
+        g.fill(x-2,footer,x+side+2,footer+17,V4UiTheme.color(MapUiPalette.Role.PANEL));
+        g.drawCenteredString(mc.font,Component.translatable("cartograph_v4.book.page",page+1,MapBookData.pages(book)),x+side/2,footer+3,V4UiTheme.color(MapUiPalette.Role.TEXT));
         int surveyed=Long.bitCount(MapBookData.ink(book).pageMask(page)),colored=Long.bitCount(MapBookData.colorMask(book,page));
-        g.fill(x,footer+13,x+side,footer+15,MapUiPalette.TRACK);
-        g.fill(x,footer+13,x+MapUiPalette.progress(side,surveyed,64),footer+15,MapUiPalette.SURVEY);
-        g.fill(x,footer+13,x+MapUiPalette.progress(side,colored,64),footer+15,MapUiPalette.COLOR);
+        g.fill(x,footer+13,x+side,footer+15,V4UiTheme.color(MapUiPalette.Role.TRACK));
+        g.fill(x,footer+13,x+MapUiPalette.progress(side,surveyed,64),footer+15,V4UiTheme.color(MapUiPalette.Role.SURVEY));
+        g.fill(x,footer+13,x+MapUiPalette.progress(side,colored,64),footer+15,V4UiTheme.color(MapUiPalette.Role.COLOR));
         active=true;draws++;
     }
 }

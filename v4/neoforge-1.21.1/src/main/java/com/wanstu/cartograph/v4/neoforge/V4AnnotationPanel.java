@@ -87,18 +87,18 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     @Override protected void renderUi(GuiGraphics g,int mx,int my,float partial){
         if(lastWaiting!=waiting())place();
         var r=layout.bounds();
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),MapUiPalette.PANEL);
-        g.renderOutline(r.x(),r.y(),r.w(),r.h(),MapUiPalette.BORDER);
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+layout.header(),MapUiPalette.HEADER);
-        if(layout.header()>=15&&r.w()>=32)g.drawString(font,font.plainSubstrByWidth(title.getString(),Math.max(1,r.w()-12)),r.x()+6,r.y()+7,MapUiPalette.TEXT);
+        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
+        g.renderOutline(r.x(),r.y(),r.w(),r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
+        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+layout.header(),V4UiTheme.color(MapUiPalette.Role.HEADER));
+        if(layout.header()>=15&&r.w()>=32)g.drawString(font,font.plainSubstrByWidth(title.getString(),Math.max(1,r.w()-12)),r.x()+6,r.y()+7,V4UiTheme.color(MapUiPalette.Role.TEXT));
         for(var item:items)if(item.label()!=null&&item.widget().visible)
-            g.drawString(font,font.plainSubstrByWidth(label(item.label()).getString(),item.widget().getWidth()),item.widget().getX(),item.widget().getY()-10,MapUiPalette.MUTED);
+            g.drawString(font,font.plainSubstrByWidth(label(item.label()).getString(),item.widget().getWidth()),item.widget().getX(),item.widget().getY()-10,V4UiTheme.color(MapUiPalette.Role.MUTED));
         g.flush(); // panel background and labels precede native widget sprites
         super.renderUi(g,mx,my,partial);
         if(layout.footer()>=38){
             String msg=status();
             if(layout.rows()<rowCount&&!waiting())msg=msg.isEmpty()?label("scroll").getString():msg+" · "+label("scroll").getString();
-            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?MapUiPalette.ERROR:MapUiPalette.MUTED);
+            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?V4UiTheme.color(MapUiPalette.Role.ERROR):V4UiTheme.color(MapUiPalette.Role.MUTED));
         }
     }
 }

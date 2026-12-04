@@ -13,9 +13,9 @@ final class V4UiButton extends Button {
     @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
-        g.fill(x,y,x+w,y+h,!active?MapUiPalette.PANEL:isHoveredOrFocused()?MapUiPalette.HOVER:MapUiPalette.CONTROL);
-        g.renderOutline(x,y,w,h,active&&isHoveredOrFocused()?MapUiPalette.ACCENT:MapUiPalette.BORDER);
+        g.fill(x,y,x+w,y+h,!active?V4UiTheme.color(MapUiPalette.Role.PANEL):isHoveredOrFocused()?V4UiTheme.color(MapUiPalette.Role.HOVER):V4UiTheme.color(MapUiPalette.Role.CONTROL));
+        g.renderOutline(x,y,w,h,active&&isHoveredOrFocused()?V4UiTheme.color(MapUiPalette.Role.ACCENT):V4UiTheme.color(MapUiPalette.Role.BORDER));
         var font=Minecraft.getInstance().font;
-        g.drawCenteredString(font,font.plainSubstrByWidth(getMessage().getString(),Math.max(0,w-8)),x+w/2,y+(h-8)/2,active?MapUiPalette.TEXT:MapUiPalette.DISABLED);
+        g.drawCenteredString(font,font.plainSubstrByWidth(getMessage().getString(),Math.max(0,w-8)),x+w/2,y+(h-8)/2,active?V4UiTheme.color(MapUiPalette.Role.TEXT):V4UiTheme.color(MapUiPalette.Role.DISABLED));
     }
 }

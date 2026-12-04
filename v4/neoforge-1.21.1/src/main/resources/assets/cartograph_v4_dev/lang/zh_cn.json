@@ -231,5 +231,10 @@
   "cartograph_v4.book.ui_ink": "墨水：%s",
   "cartograph_v4.book.ui_pigment": "颜料：%s",
   "cartograph_v4.book.ui_glow": "荧光墨水：%s",
-  "cartograph_v4.book.ui_resources": "地图册耗材"
+  "cartograph_v4.book.ui_resources": "地图册耗材",
+  "cartograph_v4.display.theme": "界面主题",
+  "cartograph_v4.display.theme.forest": "森林绿",
+  "cartograph_v4.display.theme.slate": "深海蓝",
+  "cartograph_v4.display.theme.earth": "复古棕",
+  "cartograph_v4.display.theme_failed": "保存失败"
 }

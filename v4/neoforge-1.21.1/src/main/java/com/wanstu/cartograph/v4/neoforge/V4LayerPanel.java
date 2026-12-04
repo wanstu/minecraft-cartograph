@@ -42,15 +42,15 @@ final class V4LayerPanel {
     void render(GuiGraphics g,Font font,int width,int height,int mx,int my){
         if(!open)return;
         layout(width,height);
-        g.fill(x,y,x+w,y+h,MapUiPalette.PANEL);
-        g.renderOutline(x,y,w,h,MapUiPalette.BORDER);
-        g.fill(x+1,y+1,x+w-1,y+HEADER,MapUiPalette.HEADER);
-        g.drawString(font,font.plainSubstrByWidth(tr("title"),Math.max(1,w-30)),x+7,y+8,MapUiPalette.TEXT);
-        g.drawCenteredString(font,"×",x+w-13,y+8,MapUiPalette.TEXT);
+        g.fill(x,y,x+w,y+h,V4UiTheme.color(MapUiPalette.Role.PANEL));
+        g.renderOutline(x,y,w,h,V4UiTheme.color(MapUiPalette.Role.BORDER));
+        g.fill(x+1,y+1,x+w-1,y+HEADER,V4UiTheme.color(MapUiPalette.Role.HEADER));
+        g.drawString(font,font.plainSubstrByWidth(tr("title"),Math.max(1,w-30)),x+7,y+8,V4UiTheme.color(MapUiPalette.Role.TEXT));
+        g.drawCenteredString(font,"×",x+w-13,y+8,V4UiTheme.color(MapUiPalette.Role.TEXT));
         for(int i=0;i<rows;i++){
             int row=scroll+i,top=y+HEADER+i*ROW;
             boolean hovered=mx>=x&&mx<x+w&&my>=top&&my<top+ROW;
-            if(hovered)g.fill(x+1,top,x+w-1,top+ROW,MapUiPalette.HOVER);
+            if(hovered)g.fill(x+1,top,x+w-1,top+ROW,V4UiTheme.color(MapUiPalette.Role.HOVER));
             String label;boolean selected;
             if(row<STRUCTURE_START){label=tr(LAYERS[row].name().toLowerCase(java.util.Locale.ROOT));selected=state.visible(LAYERS[row]);}
             else if(row<STRUCTURE_ACTIONS){var category=CATEGORIES[row-STRUCTURE_START];label=tr("category."+category.name().toLowerCase(java.util.Locale.ROOT));selected=state.categoryVisible(category);}
@@ -61,16 +61,16 @@ final class V4LayerPanel {
             }else{label=tr(row==COUNT-2?"markers_all":"markers_none");selected=false;}
             int left=x+((row>=STRUCTURE_START&&row<STRUCTURE_ACTIONS||row>=STRUCTURE_END&&row<COUNT-2)?16:7);
             if(row<STRUCTURE_ACTIONS||row>=STRUCTURE_END&&row<COUNT-2){
-                g.renderOutline(left,top+5,10,10,MapUiPalette.BORDER);
-                if(selected)g.fill(left+2,top+7,left+8,top+13,MapUiPalette.ACCENT);
+                g.renderOutline(left,top+5,10,10,V4UiTheme.color(MapUiPalette.Role.BORDER));
+                if(selected)g.fill(left+2,top+7,left+8,top+13,V4UiTheme.color(MapUiPalette.Role.ACCENT));
                 left+=15;
             }
-            g.drawString(font,font.plainSubstrByWidth(label,Math.max(1,x+w-left-8)),left,top+6,MapUiPalette.TEXT);
+            g.drawString(font,font.plainSubstrByWidth(label,Math.max(1,x+w-left-8)),left,top+6,V4UiTheme.color(MapUiPalette.Role.TEXT));
         }
         if(rows>0&&rows<COUNT){
             int top=y+HEADER,track=rows*ROW,thumb=Math.max(5,track*rows/COUNT);
             int pos=top+(track-thumb)*scroll/(COUNT-rows);
-            g.fill(x+w-4,pos,x+w-1,pos+thumb,MapUiPalette.ACCENT);
+            g.fill(x+w-4,pos,x+w-1,pos+thumb,V4UiTheme.color(MapUiPalette.Role.ACCENT));
         }
     }
     boolean contains(double mx,double my,int width,int height){

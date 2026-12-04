@@ -26,6 +26,7 @@ public final class CartographV4Client {
     private static final DimensionCameras CAMERAS=new DimensionCameras();
     private static V4ClientPreferences preferences;
     public CartographV4Client(IEventBus modBus){
+        V4UiTheme.init(FMLPaths.CONFIGDIR.get().resolve("cartograph-v4-ui-theme.txt"));
         preferences=new V4ClientPreferences(FMLPaths.CONFIGDIR.get().resolve("cartograph-v4-display.dat"));
         modBus.addListener((RegisterKeyMappingsEvent e)->e.register(OPEN));
         NeoForge.EVENT_BUS.addListener(CartographV4Client::tick);

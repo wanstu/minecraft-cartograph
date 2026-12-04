@@ -88,10 +88,10 @@ final class V4MapBookScreen extends Screen {
         return super.mouseClicked(x,y,button);
     }
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick){
-        g.fill(0,0,width,height,MapUiPalette.BACKGROUND);
+        g.fill(0,0,width,height,V4UiTheme.color(MapUiPalette.Role.BACKGROUND));
         var l=layout();
-        g.fill(0,0,width,Math.min(height,l.headerHeight()),MapUiPalette.HEADER);
-        g.fill(0,Math.min(height,l.footerTop()),width,height,MapUiPalette.PANEL);
+        g.fill(0,0,width,Math.min(height,l.headerHeight()),V4UiTheme.color(MapUiPalette.Role.HEADER));
+        g.fill(0,Math.min(height,l.footerTop()),width,height,V4UiTheme.color(MapUiPalette.Role.PANEL));
         if(minecraft==null||minecraft.level==null||!session.dimension.equals(minecraft.level.dimension().location().toString())||
             session.io!=CartographV4Dev.localPresentation(minecraft.getSingleplayerServer()))return;
         int side=l.page().w();
@@ -103,8 +103,8 @@ final class V4MapBookScreen extends Screen {
         // offset aligns that center exactly with the square page aperture.
         var camera=new MapCamera(cx,64,cz,scale,0,90);
         var projection=new MapProjection(camera);
-        g.fill(x-3,y-3,x+side+3,y+side+3,MapUiPalette.PAPER_FRAME);
-        g.fill(x,y,x+side,y+side,MapUiPalette.PANEL);
+        g.fill(x-3,y-3,x+side+3,y+side+3,V4UiTheme.color(MapUiPalette.Role.PAPER_FRAME));
+        g.fill(x,y,x+side,y+side,V4UiTheme.color(MapUiPalette.Role.PANEL));
         CartographV4Dev.mapViewport(session.dimension,ArchiveFocus.fromView(cx,cz,keys));
         var book=minecraft.player==null?net.minecraft.world.item.ItemStack.EMPTY:minecraft.player.getItemInHand(hand);
         boolean validBook=false;
@@ -127,28 +127,28 @@ final class V4MapBookScreen extends Screen {
         finally{g.disableScissor();}
         V4BookInkMask.draw(g,x,y,side,inked);
         if(validBook)V4BookPosition.draw(g,book,minecraft.player,b,x,y,side);
-        g.renderOutline(x-2,y-2,side+4,side+4,MapUiPalette.PAPER_EDGE);
+        g.renderOutline(x-2,y-2,side+4,side+4,V4UiTheme.color(MapUiPalette.Role.PAPER_EDGE));
         var progress=l.progress();
         if(progress.w()>0){
             int px=progress.x(),py=progress.y(),pw=progress.w();
-            g.fill(px,py,px+pw,py+4,MapUiPalette.TRACK);
-            g.fill(px,py,px+MapUiPalette.progress(pw,Long.bitCount(inked),64),py+4,MapUiPalette.SURVEY);
-            g.fill(px,py,px+MapUiPalette.progress(pw,Long.bitCount(colored),64),py+4,MapUiPalette.COLOR);
+            g.fill(px,py,px+pw,py+4,V4UiTheme.color(MapUiPalette.Role.TRACK));
+            g.fill(px,py,px+MapUiPalette.progress(pw,Long.bitCount(inked),64),py+4,V4UiTheme.color(MapUiPalette.Role.SURVEY));
+            g.fill(px,py,px+MapUiPalette.progress(pw,Long.bitCount(colored),64),py+4,V4UiTheme.color(MapUiPalette.Role.COLOR));
         }
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension),width/2,8,MapUiPalette.TEXT);
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,MapUiPalette.MUTED);
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.inked",Long.bitCount(inked),64,Long.bitCount(colored)),width/2,l.coverageY(),MapUiPalette.MUTED);
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,l.pageTextY(),MapUiPalette.TEXT);
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension),width/2,8,V4UiTheme.color(MapUiPalette.Role.TEXT));
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,V4UiTheme.color(MapUiPalette.Role.MUTED));
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.inked",Long.bitCount(inked),64,Long.bitCount(colored)),width/2,l.coverageY(),V4UiTheme.color(MapUiPalette.Role.MUTED));
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,l.pageTextY(),V4UiTheme.color(MapUiPalette.Role.TEXT));
         if(validBook&&l.resources().w()>0){
             String[] amounts={Component.translatable("cartograph_v4.book.ui_ink",MapBookData.inkDisplay(book)).getString(),
                 Component.translatable("cartograph_v4.book.ui_pigment",MapBookData.pigmentDisplay(book)).getString(),
                 Component.translatable("cartograph_v4.book.ui_glow",MapBookData.glowDisplay(book)).getString()};
             var r=l.resources();int left=r.x(),top=r.y(),cardWidth=r.w();
-            g.fill(left,top,left+cardWidth,top+r.h(),MapUiPalette.PANEL);
-            g.renderOutline(left,top,cardWidth,r.h(),MapUiPalette.BORDER);
-            g.drawString(font,Component.translatable("cartograph_v4.book.ui_resources"),left+6,top+6,MapUiPalette.ACCENT);
-            g.fill(left+6,top+19,left+cardWidth-6,top+20,MapUiPalette.BORDER);
-            for(int i=0;i<amounts.length;i++)g.drawString(font,font.plainSubstrByWidth(amounts[i],cardWidth-12),left+6,top+28+i*20,MapUiPalette.TEXT);
+            g.fill(left,top,left+cardWidth,top+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
+            g.renderOutline(left,top,cardWidth,r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
+            g.drawString(font,Component.translatable("cartograph_v4.book.ui_resources"),left+6,top+6,V4UiTheme.color(MapUiPalette.Role.ACCENT));
+            g.fill(left+6,top+19,left+cardWidth-6,top+20,V4UiTheme.color(MapUiPalette.Role.BORDER));
+            for(int i=0;i<amounts.length;i++)g.drawString(font,font.plainSubstrByWidth(amounts[i],cardWidth-12),left+6,top+28+i*20,V4UiTheme.color(MapUiPalette.Role.TEXT));
         }
         if(l.page().contains(mouseX,mouseY)&&annotations.hit(mouseX,mouseY)!=null)g.renderTooltip(font,Component.translatable("cartograph_v4.book.edit_hint"),mouseX,mouseY);
         for(var widget:renderables)widget.render(g,mouseX,mouseY,partialTick);

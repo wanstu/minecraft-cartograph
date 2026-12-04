@@ -287,7 +287,7 @@ final class V4MapScreen extends Screen {
         // The three panel bounds are disjoint in normal layouts; on tiny
         // layouts debug is disabled. Keep their original rectangle order.
         g.drawManaged(()->{
-            panel(g,layout.header(),MapUiPalette.HEADER);panel(g,layout.status(),MapUiPalette.PANEL);
+            panel(g,layout.header(),V4UiTheme.color(MapUiPalette.Role.HEADER));panel(g,layout.status(),V4UiTheme.color(MapUiPalette.Role.PANEL));
             if(d.w()>0)panel(g,d,0xf3212e37);
         });
         int available=Math.max(1,width-38);
@@ -299,9 +299,9 @@ final class V4MapScreen extends Screen {
         // Batch glyph submissions only after opaque/translucent panels have
         // finished. Do not cross the toolbar icon shader or popover layers.
         g.drawManaged(()->{
-            g.drawString(font,font.plainSubstrByWidth(coords,available),8,5,MapUiPalette.TEXT);
-            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"° / "+(int)camera.yawDegrees()+"°",available),8,18,MapUiPalette.MUTED);
-            if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,MapUiPalette.MUTED);
+            g.drawString(font,font.plainSubstrByWidth(coords,available),8,5,V4UiTheme.color(MapUiPalette.Role.TEXT));
+            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"° / "+(int)camera.yawDegrees()+"°",available),8,18,V4UiTheme.color(MapUiPalette.Role.MUTED));
+            if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,V4UiTheme.color(MapUiPalette.Role.MUTED));
             if(d.w()>0){
                 String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
                     "Draw "+session.drawCalls()+" | quads "+session.quads(),
@@ -319,23 +319,23 @@ final class V4MapScreen extends Screen {
         if(!layout.controls().isEmpty())g.drawManaged(()->{
             for(var dock:layout.docks()){
                 var r=dock.bounds();
-                panel(g,r,MapUiPalette.PANEL);
-                g.renderOutline(r.x(),r.y(),r.w(),r.h(),MapUiPalette.BORDER);
+                panel(g,r,V4UiTheme.color(MapUiPalette.Role.PANEL));
+                g.renderOutline(r.x(),r.y(),r.w(),r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
             }
             for(var control:layout.controls()){
                 var r=control.bounds();boolean hover=r.contains(mx,my);
                 boolean active=control.action()==Action.LAYERS&&layerPanel.isOpen()||control.action()==Action.VIEW&&viewPanel.isOpen()||control.action()==Action.SETTINGS&&displayPanel.isOpen()||control.action()==Action.DIAGNOSTICS&&diagnostics;
-                panel(g,r,active?MapUiPalette.SELECTED:hover?MapUiPalette.HOVER:MapUiPalette.CONTROL);
+                panel(g,r,active?V4UiTheme.color(MapUiPalette.Role.SELECTED):hover?V4UiTheme.color(MapUiPalette.Role.HOVER):V4UiTheme.color(MapUiPalette.Role.CONTROL));
                 if(active||hover||layout.docks().isEmpty()||control.action()==Action.CLOSE)
-                    g.renderOutline(r.x(),r.y(),r.w(),r.h(),active?MapUiPalette.ACCENT:MapUiPalette.BORDER);
-                if(active&&r.w()>=16)g.fill(r.x()+1,r.y()+4,r.x()+3,r.y()+r.h()-4,MapUiPalette.ACCENT);
+                    g.renderOutline(r.x(),r.y(),r.w(),r.h(),active?V4UiTheme.color(MapUiPalette.Role.ACCENT):V4UiTheme.color(MapUiPalette.Role.BORDER));
+                if(active&&r.w()>=16)g.fill(r.x()+1,r.y()+4,r.x()+3,r.y()+r.h()-4,V4UiTheme.color(MapUiPalette.Role.ACCENT));
             }
         });
         long hudControlsDone=frameTiming==null?0:System.nanoTime();
         Action hovered=null;MapHudLayout.Rect hoverRect=null;
         for(var control:layout.controls()){
             var r=control.bounds();
-            session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(20,r.w()-6)),MapUiPalette.TEXT);
+            session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(20,r.w()-6)),V4UiTheme.color(MapUiPalette.Role.TEXT));
             if(r.contains(mx,my)){hovered=control.action();hoverRect=r;}
         }
         session.icons.flush(g);
@@ -344,7 +344,7 @@ final class V4MapScreen extends Screen {
             String label=font.plainSubstrByWidth(tr(hovered.name().toLowerCase(Locale.ROOT)),Math.max(1,width-12));
             int w=font.width(label)+8,x=Math.max(0,Math.min(width-w,hoverRect.x()+hoverRect.w()+4)),y=Math.max(32,Math.min(height-35,hoverRect.y()));
             if(hoverRect.x()>width/2)x=Math.max(0,hoverRect.x()-w-4);
-            g.fill(x,y,x+w,y+15,MapUiPalette.PANEL);g.drawString(font,label,x+4,y+4,MapUiPalette.TEXT);
+            g.fill(x,y,x+w,y+15,V4UiTheme.color(MapUiPalette.Role.PANEL));g.drawString(font,label,x+4,y+4,V4UiTheme.color(MapUiPalette.Role.TEXT));
         }
         if(frameTiming!=null){
             hudTextNanos=hudTextDone-hudStarted;hudControlsNanos=hudControlsDone-hudTextDone;
@@ -642,7 +642,7 @@ final class V4MapScreen extends Screen {
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         orbit.cancel();var ui=ui();
         double ux=ui.logical(mx),uy=ui.logical(my);
-        if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.contains(ux,uy,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy)||draftBlocks(ux,uy))return true;
+        if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy)||draftBlocks(ux,uy))return true;
         double next=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*Math.pow(1.25,vertical)));
         var hit=session.pick(camera,mx-width/2.0,my-height/2.0);
         var anchor=hit==null?camera.atHeight(mx-width/2.0,my-height/2.0,camera.y()):hit.world();
