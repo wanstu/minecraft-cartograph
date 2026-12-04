@@ -11,10 +11,13 @@ public final class MapContextLayoutTest {
         check(actions(false,true,true,false).equals(List.of(Action.ADD,Action.CENTER,Action.COPY)),"observed surface actions");
         check(actions(true,false,true,true).equals(List.of(Action.EDIT,Action.CENTER,Action.COPY,Action.NEW_REGION)),"marker actions");
         check(actions(false,true,false,false).equals(List.of(Action.CENTER,Action.COPY)),"busy marker store omits mutation");
+        check(actions(false,false,true,true,true,true).equals(List.of(Action.EDIT_REGION,Action.CENTER_REGION,Action.COPY_REGION_NAME,Action.NEW_REGION)),"unobserved region independent of terrain");
+        check(actions(false,false,false,false,true,false).equals(List.of(Action.CENTER_REGION,Action.COPY_REGION_NAME)),"busy region read-only");
+        check(actions(true,false,true,true,true,true).size()==7,"marker and region combined");
         int cases=0;
         for(int w:new int[]{1,24,100,160,320,640,1920})for(int h:new int[]{1,24,60,95,128,180,240,360,1080})
             for(int x:new int[]{-100,0,100,2000})for(int y:new int[]{-100,0,100,2000})for(int first:new int[]{-1,0,2,99}){
-                for(int count=0;count<=4;count++){
+                for(int count=0;count<=Action.values().length;count++){
                     var l=menu(w,h,x,y,count,first);var r=l.bounds();
                     check(r.x()>=0&&r.y()>=0&&r.x()+r.w()<=w&&r.y()+r.h()<=h,"menu bounds");
                     check(l.first()>=0&&l.first()+l.rows()<=count,"menu scroll");

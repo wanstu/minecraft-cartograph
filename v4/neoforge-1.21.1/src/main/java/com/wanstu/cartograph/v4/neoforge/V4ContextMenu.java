@@ -11,16 +11,18 @@ import java.util.function.Consumer;
 
 /** Frozen right-click target; no world reads while open. */
 final class V4ContextMenu {
-    record Target(Marker marker,MapRayPicker.Hit hit,int x,int z){}
+    record Target(Marker marker,MapRayPicker.Hit hit,int x,int z,NamedRegion region){
+        Target(Marker marker,MapRayPicker.Hit hit,int x,int z){this(marker,hit,x,z,null);}
+    }
     private Target target;
     private List<Action> actions=List.of();
     private int x,y,first;
     private boolean captured;
     boolean isOpen(){return target!=null;}
     void close(){target=null;actions=List.of();}
-    void open(int x,int y,Target target,boolean markersReady,boolean regionsReady){
+    void open(int x,int y,Target target,boolean markersReady,boolean regionsReady,boolean regionEditable){
         close();this.x=x;this.y=y;first=0;
-        actions=MapContextLayout.actions(target.marker()!=null,target.hit()!=null,markersReady,regionsReady);
+        actions=MapContextLayout.actions(target.marker()!=null,target.hit()!=null,markersReady,regionsReady,target.region()!=null,regionEditable);
         if(!actions.isEmpty())this.target=target;
     }
     private MapContextLayout.Menu layout(int width,int height){

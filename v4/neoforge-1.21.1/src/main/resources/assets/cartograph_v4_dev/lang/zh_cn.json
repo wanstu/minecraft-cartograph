@@ -313,5 +313,14 @@
   "cartograph_v4.editor.edit_vertices": "编辑顶点",
   "cartograph_v4.hud.draft_remove": "删除顶点",
   "cartograph_v4.hud.polygon_edit": "编辑边界 · %s 点 · 拖顶点 / 右键边插点",
-  "cartograph_v4.hud.polygon_edge_required": "请在已有边附近右键插入顶点"
+  "cartograph_v4.hud.polygon_edge_required": "请在已有边附近右键插入顶点",
+  "cartograph_v4.context.edit_region": "编辑所属区域",
+  "cartograph_v4.context.center_region": "定位所属区域",
+  "cartograph_v4.context.copy_region_name": "复制区域名称",
+  "cartograph_v4.manager.region_search": "搜索区域名称或描述",
+  "cartograph_v4.manager.region_sort.stored": "原始顺序",
+  "cartograph_v4.manager.region_sort.name": "名称排序",
+  "cartograph_v4.manager.region_sort.area": "面积排序",
+  "cartograph_v4.manager.region_details": "%s · 面积 %s 格² · %s 顶点 (%s, %s — %s, %s)",
+  "cartograph_v4.manager.region_no_matches": "没有匹配的区域"
 }

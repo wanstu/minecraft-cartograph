@@ -5,11 +5,15 @@ import java.util.*;
 /** Context menu and editor panel geometry in logical GUI pixels. */
 public final class MapContextLayout {
     private MapContextLayout(){}
-    public enum Action { ADD,EDIT,CENTER,COPY,NEW_REGION }
+    public enum Action { ADD,EDIT,CENTER,COPY,NEW_REGION,EDIT_REGION,CENTER_REGION,COPY_REGION_NAME }
     public static List<Action> actions(boolean marker,boolean observed,boolean markersReady,boolean regionsReady){
-        List<Action> out=new ArrayList<>(4);
+        return actions(marker,observed,markersReady,regionsReady,false,false);
+    }
+    public static List<Action> actions(boolean marker,boolean observed,boolean markersReady,boolean regionsReady,boolean region,boolean regionEditable){
+        List<Action> out=new ArrayList<>(8);
         if(marker){if(markersReady)out.add(Action.EDIT);out.add(Action.CENTER);out.add(Action.COPY);}
         else if(observed){if(markersReady)out.add(Action.ADD);out.add(Action.CENTER);out.add(Action.COPY);}
+        if(region){if(regionEditable)out.add(Action.EDIT_REGION);out.add(Action.CENTER_REGION);out.add(Action.COPY_REGION_NAME);}
         if(regionsReady)out.add(Action.NEW_REGION);
         return List.copyOf(out);
     }

@@ -495,7 +495,11 @@ final class V4MapScreen extends Screen {
             clearRegionDraft();minecraft.setScreen(editor);
         }catch(IllegalArgumentException ex){regionDraftError=tr("polygon_invalid");}
     }
-    void centerRegion(NamedRegion r){setCamera(new MapCamera(r.centerX(),camera.y(),r.centerZ(),camera.pixelsPerBlock(),camera.yawDegrees(),90));}
+    void centerRegion(NamedRegion r){
+        double span=Math.hypot(r.maxX()-(double)r.minX()+1,r.maxZ()-(double)r.minZ()+1);
+        double scale=Math.max(minScale(),Math.min(16,Math.min(width,height)*.7/Math.max(1,span)));
+        setCamera(new MapCamera((r.minX()+(double)r.maxX()+1)/2,camera.y(),(r.minZ()+(double)r.maxZ()+1)/2,scale,camera.yawDegrees(),90));
+    }
     private int[] blockAt(double mx,double my){
         var w=camera.atHeight(mx-width/2.0,my-height/2.0,camera.y());
         return new int[]{(int)Math.floor(clamp(w.x())),(int)Math.floor(clamp(w.z()))};
@@ -639,13 +643,33 @@ final class V4MapScreen extends Screen {
         picked=marker==null?session.pick(camera,mx-width/2.0,my-height/2.0):null;
         int[] at=blockAt(mx,my);
         boolean regionReady=session.regions.snapshot!=null&&!session.regions.busy()&&camera.elevationDegrees()==90;
+        var regionSnapshot=session.regions.snapshot;
+        NamedRegion region=null;
+        if(regionSnapshot!=null&&(session.layers.visible(Layer.REGIONS)||session.layers.visible(Layer.REGION_BORDERS))){
+            if(camera.elevationDegrees()==90){
+                var point=camera.atHeight(mx-width/2.0,my-height/2.0,camera.y());
+                region=NamedRegion.select(regionSnapshot.active(),point.x(),point.z());
+            }else if(marker!=null)region=NamedRegion.select(regionSnapshot.active(),marker.x()+.5,marker.z()+.5);
+            else if(picked!=null)region=NamedRegion.select(regionSnapshot.active(),picked.world().x(),picked.world().z());
+        }
         gesture.cancel();orbit.cancel();
-        contextMenu.open((int)ux,(int)uy,new V4ContextMenu.Target(marker,picked,at[0],at[1]),session.markers.snapshot!=null&&!session.markers.busy(),regionReady);
+        contextMenu.open((int)ux,(int)uy,new V4ContextMenu.Target(marker,picked,at[0],at[1],region),session.markers.snapshot!=null&&!session.markers.busy(),regionReady,regionSnapshot!=null&&!session.regions.busy());
         return true;
     }
     private void applyContext(V4ContextMenu.Invocation invocation){
         var target=invocation.target();var marker=target.marker();var hit=target.hit();
         if(invocation.action()==MapContextLayout.Action.NEW_REGION){if(session.regions.snapshot!=null&&!session.regions.busy()){beginRegion();addRegionPoint(target.x(),target.z());}return;}
+        if(invocation.action()==MapContextLayout.Action.EDIT_REGION||invocation.action()==MapContextLayout.Action.CENTER_REGION||invocation.action()==MapContextLayout.Action.COPY_REGION_NAME){
+            var snapshot=session.regions.snapshot;var region=target.region();
+            if(snapshot==null||region==null||!snapshot.active().contains(region))return;
+            switch(invocation.action()){
+                case EDIT_REGION->{if(!session.regions.busy())minecraft.setScreen(new V4RegionEditor(this,session.regions,region,region.minX(),region.minZ(),region.maxX(),region.maxZ()));}
+                case CENTER_REGION->centerRegion(region);
+                case COPY_REGION_NAME->minecraft.keyboardHandler.setClipboard(region.name());
+                default->{}
+            }
+            return;
+        }
         if(marker==null&&hit==null)return;
         var w=marker==null?hit.world():new MapCamera.World(marker.x(),marker.y(),marker.z());
         int x=(int)Math.floor(w.x()),y=(int)Math.floor(w.y()),z=(int)Math.floor(w.z());

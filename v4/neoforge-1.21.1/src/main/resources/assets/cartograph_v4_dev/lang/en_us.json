@@ -313,5 +313,14 @@
   "cartograph_v4.editor.edit_vertices": "Edit vertices",
   "cartograph_v4.hud.draft_remove": "Remove point",
   "cartograph_v4.hud.polygon_edit": "Edit · %s vertices · drag point / right-click edge",
-  "cartograph_v4.hud.polygon_edge_required": "Right-click near an existing edge to insert a vertex"
+  "cartograph_v4.hud.polygon_edge_required": "Right-click near an existing edge to insert a vertex",
+  "cartograph_v4.context.edit_region": "Edit containing region",
+  "cartograph_v4.context.center_region": "Locate containing region",
+  "cartograph_v4.context.copy_region_name": "Copy region name",
+  "cartograph_v4.manager.region_search": "Search name or description",
+  "cartograph_v4.manager.region_sort.stored": "Stored order",
+  "cartograph_v4.manager.region_sort.name": "By name",
+  "cartograph_v4.manager.region_sort.area": "By area",
+  "cartograph_v4.manager.region_details": "%s · area %s blocks² · %s vertices (%s, %s — %s, %s)",
+  "cartograph_v4.manager.region_no_matches": "No matching regions"
 }

@@ -82,7 +82,7 @@ public final class MapIcons {
         return switch(category){case SETTLEMENT->Icon.HOME;case LANDMARK->Icon.LANDMARK;case WATER->Icon.WATER;case UNDERGROUND->Icon.UNDERGROUND;case PORTAL->Icon.PORTAL;case NETHER->Icon.NETHER;case END->Icon.END;case OTHER->Icon.OTHER;};
     }
     public static Icon context(MapContextLayout.Action action){
-        return switch(action){case ADD->Icon.PLUS;case EDIT->Icon.EDIT;case CENTER->Icon.CENTER;case COPY->Icon.COPY;case NEW_REGION->Icon.REGION;};
+        return switch(action){case ADD->Icon.PLUS;case EDIT->Icon.EDIT;case CENTER->Icon.CENTER;case COPY->Icon.COPY;case NEW_REGION->Icon.REGION;case EDIT_REGION->Icon.EDIT;case CENTER_REGION->Icon.CENTER;case COPY_REGION_NAME->Icon.COPY;};
     }
     public static int rows(){return (Icon.values().length+COLUMNS-1)/COLUMNS;}
     private static byte[] playerMask(boolean border){
