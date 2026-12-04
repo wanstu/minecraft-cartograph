@@ -209,5 +209,20 @@
   "cartograph_v4.book.marker_unpaid": "只能在已测绘区域创建标点",
   "cartograph_v4.book.edit_hint": "右键编辑标点、删除或升级发光",
   "cartograph_v4.book.glow_enabled": "已升级发光标点",
-  "cartograph_v4.book.glow_upgrade": "升级发光标点（消耗 %s 单位）"
+  "cartograph_v4.book.glow_upgrade": "升级发光标点（消耗 %s 单位）",
+  "cartograph_v4.book.settings": "耗材设置",
+  "cartograph_v4.book.settings_invalid": "倍率须为 0.1～10.0，最多一位小数",
+  "cartograph_v4.book.settings_failed": "保存失败：请关闭后重新打开设置",
+  "cartograph_v4.book.settings_range": "倍率 0.1～10.0；永久模式仍需首次投入",
+  "cartograph_v4.book.permanent": "永久模式",
+  "cartograph_v4.book.finite": "有限消耗",
+  "cartograph_v4.book.mode.ink": "普通墨水：%s",
+  "cartograph_v4.book.mode.pigment": "颜料：%s",
+  "cartograph_v4.book.mode.glow": "荧光墨水：%s",
+  "cartograph_v4.editor.book_ink_input": "墨水投入倍率",
+  "cartograph_v4.editor.book_ink_cost": "墨水消耗倍率",
+  "cartograph_v4.editor.book_pigment_input": "颜料投入倍率",
+  "cartograph_v4.editor.book_pigment_cost": "颜料消耗倍率",
+  "cartograph_v4.editor.book_glow_input": "荧光投入倍率",
+  "cartograph_v4.editor.book_glow_cost": "荧光消耗倍率"
 }

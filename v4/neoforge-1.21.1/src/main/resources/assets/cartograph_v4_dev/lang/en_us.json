@@ -209,5 +209,20 @@
   "cartograph_v4.book.marker_unpaid": "Markers require surveyed terrain",
   "cartograph_v4.book.edit_hint": "Right-click to edit, delete or upgrade marker",
   "cartograph_v4.book.glow_enabled": "Glowing marker enabled",
-  "cartograph_v4.book.glow_upgrade": "Upgrade glow (%s units)"
+  "cartograph_v4.book.glow_upgrade": "Upgrade glow (%s units)",
+  "cartograph_v4.book.settings": "Resources",
+  "cartograph_v4.book.settings_invalid": "Use 0.1–10.0, at most one decimal place",
+  "cartograph_v4.book.settings_failed": "Save failed; reopen settings and retry",
+  "cartograph_v4.book.settings_range": "0.1–10.0; permanent mode requires first input",
+  "cartograph_v4.book.permanent": "Permanent",
+  "cartograph_v4.book.finite": "Consumable",
+  "cartograph_v4.book.mode.ink": "Ink: %s",
+  "cartograph_v4.book.mode.pigment": "Pigment: %s",
+  "cartograph_v4.book.mode.glow": "Glow ink: %s",
+  "cartograph_v4.editor.book_ink_input": "Ink input multiplier",
+  "cartograph_v4.editor.book_ink_cost": "Ink cost multiplier",
+  "cartograph_v4.editor.book_pigment_input": "Pigment input multiplier",
+  "cartograph_v4.editor.book_pigment_cost": "Pigment cost multiplier",
+  "cartograph_v4.editor.book_glow_input": "Glow input multiplier",
+  "cartograph_v4.editor.book_glow_cost": "Glow cost multiplier"
 }

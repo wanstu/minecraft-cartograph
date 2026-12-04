@@ -30,4 +30,30 @@ final class V4BookConfig {
     static MapBookResourceRules ink(){return INK.rules();}
     static MapBookResourceRules pigment(){return PIGMENT.rules();}
     static MapBookResourceRules glow(){return GLOW.rules();}
+    record Snapshot(MapBookResourceRules ink,MapBookResourceRules pigment,MapBookResourceRules glow){}
+    static Snapshot snapshot(){return new Snapshot(ink(),pigment(),glow());}
+    private static void set(Values values,MapBookResourceRules rules){
+        if(values.defaults().baseRefillUnits()!=rules.baseRefillUnits())throw new IllegalArgumentException("Invalid refill base");
+        values.input().set(rules.inputTenths());values.cost().set(rules.costTenths());values.permanent().set(rules.permanent());
+    }
+    private static void set(Snapshot rules){set(INK,rules.ink());set(PIGMENT,rules.pigment());set(GLOW,rules.glow());}
+    static java.util.concurrent.CompletableFuture<Snapshot> update(net.minecraft.server.MinecraftServer server,java.util.UUID owner,Snapshot expected,Snapshot next){
+        var result=new java.util.concurrent.CompletableFuture<Snapshot>();
+        if(server==null){result.completeExceptionally(new IllegalStateException("No integrated server"));return result;}
+        server.execute(()->{
+            var player=server.getPlayerList().getPlayer(owner);
+            if(player==null||server.isDedicatedServer()||!server.isSingleplayerOwner(player.getGameProfile())||
+                CartographV4Dev.localPresentation(server)==null||!SPEC.isLoaded()){
+                result.completeExceptionally(new IllegalStateException("World owner only"));return;
+            }
+            var before=snapshot();
+            if(!before.equals(expected)){result.completeExceptionally(new IllegalStateException("Configuration changed"));return;}
+            try{set(next);SPEC.save();result.complete(snapshot());}
+            catch(RuntimeException ex){
+                try{set(before);SPEC.save();}catch(RuntimeException restore){ex.addSuppressed(restore);}
+                result.completeExceptionally(ex);
+            }
+        });
+        return result;
+    }
 }

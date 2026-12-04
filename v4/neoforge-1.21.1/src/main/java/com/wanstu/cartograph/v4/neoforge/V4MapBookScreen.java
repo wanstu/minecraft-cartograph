@@ -27,6 +27,9 @@ final class V4MapBookScreen extends Screen {
     @Override protected void init(){
         previous=addRenderableWidget(Button.builder(Component.literal("<"),b->turn(-1)).bounds(width/2-82,height-28,32,20).build());
         next=addRenderableWidget(Button.builder(Component.literal(">"),b->turn(1)).bounds(width/2+50,height-28,32,20).build());
+        if(width>=370&&minecraft!=null&&minecraft.getSingleplayerServer()!=null&&minecraft.player!=null&&
+            minecraft.getSingleplayerServer().isSingleplayerOwner(minecraft.player.getGameProfile())&&V4BookConfig.SPEC.isLoaded())
+            addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.book.settings"),b->minecraft.setScreen(new V4BookConfigScreen(this,session))).bounds(4,height-28,78,20).build());
         updateButtons();
     }
     private void updateButtons(){if(previous!=null)previous.active=page>0;if(next!=null)next.active=page+1<count;}
