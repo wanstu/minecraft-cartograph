@@ -15,11 +15,12 @@ import java.util.concurrent.*;
 final class V42UiProbe {
  static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger("cartograph.v4.qa");
  static int stage,delay;static long start;static ItemStack original=ItemStack.EMPTY;static volatile boolean done;
+ static final boolean NARROW=Boolean.getBoolean("cartograph.v4.qa.narrow");
  static final String NAME="地图册验收-"+UUID.randomUUID().toString().substring(0,8);
  static CompletableFuture<MarkerStore.Snapshot> pending;
  static int bx,bz,oldMask,oldCategories,drawStart;static UUID id; static MarkerStore.Marker created;
  static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
- static void shot(Minecraft mc,String f){Screenshot.grab(mc.gameDirectory,f,mc.getMainRenderTarget(),m->LOG.info("V46QA screenshot {}",m.getString()));}
+ static void shot(Minecraft mc,String f){Screenshot.grab(mc.gameDirectory,NARROW?f.replace("v46-alpha7-","v46-rc1-narrow-"):f,mc.getMainRenderTarget(),m->LOG.info("V46QA screenshot {}",m.getString()));}
  static void tick(Minecraft mc,WorldIoService io,V4MapSession session,V4HandheldMap hud){
   if(mc.player==null||io==null||session==null)return;
   if(start==0)start=System.nanoTime();
@@ -45,6 +46,7 @@ final class V42UiProbe {
   }
   if(stage==2&&mc.screen instanceof V4MapBookScreen screen&&++delay>=40){
    var l=MapBookReaderLayout.of(screen.width,screen.height,true);int side=l.page().w(),left=l.page().x(),top=l.page().y();
+   if(NARROW)check(screen.width<=330&&screen.height<=300,"actual narrow viewport "+screen.width+"x"+screen.height);
    check(l.resources().h()==16,"compact resource strip "+screen.width+"x"+screen.height);
    shot(mc,"v46-alpha7-compact.png");LOG.info("V46QA COMPACT PASS {}x{} page={}",screen.width,screen.height,side);
    var b=MapBookPageLayout.bounds(MapBookData.originPageX(stack),MapBookData.originPageZ(stack),0);long mask=MapBookData.ink(stack).pageMask(0);
@@ -64,6 +66,7 @@ final class V42UiProbe {
    editor.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b->b.getMessage().equals(net.minecraft.network.chat.Component.translatable("cartograph_v4.book.create_normal"))).findFirst().orElseThrow().onPress();
    shot(mc,"v46-alpha7-editor.png");
    var save=editor.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b->b.getMessage().equals(V4AnnotationPanel.label("save"))).findFirst().orElseThrow();
+   check(save.visible&&save.active,"visible save button");
    save.onPress();stage=4;delay=0;return;
   }
   if(stage==4&&mc.screen instanceof V4MapBookScreen&&MapBookData.glow(stack).balance()==0&&++delay>=30){
