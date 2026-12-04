@@ -4,6 +4,8 @@ package com.wanstu.cartograph.v4;
 public final class MapDisplaySettings {
     private double ui=1,labels=1,markers=1;
     private boolean followZoom;
+    private MapAnnotationMotion.Mode annotationMode=MapAnnotationMotion.Mode.AUTO;
+    private boolean annotationAnimations=true;
     public double ui(){return ui;}
     public double labels(){return labels;}
     public double markers(){return markers;}
@@ -12,7 +14,11 @@ public final class MapDisplaySettings {
     public void labels(double value){labels=bounded(value,.5,4);}
     public void markers(double value){markers=bounded(value,.5,4);}
     public void followZoom(boolean value){followZoom=value;}
-    public void reset(){ui=labels=markers=1;followZoom=false;}
+    public MapAnnotationMotion.Mode annotationMode(){return annotationMode;}
+    public void annotationMode(MapAnnotationMotion.Mode value){annotationMode=java.util.Objects.requireNonNull(value);}
+    public boolean annotationAnimations(){return annotationAnimations;}
+    public void annotationAnimations(boolean value){annotationAnimations=value;}
+    public void reset(){ui=labels=markers=1;followZoom=false;annotationMode=MapAnnotationMotion.Mode.AUTO;annotationAnimations=true;}
     private static double bounded(double value,double min,double max){
         if(!Double.isFinite(value))throw new IllegalArgumentException("Scale");
         return Math.max(min,Math.min(max,value));

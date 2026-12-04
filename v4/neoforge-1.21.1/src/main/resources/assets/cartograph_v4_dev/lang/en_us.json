@@ -322,5 +322,11 @@
   "cartograph_v4.manager.region_sort.name": "By name",
   "cartograph_v4.manager.region_sort.area": "By area",
   "cartograph_v4.manager.region_details": "%s · area %s blocks² · %s vertices (%s, %s — %s, %s)",
-  "cartograph_v4.manager.region_no_matches": "No matching regions"
+  "cartograph_v4.manager.region_no_matches": "No matching regions",
+  "cartograph_v4.display.annotation": "Annotations",
+  "cartograph_v4.display.annotation.auto": "Auto",
+  "cartograph_v4.display.annotation.flat": "Flat",
+  "cartograph_v4.display.annotation.floating": "Floating",
+  "cartograph_v4.display.annotation.simple": "Simple",
+  "cartograph_v4.display.animation": "Annotation motion"
 }

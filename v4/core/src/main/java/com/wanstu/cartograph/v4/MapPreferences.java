@@ -9,16 +9,19 @@ import java.util.zip.CRC32C;
 
 /** Small versioned client-only preferences. No world identifiers or coordinates on disk. */
 public record MapPreferences(MapRaster.Style style,int layers,int categories,double ui,double labels,double markers,
-    boolean followZoom,int markerCategories,boolean customMarkerCategoriesDefaultVisible,List<String> customMarkerCategoryOverrides){
-    private static final int MAGIC=0x43563450,VERSION=4,LEGACY_LENGTH=49,V2_LENGTH=53,MAX_LENGTH=65536;
+    boolean followZoom,int markerCategories,boolean customMarkerCategoriesDefaultVisible,List<String> customMarkerCategoryOverrides,MapAnnotationMotion.Mode annotationMode,boolean annotationAnimations){
+    private static final int MAGIC=0x43563450,VERSION=5,LEGACY_LENGTH=49,V2_LENGTH=53,MAX_LENGTH=65536;
     public MapPreferences(MapRaster.Style style,int layers,int categories,double ui,double labels,double markers,boolean followZoom){
         this(style,layers,categories,ui,labels,markers,followZoom,MarkerStore.ALL_CATEGORIES,true,List.of());
     }
     public MapPreferences(MapRaster.Style style,int layers,int categories,double ui,double labels,double markers,boolean followZoom,int markerCategories){
         this(style,layers,categories,ui,labels,markers,followZoom,markerCategories,true,List.of());
     }
+    public MapPreferences(MapRaster.Style style,int layers,int categories,double ui,double labels,double markers,boolean followZoom,int markerCategories,boolean customMarkerCategoriesDefaultVisible,List<String> customMarkerCategoryOverrides){
+        this(style,layers,categories,ui,labels,markers,followZoom,markerCategories,customMarkerCategoriesDefaultVisible,customMarkerCategoryOverrides,MapAnnotationMotion.Mode.AUTO,true);
+    }
     public MapPreferences{
-        Objects.requireNonNull(style);customMarkerCategoryOverrides=List.copyOf(customMarkerCategoryOverrides);
+        Objects.requireNonNull(style);Objects.requireNonNull(annotationMode);customMarkerCategoryOverrides=List.copyOf(customMarkerCategoryOverrides);
         if(!style.worldTheme()||(layers&~MapLayers.ALL_LAYERS)!=0||(categories&~StructureCatalog.ALL_CATEGORIES)!=0||
             (markerCategories&~MarkerStore.ALL_CATEGORIES)!=0||!between(ui,1,20)||!between(labels,.5,4)||!between(markers,.5,4)||
             customMarkerCategoryOverrides.size()>MapLayers.MAX_CUSTOM_FILTERS||
@@ -32,13 +35,13 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
     private static boolean between(double v,double min,double max){return Double.isFinite(v)&&v>=min&&v<=max;}
     public static MapPreferences capture(MapRaster.Style style,MapLayers layers,MapDisplaySettings display){
         return new MapPreferences(style,layers.mask(),layers.categoryMask(),display.ui(),display.labels(),display.markers(),
-            display.followZoom(),layers.markerCategoryMask(),layers.customMarkerCategoriesDefaultVisible(),layers.orderedCustomMarkerCategoryOverrides());
+            display.followZoom(),layers.markerCategoryMask(),layers.customMarkerCategoriesDefaultVisible(),layers.orderedCustomMarkerCategoryOverrides(),display.annotationMode(),display.annotationAnimations());
     }
     public static MapPreferences defaults(){return capture(MapRaster.Style.SATELLITE_MODERN,new MapLayers(),new MapDisplaySettings());}
     public void apply(MapLayers layerState,MapDisplaySettings display){
         layerState.restore(layers,categories);layerState.restoreMarkerCategories(markerCategories);
         layerState.restoreCustomMarkerCategoryVisibility(customMarkerCategoriesDefaultVisible,customMarkerCategoryOverrides);
-        display.ui(ui);display.labels(labels);display.markers(markers);display.followZoom(followZoom);
+        display.ui(ui);display.labels(labels);display.markers(markers);display.followZoom(followZoom);display.annotationMode(annotationMode);display.annotationAnimations(annotationAnimations);
     }
     public static MapPreferences read(Path path)throws IOException{
         if(!Files.exists(path))return defaults();
@@ -60,11 +63,13 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
                 if(count>MapLayers.MAX_CUSTOM_FILTERS)throw new IOException("Custom category filter count");
                 var list=new ArrayList<String>(count);for(int i=0;i<count;i++)list.add(in.readUTF());overrides=List.copyOf(list);
             }
+            int mode=version>=5?in.readUnsignedByte():0,animations=version>=5?in.readUnsignedByte():1;
+            if(mode>=MapAnnotationMotion.Mode.values().length||animations>1)throw new IOException("Invalid annotation preference");
             int stored=in.readInt();
             if(stored!=(int)crc.getValue()||in.available()!=0||style<0||style>=MapRaster.Style.BOOK_MONOCHROME.ordinal()||follow>1)
                 throw new IOException("Invalid preferences checksum or value");
             try{return new MapPreferences(MapRaster.Style.values()[style],layers,categories,ui,labels,markers,follow==1,
-                markerCategories,customDefault,overrides);}
+                markerCategories,customDefault,overrides,MapAnnotationMotion.Mode.values()[mode],animations==1);}
             catch(IllegalArgumentException ex){throw new IOException("Invalid preferences",ex);}
         }
     }
@@ -73,12 +78,14 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
         path=path.toAbsolutePath();Files.createDirectories(path.getParent());
         int version=(!customMarkerCategoriesDefaultVisible||!customMarkerCategoryOverrides.isEmpty())?(customMarkerCategoryOverrides.size()>255?4:3):
             markerCategories==MarkerStore.ALL_CATEGORIES&&(layers&(1<<MapLayers.Layer.REGION_BORDERS.ordinal()))==0?1:2;
+        if(annotationMode!=MapAnnotationMotion.Mode.AUTO||!annotationAnimations)version=5;
         var bytes=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(bytes)){
             out.writeInt(MAGIC);out.writeInt(version);out.writeInt(style.ordinal());out.writeInt(layers);out.writeInt(categories);
             out.writeDouble(ui);out.writeDouble(labels);out.writeDouble(markers);out.writeByte(followZoom?1:0);
             if(version>=2)out.writeInt(markerCategories);
             if(version>=3){out.writeBoolean(customMarkerCategoriesDefaultVisible);if(version>=4)out.writeShort(customMarkerCategoryOverrides.size());else out.writeByte(customMarkerCategoryOverrides.size());for(String id:customMarkerCategoryOverrides)out.writeUTF(id);}
+            if(version>=5){out.writeByte(annotationMode.ordinal());out.writeByte(annotationAnimations?1:0);}
             out.flush();byte[] data=bytes.toByteArray();CRC32C crc=new CRC32C();crc.update(data,0,data.length);out.writeInt((int)crc.getValue());
         }
         if(bytes.size()>MAX_LENGTH)throw new IOException("Preferences too large");

@@ -322,5 +322,11 @@
   "cartograph_v4.manager.region_sort.name": "名称排序",
   "cartograph_v4.manager.region_sort.area": "面积排序",
   "cartograph_v4.manager.region_details": "%s · 面积 %s 格² · %s 顶点 (%s, %s — %s, %s)",
-  "cartograph_v4.manager.region_no_matches": "没有匹配的区域"
+  "cartograph_v4.manager.region_no_matches": "没有匹配的区域",
+  "cartograph_v4.display.annotation": "标注表现",
+  "cartograph_v4.display.annotation.auto": "自动",
+  "cartograph_v4.display.annotation.flat": "贴地",
+  "cartograph_v4.display.annotation.floating": "悬浮",
+  "cartograph_v4.display.annotation.simple": "简洁",
+  "cartograph_v4.display.animation": "标注动画"
 }
