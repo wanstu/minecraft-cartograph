@@ -189,5 +189,8 @@
   "item.cartograph_v4_dev.map_book.tooltip.origin": "初始页坐标：%1$s, %2$s",
   "cartograph_v4.book.coordinates": "范围：%s, %s 至 %s, %s",
   "cartograph_v4.book.coverage": "已就绪地图页：%s/%s",
-  "cartograph_v4.book.page": "第 %s / %s 页"
+  "cartograph_v4.book.page": "第 %s / %s 页",
+  "cartograph_v4.book.dimension": "绑定维度：%s",
+  "cartograph_v4.book.wrong_dimension": "此地图册绑定于 %s，请返回对应维度翻阅",
+  "cartograph_v4.book.title_dimension": "%s · %s"
 }

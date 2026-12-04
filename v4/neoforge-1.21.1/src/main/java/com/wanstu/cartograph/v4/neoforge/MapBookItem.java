@@ -9,12 +9,14 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import java.util.List;
 
-/** Physical field atlas. M remains a direct world-map shortcut; right-clicking the book does the same. */
+/** Physical field atlas. M remains a direct world-map shortcut; right-clicking reads only purchased atlas pages. */
 public final class MapBookItem extends Item {
     public MapBookItem(Properties properties){super(properties.stacksTo(1));}
     @Override public InteractionResultHolder<ItemStack> use(Level level,Player player,InteractionHand hand){
         ItemStack stack=player.getItemInHand(hand);
-        MapBookData.ensureOrigin(stack,player.getBlockX(),player.getBlockZ());
+        if(!CartographV4Dev.supportsSurface(level))return InteractionResultHolder.fail(stack);
+        if(!MapBookData.bind(stack,player.getBlockX(),player.getBlockZ(),level.dimension().location().toString()))
+            return InteractionResultHolder.fail(stack);
         return InteractionResultHolder.sidedSuccess(stack,level.isClientSide);
     }
     @Override public void appendHoverText(ItemStack stack,TooltipContext context,List<Component> tooltip,TooltipFlag flag){
@@ -22,6 +24,7 @@ public final class MapBookItem extends Item {
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.pages",MapBookData.pages(stack),MapBookPageLayout.MAX_PAGES));
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.area",MapBookPageLayout.PAGE_BLOCKS,MapBookPageLayout.PAGE_BLOCKS));
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.hud"));
+        if(!MapBookData.dimension(stack).isEmpty())tooltip.add(Component.translatable("cartograph_v4.book.dimension",MapBookData.dimension(stack)));
         if(MapBookData.hasOrigin(stack))tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.origin",MapBookData.originPageX(stack),MapBookData.originPageZ(stack)));
     }
 }

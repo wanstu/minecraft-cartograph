@@ -62,7 +62,7 @@ final class V4MapBookScreen extends Screen {
             g.flush();
         }finally{g.pose().popPose();g.disableScissor();}
         var coverage=session.coverageStatus(keys);
-        g.drawCenteredString(font,title,width/2,8,0xffecdcb8);
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension),width/2,8,0xffecdcb8);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,0xffbfb9ad);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coverage",coverage.exact(),keys.size()),width/2,y+side+5,0xffc1d2cd);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,height-22,0xffecdcb8);

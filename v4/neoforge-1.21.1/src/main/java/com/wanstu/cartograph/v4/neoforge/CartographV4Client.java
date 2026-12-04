@@ -47,7 +47,6 @@ public final class CartographV4Client {
     }
     private static void rightClickItem(PlayerInteractEvent.RightClickItem event){
         if(!event.getLevel().isClientSide()||!event.getItemStack().is(MapBookRegistry.MAP_BOOK.get()))return;
-        MapBookData.ensureOrigin(event.getItemStack(),event.getEntity().getBlockX(),event.getEntity().getBlockZ());
         openMap(event.getItemStack());
     }
     /** The physical atlas has its own page reader; M retains the unrestricted world map. */
@@ -62,6 +61,12 @@ public final class CartographV4Client {
         WorldIoService io=server==null?null:CartographV4Dev.localPresentation(server);
         if(io==null)return;
         String dimension=mc.level.dimension().location().toString();
+        if(book!=null&&!MapBookData.bind(book,mc.player.getBlockX(),mc.player.getBlockZ(),dimension)){
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("cartograph_v4.book.wrong_dimension",MapBookData.dimension(book)),true);
+            return;
+        }
+        // A portal/dimension transition can precede the next client tick.
+        if(session!=null&&(session.io!=io||!session.dimension.equals(dimension)))releaseSession();
         if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
         if(warmup!=null)warmup.opened();
         if(book!=null)mc.setScreen(new V4MapBookScreen(session,MapBookData.originPageX(book),MapBookData.originPageZ(book),MapBookData.pages(book)));
