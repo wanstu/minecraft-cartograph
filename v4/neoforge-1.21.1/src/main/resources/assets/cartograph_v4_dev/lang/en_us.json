@@ -236,5 +236,6 @@
   "cartograph_v4.display.theme.forest": "Forest",
   "cartograph_v4.display.theme.slate": "Slate",
   "cartograph_v4.display.theme.earth": "Earth",
-  "cartograph_v4.display.theme_failed": "Save failed"
+  "cartograph_v4.display.theme_failed": "Save failed",
+  "cartograph_v4.manager.page_total": "Page %s/%s"
 }

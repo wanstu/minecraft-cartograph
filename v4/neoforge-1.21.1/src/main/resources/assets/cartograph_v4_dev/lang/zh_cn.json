@@ -236,5 +236,6 @@
   "cartograph_v4.display.theme.forest": "森林绿",
   "cartograph_v4.display.theme.slate": "深海蓝",
   "cartograph_v4.display.theme.earth": "复古棕",
-  "cartograph_v4.display.theme_failed": "保存失败"
+  "cartograph_v4.display.theme_failed": "保存失败",
+  "cartograph_v4.manager.page_total": "第 %s/%s 页"
 }
