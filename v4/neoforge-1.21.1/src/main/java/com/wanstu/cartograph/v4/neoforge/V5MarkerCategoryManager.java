@@ -19,25 +19,14 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
     private String error;
     private boolean waiting;
     private long receipt;
-    private String deleteConfirmation;
+    private String deleteConfirmation,submittedDeletion;
     private MapManagerPage pagination=MapManagerPage.of(0,4,0);
     V5MarkerCategoryManager(V4MarkerManager parent,V4MapSession session){
         super(()->session.display,Component.translatable("cartograph_v4.categories.title"));
         this.parent=parent;this.session=session;
     }
     private List<CustomCategory> categories(){return session.markers.snapshot==null?List.of():session.markers.snapshot.categories();}
-    private List<String> targets(){
-        var out=new ArrayList<String>();for(Category c:Category.values())out.add(MarkerStore.builtinId(c));
-        for(var c:categories())if(!c.id().equals(editingId))out.add(c.id());
-        return out;
-    }
-    private Component targetLabel(){
-        if(MarkerStore.isBuiltinId(targetId)){
-            try{return Component.translatable("cartograph_v4.marker.category."+Category.valueOf(targetId.substring(8)).name().toLowerCase(Locale.ROOT));}catch(RuntimeException ignored){}
-        }
-        for(var c:categories())if(c.id().equals(targetId))return Component.literal(c.name());
-        return Component.translatable("cartograph_v4.marker.category.general");
-    }
+    private Component targetLabel(){return V5CategoryPicker.name(session.markers.snapshot,targetId);}
     private void submit(CategoryChange change){
         if(waiting||session.markers.busy())return;
         receipt=session.markers.completed;
@@ -56,41 +45,46 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
     }
     private void delete(CustomCategory category){
         if(waiting)return;
-        if(!category.id().equals(deleteConfirmation)){deleteConfirmation=category.id();rebuildWidgets();return;}
+        if(!category.id().equals(deleteConfirmation)){deleteConfirmation=category.id();if(category.id().equals(targetId))targetId=MarkerStore.builtinId(Category.GENERAL);rebuildWidgets();return;}
         if(category.id().equals(targetId)){error=Component.translatable("cartograph_v4.categories.choose_target").getString();return;}
         submit(CategoryChange.delete(category.id(),targetId));
-        if(waiting){deleteConfirmation=null;editingId=null;}
+        if(waiting){submittedDeletion=category.id();deleteConfirmation=null;}
     }
     @Override protected void initUi(){
         int panel=Math.max(1,Math.min(316,ui.width()-8)),left=(ui.width()-panel)/2,inner=Math.max(1,panel-16);
-        rows=Math.max(1,Math.min(6,(ui.height()-176)/28));
+        rows=Math.max(1,Math.min(8,(ui.height()-139)/22));
         pagination=MapManagerPage.of(page,rows,categories().size());page=pagination.page();
-        name=addRenderableWidget(new EditBox(font,left+8,34,Math.max(1,inner-80),20,Component.translatable("cartograph_v4.categories.name")));
-        name.setMaxLength(32);name.setValue(draftName);name.setResponder(value->draftName=value);
-        addRenderableWidget(V4UiButton.at(Component.literal(String.format("#%06X",color)),b->minecraft.setScreen(new V5ColorPicker(this,()->session.display,color,value->color=value)),left+panel-68,34,60,20));
-        addRenderableWidget(V4UiButton.at(Component.translatable(editingId==null?"cartograph_v4.categories.add":"cartograph_v4.categories.rename_save"),b->save(),left+8,58,inner,20));
+        name=addRenderableWidget(new EditBox(font,left+8,25,Math.max(1,inner-80),20,Component.translatable("cartograph_v4.categories.name")));
+        name.setMaxLength(32);name.setHint(Component.translatable("cartograph_v4.categories.name"));name.setValue(draftName);name.setResponder(value->draftName=value);
+        addRenderableWidget(V4UiButton.at(Component.literal(String.format("#%06X",color)),b->minecraft.setScreen(new V5ColorPicker(this,()->session.display,color,value->color=value)),left+panel-68,25,60,20));
+        int half=(inner-4)/2;
+        addRenderableWidget(V4UiButton.at(Component.translatable(editingId==null?"cartograph_v4.categories.add":"cartograph_v4.categories.rename_save"),b->save(),left+8,49,half,20));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.new_draft"),b->{editingId=null;draftName="";deleteConfirmation=null;error=null;rebuildWidgets();},left+12+half,49,inner-half-4,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.migrate_to",targetLabel()),b->{
-            var options=targets();if(options.isEmpty())return;int at=options.indexOf(targetId);targetId=options.get((at+1)%options.size());b.setMessage(Component.translatable("cartograph_v4.categories.migrate_to",targetLabel()));
-        },left+8,82,inner,20));
-        int top=106;
+            minecraft.setScreen(new V5CategoryPicker(this,session,targetId,false,deleteConfirmation,value->targetId=value));
+        },left+8,73,inner,20));
+        int top=97;
         for(int i=pagination.from();i<pagination.to();i++){
-            CustomCategory c=categories().get(i);int y=top+(i-page*rows)*28;
-            addRenderableWidget(V4UiButton.at(Component.literal(c.name()),b->edit(c),left+8,y,Math.max(1,inner-126),22));
-            addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.edit"),b->edit(c),left+inner-114,y,52,22));
-            addRenderableWidget(V4UiButton.at(Component.translatable(c.id().equals(deleteConfirmation)?"cartograph_v4.manager.confirm":"cartograph_v4.manager.purge"),b->delete(c),left+inner-58,y,58,22));
+            CustomCategory c=categories().get(i);int y=top+(i-page*rows)*22;
+            addRenderableWidget(V4UiButton.at(Component.literal(c.name()),b->edit(c),left+8,y,Math.max(1,inner-126),20));
+            addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.edit"),b->edit(c),left+inner-114,y,52,20));
+            addRenderableWidget(V4UiButton.at(Component.translatable(c.id().equals(deleteConfirmation)?"cartograph_v4.manager.confirm":"cartograph_v4.manager.purge"),b->delete(c),left+inner-58,y,58,20));
         }
-        int footer=ui.height()-48;
-        var previous=addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.previous"),b->{if(page>0){page--;deleteConfirmation=null;rebuildWidgets();}},left+8,footer,90,20));
-        var next=addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.next"),b->{if(pagination.next()){page++;deleteConfirmation=null;rebuildWidgets();}},left+inner-98,footer,90,20));
+        int footer=ui.height()-26,third=Math.max(1,(inner-8)/3);
+        var previous=addRenderableWidget(V4UiButton.at(Component.literal("‹"),b->{if(page>0){page--;deleteConfirmation=null;rebuildWidgets();}},left+8,footer,third,20));
+        var next=addRenderableWidget(V4UiButton.at(Component.literal("›"),b->{if(pagination.next()){page++;deleteConfirmation=null;rebuildWidgets();}},left+16+2*third,footer,third,20));
         previous.active=pagination.previous();next.active=pagination.next();
-        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.back"),b->onClose(),left+panel/2-42,ui.height()-24,84,18));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.back"),b->onClose(),left+12+third,footer,third,20));
     }
-    private static int nextColor(int value){for(int i=0;i<COLORS.length;i++)if(COLORS[i]==value)return COLORS[(i+1)%COLORS.length];return COLORS[0];}
+    @Override protected boolean clickUi(double x,double y,int b){return waiting||super.clickUi(x,y,b);}
+    @Override public boolean keyPressed(int key,int scan,int mods){return waiting||super.keyPressed(key,scan,mods);}
+    @Override public boolean charTyped(char ch,int mods){return waiting||super.charTyped(ch,mods);}
     @Override public void tick(){
         if(waiting&&session.markers.completed!=receipt){
             waiting=false;
-            if(session.markers.success){editingId=null;draftName="";page=0;error=null;deleteConfirmation=null;}
+            if(session.markers.success){if(submittedDeletion!=null){session.layers.forgetCustomMarkerCategory(submittedDeletion);if(submittedDeletion.equals(targetId))targetId=MarkerStore.builtinId(Category.GENERAL);}editingId=null;draftName="";page=0;error=null;deleteConfirmation=null;}
             else error=session.markers.error;
+            submittedDeletion=null;
             rebuildWidgets();
         }
     }
@@ -104,18 +98,14 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
         int panel=Math.max(1,Math.min(316,ui.width()-8)),left=(ui.width()-panel)/2;
         V5MapChrome.surface(g,new MapHudLayout.Rect(left,4,panel,Math.max(1,ui.height()-8)),V5MapChrome.current());
         super.renderUi(g,mx,my,partial);
-        int y=112;
-        for(int i=pagination.from();i<pagination.to();i++){
-            var c=categories().get(i);int rowY=y+(i-page*rows)*28;
+        int y=97;
+        for(int i=pagination.from();i<Math.min(pagination.to(),categories().size());i++){
+            var c=categories().get(i);int rowY=y+(i-page*rows)*22;
             g.fill(left+9,rowY+7,left+19,rowY+17,0xff000000|c.color());
             g.renderOutline(left+9,rowY+7,10,10,V5MapChrome.color(MapUiPalette.Role.BORDER));
         }
         V5MapChrome.text(g,font,title.getString(),left+8,12,panel-16,V5MapChrome.current().ink());
-        if(ui.height()>=220){
-            String builtins=Component.translatable("cartograph_v4.categories.builtins_note").getString();
-            g.drawString(font,font.plainSubstrByWidth(builtins,panel-16),left+8,ui.height()-68,V5MapChrome.color(MapUiPalette.Role.MUTED),false);
-        }
         String status=waiting?Component.translatable("cartograph_v4.manager.busy").getString():error!=null?error:deleteConfirmation!=null?Component.translatable("cartograph_v4.categories.delete_confirm").getString():Component.translatable("cartograph_v4.manager.page_total",page+1,pagination.pages()).getString();
-        g.drawCenteredString(font,font.plainSubstrByWidth(status,panel-16),ui.width()/2,ui.height()-54,V5MapChrome.color(error!=null||deleteConfirmation!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
+        g.drawCenteredString(font,font.plainSubstrByWidth(status,panel-16),ui.width()/2,ui.height()-39,V5MapChrome.color(error!=null||deleteConfirmation!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
     }
 }

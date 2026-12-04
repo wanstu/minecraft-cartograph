@@ -31,21 +31,12 @@ final class V4MarkerEditor extends V4AnnotationPanel {
     }
     private Component iconLabel(){return Component.translatable("cartograph_v4.editor.icon",label("icon."+icon.name().toLowerCase(Locale.ROOT)));}
     private String categoryId(){return customCategoryId==null?MarkerStore.builtinId(category):customCategoryId;}
-    private List<String> categoryIds(){
-        var ids=new ArrayList<String>();for(Category c:Category.values())ids.add(MarkerStore.builtinId(c));
-        if(session.markers.snapshot!=null)for(var c:session.markers.snapshot.categories())ids.add(c.id());
-        return ids;
-    }
-    private Component categoryName(){
-        if(customCategoryId!=null&&session.markers.snapshot!=null)for(var c:session.markers.snapshot.categories())if(c.id().equals(customCategoryId))return Component.literal(c.name());
-        return Component.translatable("cartograph_v4.marker.category."+category.name().toLowerCase(Locale.ROOT));
-    }
-    private Component categoryLabel(){return Component.translatable("cartograph_v4.editor.category",categoryName());}
-    private void cycleCategory(Button button){
-        var ids=categoryIds();if(ids.isEmpty())return;int at=ids.indexOf(categoryId());String next=ids.get((at+1)%ids.size());
-        if(MarkerStore.isBuiltinId(next)){category=Category.valueOf(next.substring(8));customCategoryId=null;}
-        else{category=Category.GENERAL;customCategoryId=next;}
-        button.setMessage(categoryLabel());
+    private Component categoryLabel(){return Component.translatable("cartograph_v4.editor.category",V5CategoryPicker.name(session.markers.snapshot,categoryId()));}
+    private void selectCategory(Button button){
+        minecraft.setScreen(new V5CategoryPicker(this,session,categoryId(),false,null,next->{
+            if(MarkerStore.isBuiltinId(next)){category=Category.valueOf(next.substring(8));customCategoryId=null;}
+            else{category=Category.GENERAL;customCategoryId=next;}
+        }));
     }
     private Marker marker(UUID markerId,int mx,int my,int mz,String markerName,String markerDescription){
         return customCategoryId==null?new Marker(markerId,mx,my,mz,markerName,markerDescription,icon,color,category):
@@ -60,7 +51,7 @@ final class V4MarkerEditor extends V4AnnotationPanel {
         z=field(2,2,3,"z",12,z==null?Integer.toString(initialZ):z.getValue());
         button(3,0,2,iconLabel(),b->minecraft.setScreen(new V5MarkerIconPicker(this,session,icon,color,name.getValue(),value->icon=value)));
         button(3,1,2,colorLabel(),b->minecraft.setScreen(new V5ColorPicker(this,()->session.display,color,value->color=value)));
-        button(4,0,1,categoryLabel(),this::cycleCategory);
+        button(4,0,1,categoryLabel(),this::selectCategory);
         int count=original==null?2:3;
         button(-1,0,count,label("save"),b->save());
         button(-1,1,count,label("cancel"),b->onClose());

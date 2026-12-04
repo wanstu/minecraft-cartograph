@@ -299,12 +299,15 @@
   "cartograph_v4.categories.manage": "分类管理",
   "cartograph_v4.categories.invalid": "名称无效：不能为空、不能重复，最多 32 个字符",
   "cartograph_v4.categories.choose_target": "请选择不同的迁移目标",
-  "cartograph_v4.categories.delete_confirm": "再次点击确认删除；该分类的活动标点和回收站标点都会迁移",
+  "cartograph_v4.categories.delete_confirm": "再次点击删除确认迁移（含回收站）",
   "cartograph_v4.categories.builtins_note": "内置分类与“未分类”不可删除。删除自定义分类前必须选择迁移目标。",
   "cartograph_v4.manager.unavailable": "当前操作不可用，请稍后重试",
   "cartograph_v4.color.title": "选择标点颜色",
   "cartograph_v4.color.hex": "RGB 十六进制颜色",
   "cartograph_v4.color.sample": "预览",
   "cartograph_v4.color.apply": "应用颜色",
-  "cartograph_v4.color.cancel": "取消"
+  "cartograph_v4.color.cancel": "取消",
+  "cartograph_v4.categories.choose": "选择分类",
+  "cartograph_v4.categories.search": "搜索分类",
+  "cartograph_v4.categories.new_draft": "新建 / 取消修改"
 }

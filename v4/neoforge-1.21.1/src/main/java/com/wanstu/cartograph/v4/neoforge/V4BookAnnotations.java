@@ -10,7 +10,8 @@ final class V4BookAnnotations {
     private MapBookPageLayout.Bounds bounds;
     private MarkerStore.Snapshot markers;
     private NamedRegionStore.Snapshot regions;
-    private int mask=-1,categories=-1;
+    private int mask=-1;
+    private long categories=-1;
     private MapBookAnnotations.Plan plan;
     private final List<Rect> occupied=new ArrayList<>();
     private record Rect(int x,int y,int w,int h){
@@ -25,7 +26,7 @@ final class V4BookAnnotations {
     private int drawnMarkers,drawnNames;
     String status(){return drawnMarkers+" markers / "+drawnNames+" names";}
     void draw(GuiGraphics g,Font font,V4MapSession session,MapBookPageLayout.Bounds b,int x,int y,int side,long surveyed,Set<UUID> glowing){
-        int m=session.layers.mask(),c=session.layers.markerCategoryMask();
+        int m=session.layers.mask();long c=session.layers.markerVisibilityRevision();
         if(plan==null||!b.equals(bounds)||markers!=session.markers.snapshot||regions!=session.regions.snapshot||m!=mask||c!=categories){
             bounds=b;markers=session.markers.snapshot;regions=session.regions.snapshot;mask=m;categories=c;
             plan=MapBookAnnotations.plan(b,markers,regions,session.layers);

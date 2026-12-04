@@ -33,10 +33,10 @@ final class V4MarkerManager extends V4ScaledScreen {
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.reload"),b->session.markers.reload(),left+105,13,90,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.back"),b->onClose(),left+200,13,90,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.category_filter",filterId==null?Component.translatable("cartograph_v4.manager.all_categories"):categoryLabel(filterId)),b->{
-            var ids=categoryIds();int at=ids.indexOf(filterId);filterId=filterId==null?(ids.isEmpty()?null:ids.get(0)):at+1<ids.size()?ids.get(at+1):null;
-            page=0;purgeConfirmation=null;rebuildWidgets();
+            if(waiting||session.markers.busy())return;
+            minecraft.setScreen(new V5CategoryPicker(this,session,filterId,true,null,value->{filterId=value;page=0;purgeConfirmation=null;}));
         },left,37,208,20));
-        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.manage"),b->minecraft.setScreen(new V5MarkerCategoryManager(this,session)),left+212,37,78,20));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.manage"),b->{if(!waiting&&!session.markers.busy())minecraft.setScreen(new V5MarkerCategoryManager(this,session));},left+212,37,78,20));
         for(int i=pagination.from();i<pagination.to();i++){
             Marker m=list.get(i);int y=top+(i-page*rows)*24;
             var full=Component.literal("["+categoryLabel(m.categoryId()).getString()+"] "+m.name()+" ("+m.x()+", "+m.y()+", "+m.z()+")");
@@ -91,7 +91,7 @@ final class V4MarkerManager extends V4ScaledScreen {
         var list=trash?s.trash():s.active();
         return filterId==null?list:list.stream().filter(m->m.categoryId().equals(filterId)).toList();
     }
-    @Override public void tick(){if(seen!=session.markers.completed){waiting=false;rebuildWidgets();}}
+    @Override public void tick(){if(seen!=session.markers.completed){waiting=false;if(filterId!=null&&!categoryIds().contains(filterId))filterId=null;rebuildWidgets();}}
     @Override protected boolean scrollUi(double mx,double my,double h,double v){
         if(!waiting&&v!=0){
             int target=page+(v>0?-1:1);

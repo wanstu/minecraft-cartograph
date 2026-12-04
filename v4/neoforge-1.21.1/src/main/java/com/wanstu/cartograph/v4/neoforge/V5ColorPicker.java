@@ -36,7 +36,7 @@ final class V5ColorPicker extends V4ScaledScreen {
         int panel=Math.max(1,Math.min(280,ui.width()-8)),left=(ui.width()-panel)/2,x=left+8;
         hex=addRenderableWidget(new EditBox(font,x,38,Math.max(1,panel-82),20,tr("hex")));
         hex.setMaxLength(7);hex.setValue(format(selected));hex.setResponder(v->validate());
-        gridCell=Math.min(24,Math.max(12,(ui.height()-130)/4));gridGap=3;gridTop=70;
+        gridGap=3;gridTop=70;gridCell=Math.min(24,Math.max(8,Math.min((panel-16-4*gridGap)/5,(ui.height()-38-gridTop-3*gridGap-4)/4)));
         int cols=5,cell=gridCell,gap=gridGap,top=gridTop;
         for(int i=0;i<COLORS.length;i++){
             final int color=COLORS[i],index=i;

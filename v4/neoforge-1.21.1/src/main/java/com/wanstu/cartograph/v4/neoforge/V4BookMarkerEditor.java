@@ -28,21 +28,12 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
     }
     private Component iconLabel(){return Component.translatable("cartograph_v4.editor.icon",label("icon."+icon.name().toLowerCase(java.util.Locale.ROOT)));}
     private String categoryId(){return customCategoryId==null?MarkerStore.builtinId(category):customCategoryId;}
-    private java.util.List<String> categoryIds(){
-        var ids=new java.util.ArrayList<String>();for(var c:MarkerStore.Category.values())ids.add(MarkerStore.builtinId(c));
-        if(session.markers.snapshot!=null)for(var c:session.markers.snapshot.categories())ids.add(c.id());
-        return ids;
-    }
-    private Component categoryName(){
-        if(customCategoryId!=null&&session.markers.snapshot!=null)for(var c:session.markers.snapshot.categories())if(c.id().equals(customCategoryId))return Component.literal(c.name());
-        return Component.translatable("cartograph_v4.marker.category."+category.name().toLowerCase(java.util.Locale.ROOT));
-    }
-    private Component categoryLabel(){return Component.translatable("cartograph_v4.editor.category",categoryName());}
-    private void cycleCategory(net.minecraft.client.gui.components.Button button){
-        var ids=categoryIds();if(ids.isEmpty())return;int at=ids.indexOf(categoryId());String next=ids.get((at+1)%ids.size());
-        if(MarkerStore.isBuiltinId(next)){category=MarkerStore.Category.valueOf(next.substring(8));customCategoryId=null;}
-        else{category=MarkerStore.Category.GENERAL;customCategoryId=next;}
-        button.setMessage(categoryLabel());
+    private Component categoryLabel(){return Component.translatable("cartograph_v4.editor.category",V5CategoryPicker.name(session.markers.snapshot,categoryId()));}
+    private void selectCategory(net.minecraft.client.gui.components.Button button){
+        minecraft.setScreen(new V5CategoryPicker(this,session,categoryId(),false,null,next->{
+            if(MarkerStore.isBuiltinId(next)){category=MarkerStore.Category.valueOf(next.substring(8));customCategoryId=null;}
+            else{category=MarkerStore.Category.GENERAL;customCategoryId=next;}
+        }));
     }
     private MarkerStore.Marker marker(java.util.UUID id,int x,int y,int z,String markerName,String markerDescription){
         return customCategoryId==null?new MarkerStore.Marker(id,x,y,z,markerName,markerDescription,icon,color,category):
@@ -54,7 +45,7 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
         description=field(1,0,1,"description",512,description==null?(original==null?"":original.description()):description.getValue());
         button(2,0,2,iconLabel(),b->minecraft.setScreen(new V5MarkerIconPicker(this,session,icon,color,name.getValue(),value->icon=value)));
         button(2,1,2,colorLabel(),b->minecraft.setScreen(new V5ColorPicker(this,()->session.display,color,value->color=value)));
-        button(3,0,1,categoryLabel(),this::cycleCategory);
+        button(3,0,1,categoryLabel(),this::selectCategory);
         int count=original==null?2:3;
         button(-1,0,count,label("save"),b->save());button(-1,1,count,label("cancel"),b->onClose());
         if(original==null){

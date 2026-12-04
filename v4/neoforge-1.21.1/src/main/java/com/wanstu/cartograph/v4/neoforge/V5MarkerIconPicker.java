@@ -42,7 +42,7 @@ final class V5MarkerIconPicker extends V4ScaledScreen {
             b.setMessage(groupLabel());page=0;refresh();
         },x,51,inner,20));
         columns=Math.max(1,Math.min(6,inner/45));cellWidth=inner/columns;
-        top=95;int rows=Math.max(1,Math.min(6,(ui.height()-top-48)/34));
+        top=91;int rows=Math.max(1,Math.min(6,(ui.height()-top-44)/34));
         cells.clear();
         for(int i=0;i<columns*rows;i++){
             final int slot=i;

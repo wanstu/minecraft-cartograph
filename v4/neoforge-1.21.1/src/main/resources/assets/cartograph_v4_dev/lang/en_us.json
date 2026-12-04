@@ -157,7 +157,7 @@
   "cartograph_v4.hud.structures_count": "Structures %s",
   "cartograph_v4.hud.structures_off": "Structures off",
   "cartograph_v4.hud.cursor_coords_unknown": "Cursor X %s  Y unknown  Z %s",
-  "cartograph_v4.marker.category.general": "Uncategorized",
+  "cartograph_v4.marker.category.general": "Unclassified",
   "cartograph_v4.marker.category.settlement": "Settlement",
   "cartograph_v4.marker.category.transport": "Transport",
   "cartograph_v4.marker.category.resource": "Resources",
@@ -299,12 +299,15 @@
   "cartograph_v4.categories.manage": "Categories",
   "cartograph_v4.categories.invalid": "Invalid name: required, unique, and at most 32 characters",
   "cartograph_v4.categories.choose_target": "Choose a different migration target",
-  "cartograph_v4.categories.delete_confirm": "Click again to confirm; active and trashed markers will be migrated",
+  "cartograph_v4.categories.delete_confirm": "Click delete again to migrate all markers, including trash",
   "cartograph_v4.categories.builtins_note": "Built-in categories and Unclassified cannot be deleted. Choose a destination before deleting a custom category.",
   "cartograph_v4.manager.unavailable": "This operation is unavailable. Try again later.",
   "cartograph_v4.color.title": "Choose marker color",
   "cartograph_v4.color.hex": "RGB hex color",
   "cartograph_v4.color.sample": "Preview",
   "cartograph_v4.color.apply": "Apply color",
-  "cartograph_v4.color.cancel": "Cancel"
+  "cartograph_v4.color.cancel": "Cancel",
+  "cartograph_v4.categories.choose": "Choose category",
+  "cartograph_v4.categories.search": "Search categories",
+  "cartograph_v4.categories.new_draft": "New / cancel edit"
 }

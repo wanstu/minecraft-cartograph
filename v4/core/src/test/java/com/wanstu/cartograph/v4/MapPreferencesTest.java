@@ -38,6 +38,21 @@ public final class MapPreferencesTest {
                 1,1,1,false,MarkerStore.ALL_CATEGORIES,true,List.of(hidden));
             hiddenByDefault.write(path);var hiddenLayers=new MapLayers();hiddenByDefault.apply(hiddenLayers,new MapDisplaySettings());
             check(!hiddenLayers.markerCategoryVisible(hidden),"custom hidden override");
+            // UUIDs from multiple dimensions share one bounded client preference history.
+            var multi=new MapLayers();var multiDisplay=new MapDisplaySettings();
+            var ids=new ArrayList<String>();long visibilityRevision=multi.markerVisibilityRevision();
+            for(int i=0;i<300;i++){String id=UUID.randomUUID().toString();ids.add(id);multi.toggleMarkerCategory(id);}
+            check(multi.markerVisibilityRevision()!=visibilityRevision,"custom toggle invalidates mapbook cache");
+            var saved=MapPreferences.capture(MapRaster.Style.SATELLITE_MODERN,multi,multiDisplay);
+            saved.write(path);var loaded=MapPreferences.read(path);check(saved.equals(loaded),"300 cross-dimension overrides round trip");
+            var switched=new MapLayers();loaded.apply(switched,new MapDisplaySettings());
+            for(String id:ids)check(!switched.markerCategoryVisible(id),"other dimension visibility retained");
+            switched.forgetCustomMarkerCategory(ids.get(0));
+            check(switched.markerCategoryVisible(ids.get(0))&&!switched.markerCategoryVisible(ids.get(1)),"delete only its own override");
+            for(int i=0;i<MapLayers.MAX_CUSTOM_FILTERS;i++)switched.toggleMarkerCategory(UUID.randomUUID().toString());
+            check(switched.customMarkerCategoryOverrides().size()==MapLayers.MAX_CUSTOM_FILTERS,"bounded global override history");
+            var bounded=MapPreferences.capture(MapRaster.Style.SATELLITE_MODERN,switched,multiDisplay);
+            bounded.write(path);check(bounded.equals(MapPreferences.read(path)),"maximum override history round trip");
             var defaults=MapPreferences.defaults();defaults.write(path);
             check(defaults.equals(MapPreferences.read(path)),"replace corrupt only on explicit write");
             try(var files=Files.list(path.getParent())){check(files.count()==1,"temporary files removed");}
