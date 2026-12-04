@@ -31,17 +31,16 @@ final class V4ContextMenu {
         if(!isOpen())return;
         var l=layout(width,height);var r=l.bounds();
         if(l.rows()==0)return;
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
+        V5MapChrome.surface(g,r,V5MapChrome.current());
         for(int i=0;i<l.rows();i++){
             var row=l.row(i);
-            if(row.contains(mx,my))g.fill(row.x()+1,row.y(),row.x()+row.w()-1,row.y()+row.h(),V4UiTheme.color(MapUiPalette.Role.SELECTED));
+            V5MapChrome.row(g,row,false,row.contains(mx,my));
             if(row.w()>=32){
                 var action=actions.get(l.first()+i);
-                icons.draw(MapIcons.context(action),row.x()+10,row.y()+10,12,V4UiTheme.color(MapUiPalette.Role.TEXT));
-                g.drawString(font,font.plainSubstrByWidth(label(action),Math.max(1,row.w()-24)),row.x()+21,row.y()+6,V4UiTheme.color(MapUiPalette.Role.TEXT));
+                icons.draw(MapIcons.context(action),row.x()+10,row.y()+10,12,V5MapChrome.color(MapUiPalette.Role.TEXT));
+                g.drawString(font,font.plainSubstrByWidth(label(action),Math.max(1,row.w()-24)),row.x()+21,row.y()+6,V5MapChrome.color(MapUiPalette.Role.TEXT),false);
             }
         }
-        g.renderOutline(r.x(),r.y(),r.w(),r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
     }
     record Invocation(Action action,Target target){}
     boolean click(double mx,double my,int button,int width,int height,Consumer<Invocation> apply){

@@ -555,7 +555,9 @@ final class V4MapScreen extends Screen {
         }finally{g.pose().popPose();}
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
-        orbit.cancel();gesture.press(false,button);
+        // Middle button is unbound, including while another gesture is held.
+        if(button!=0&&button!=1)return super.mouseClicked(mx,my,button);
+        orbit.cancel();gesture.cancel();
         var ui=ui();double ux=ui.logical(mx),uy=ui.logical(my);
         if(contextMenu.click(ux,uy,button,ui.width(),ui.height(),this::applyContext))return true;
         if(displayPanel.click(ux,uy,button,ui.width(),ui.height()))return true;
@@ -628,6 +630,7 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean mouseReleased(double mx,double my,int button){
         gesture.release(button);orbit.release(button);
+        if(button!=0){if(button==1&&contextMenu.release())return true;return super.mouseReleased(mx,my,button);}
         boolean contextRelease=contextMenu.release(),viewRelease=viewPanel.release(),layerRelease=layerPanel.release(),displayRelease=displayPanel.release();
         if(contextRelease||viewRelease||layerRelease||displayRelease)return true;
         return super.mouseReleased(mx,my,button);
@@ -635,6 +638,7 @@ final class V4MapScreen extends Screen {
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         orbit.cancel();var ui=ui();
         double ux=ui.logical(mx),uy=ui.logical(my);
+        if(toolMenuOpen){if(!hud().blocks(ux,uy))setToolMenu(false);return true;}
         if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy)||draftBlocks(ux,uy))return true;
         double next=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*Math.pow(1.25,vertical)));
         var hit=session.pick(camera,mx-width/2.0,my-height/2.0);

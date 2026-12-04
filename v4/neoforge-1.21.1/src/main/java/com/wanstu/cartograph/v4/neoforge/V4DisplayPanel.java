@@ -34,26 +34,22 @@ final class V4DisplayPanel {
     void render(GuiGraphics g,Font font,int width,int height,int mx,int my,double effective){
         if(!open)return;
         var r=layout(width,height);
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
-        g.renderOutline(r.x(),r.y(),r.w(),r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
+        V5MapChrome.popup(g,font,r,HEADER,tr("title"),mx,my);
         if(r.h()<HEADER||r.w()<120)return;
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+HEADER,V4UiTheme.color(MapUiPalette.Role.HEADER));
-        g.drawString(font,tr("title"),r.x()+6,r.y()+7,V4UiTheme.color(MapUiPalette.Role.TEXT));
-        g.drawCenteredString(font,"×",r.x()+r.w()-12,r.y()+7,V4UiTheme.color(MapUiPalette.Role.TEXT));
         String[] names={tr("ui"),tr("labels"),tr("markers"),tr("follow"),tr("theme"),tr("reset")};
         String[] values={factor(state.ui()),factor(state.labels()),factor(state.markers()),tr(state.followZoom()?"on":"off"),tr("theme."+V4UiTheme.current().name().toLowerCase(Locale.ROOT)),""};
         for(int slot=0;slot<visibleRows(r.h());slot++){
             int i=first+slot;
             int top=r.y()+HEADER+slot*ROW,right=r.x()+r.w();
-            if(mx>=r.x()&&mx<right&&my>=top&&my<top+ROW)g.fill(r.x()+1,top,right-1,top+ROW,V4UiTheme.color(MapUiPalette.Role.HOVER));
+            V5MapChrome.row(g,new MapHudLayout.Rect(r.x(),top,r.w(),ROW),false,mx>=r.x()&&mx<right&&my>=top&&my<top+ROW);
             int labelWidth=Math.max(1,r.w()-(i<3?112:65));
-            g.drawString(font,font.plainSubstrByWidth(names[i],labelWidth),r.x()+6,top+4,V4UiTheme.color(MapUiPalette.Role.TEXT));
+            g.drawString(font,font.plainSubstrByWidth(names[i],labelWidth),r.x()+6,top+4,V5MapChrome.color(MapUiPalette.Role.TEXT),false);
             if(i<3){
-                g.drawCenteredString(font,values[i],right-54,top+4,V4UiTheme.color(MapUiPalette.Role.ACCENT));
-                g.drawCenteredString(font,"−",right-98,top+4,V4UiTheme.color(MapUiPalette.Role.TEXT));
-                g.drawCenteredString(font,"+",right-11,top+4,V4UiTheme.color(MapUiPalette.Role.TEXT));
-                if(i==0&&effective<state.ui())g.drawString(font,tr("fit",factor(effective)),r.x()+6,top+14,V4UiTheme.color(MapUiPalette.Role.MUTED));
-            }else if(i==3||i==4)g.drawCenteredString(font,font.plainSubstrByWidth(i==4&&themeError?tr("theme_failed"):values[i],Math.max(1,65)),right-36,top+6,V4UiTheme.color(i==4&&themeError?MapUiPalette.Role.ERROR:MapUiPalette.Role.ACCENT));
+                g.drawCenteredString(font,values[i],right-54,top+4,V5MapChrome.color(MapUiPalette.Role.ACCENT));
+                g.drawCenteredString(font,"−",right-98,top+4,V5MapChrome.color(MapUiPalette.Role.TEXT));
+                g.drawCenteredString(font,"+",right-11,top+4,V5MapChrome.color(MapUiPalette.Role.TEXT));
+                if(i==0&&effective<state.ui())g.drawString(font,tr("fit",factor(effective)),r.x()+6,top+14,V5MapChrome.color(MapUiPalette.Role.MUTED),false);
+            }else if(i==3||i==4)g.drawCenteredString(font,font.plainSubstrByWidth(i==4&&themeError?tr("theme_failed"):values[i],Math.max(1,65)),right-36,top+6,V5MapChrome.color(i==4&&themeError?MapUiPalette.Role.ERROR:MapUiPalette.Role.ACCENT));
         }
     }
     boolean contains(double mx,double my,int width,int height){return open&&layout(width,height).contains(mx,my);}

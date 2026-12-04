@@ -26,7 +26,7 @@ final class V4ViewPanel {
         if(open){close();return;}
         open=true;dragging=false;
         if(!positioned)for(var c:hud.controls())if(c.action()==MapHudLayout.Action.VIEW){
-            x=c.bounds().x()+c.bounds().w()+4;y=c.bounds().y();positioned=true;break;
+            x=c.bounds().x()+c.bounds().w()-192;y=8;positioned=true;break;
         }
     }
     void close(){open=false;dragging=false;}
@@ -37,25 +37,19 @@ final class V4ViewPanel {
     void render(GuiGraphics g,Font font,int width,int height,int mx,int my,MapRaster.Style style,MapCamera camera,boolean regionSelection){
         if(!open)return;
         var l=layout(width,height);var r=l.bounds();
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
-        g.renderOutline(r.x(),r.y(),r.w(),r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
-        g.fill(r.x(),r.y(),r.x()+r.w(),r.y()+l.header(),V4UiTheme.color(MapUiPalette.Role.HEADER));
-        if(l.header()>=12&&r.w()>=30){
-            g.drawString(font,font.plainSubstrByWidth(tr("title"),Math.max(1,r.w()-30)),r.x()+6,r.y()+7,V4UiTheme.color(MapUiPalette.Role.TEXT));
-            g.drawCenteredString(font,"×",r.x()+r.w()-11,r.y()+7,V4UiTheme.color(MapUiPalette.Role.TEXT));
-        }
+        V5MapChrome.popup(g,font,r,l.header(),tr("title"),mx,my);
         for(int i=0;i<l.rows();i++){
             var row=l.row(i);var choice=CHOICES[l.first()+i];
             if(row.w()<24)continue;
             boolean enabled=choice.enabled(regionSelection),selected=choice.selected(style,camera);
-            if(selected||row.contains(mx,my)&&enabled)g.fill(row.x()+1,row.y(),row.x()+row.w()-1,row.y()+row.h(),selected?V4UiTheme.color(MapUiPalette.Role.SELECTED):V4UiTheme.color(MapUiPalette.Role.HOVER));
-            if(choice==Choice.FLAT||choice==Choice.ROTATE_LEFT)g.fill(row.x()+2,row.y(),row.x()+row.w()-2,row.y()+1,V4UiTheme.color(MapUiPalette.Role.BORDER));
-            if(selected)g.fill(row.x()+5,row.y()+5,row.x()+8,row.y()+13,V4UiTheme.color(MapUiPalette.Role.ACCENT));
+            V5MapChrome.row(g,row,selected,row.contains(mx,my)&&enabled);
+            if(choice==Choice.FLAT||choice==Choice.ROTATE_LEFT)g.fill(row.x()+2,row.y(),row.x()+row.w()-2,row.y()+1,V5MapChrome.color(MapUiPalette.Role.BORDER));
+            if(selected)g.fill(row.x()+5,row.y()+5,row.x()+8,row.y()+13,V5MapChrome.color(MapUiPalette.Role.ACCENT));
             boolean swatch=choice.style()!=null&&row.w()>=115;
-            g.drawString(font,font.plainSubstrByWidth(label(choice),Math.max(1,row.w()-(swatch?51:24))),row.x()+13,row.y()+5,enabled?V4UiTheme.color(MapUiPalette.Role.TEXT):V4UiTheme.color(MapUiPalette.Role.DISABLED));
+            g.drawString(font,font.plainSubstrByWidth(label(choice),Math.max(1,row.w()-(swatch?51:24))),row.x()+13,row.y()+5,enabled?V5MapChrome.color(MapUiPalette.Role.TEXT):V5MapChrome.color(MapUiPalette.Role.DISABLED),false);
             if(swatch){
                 int sx=row.x()+row.w()-33,sy=row.y()+4;
-                g.fill(sx-1,sy-1,sx+25,sy+11,V4UiTheme.color(MapUiPalette.Role.BORDER));
+                g.fill(sx-1,sy-1,sx+25,sy+11,V5MapChrome.color(MapUiPalette.Role.BORDER));
                 for(int c=0;c<3;c++)g.fill(sx+c*8,sy,sx+(c+1)*8,sy+10,MapViewOptions.themeSwatch(choice.style(),c));
             }
         }
@@ -63,7 +57,7 @@ final class V4ViewPanel {
         if(l.rows()>0&&l.rows()<count&&r.w()>=8){
             int track=l.rows()*18,thumb=Math.max(4,track*l.rows()/count);
             int pos=r.y()+l.header()+(track-thumb)*first/(count-l.rows());
-            g.fill(r.x()+r.w()-4,pos,r.x()+r.w()-1,pos+thumb,V4UiTheme.color(MapUiPalette.Role.ACCENT));
+            g.fill(r.x()+r.w()-4,pos,r.x()+r.w()-1,pos+thumb,V5MapChrome.color(MapUiPalette.Role.ACCENT));
         }
     }
     boolean contains(double mx,double my,int width,int height){return open&&layout(width,height).bounds().contains(mx,my);}

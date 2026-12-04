@@ -26,7 +26,7 @@ final class V4LayerPanel {
     private void layout(int width,int height){
         w=Math.min(192,Math.max(1,width-8));
         rows=Math.max(0,Math.min(COUNT,(height-HEADER-8)/ROW));
-        h=HEADER+rows*ROW;
+        h=Math.min(height,HEADER+rows*ROW);
         positionX=Math.max(0,Math.min(positionX,width-w));positionY=Math.max(0,Math.min(positionY,height-h));
         x=(int)Math.round(positionX);y=(int)Math.round(positionY);
         scroll=Math.max(0,Math.min(scroll,COUNT-rows));
@@ -42,15 +42,11 @@ final class V4LayerPanel {
     void render(GuiGraphics g,Font font,int width,int height,int mx,int my){
         if(!open)return;
         layout(width,height);
-        g.fill(x,y,x+w,y+h,V4UiTheme.color(MapUiPalette.Role.PANEL));
-        g.renderOutline(x,y,w,h,V4UiTheme.color(MapUiPalette.Role.BORDER));
-        g.fill(x+1,y+1,x+w-1,y+HEADER,V4UiTheme.color(MapUiPalette.Role.HEADER));
-        g.drawString(font,font.plainSubstrByWidth(tr("title"),Math.max(1,w-30)),x+7,y+8,V4UiTheme.color(MapUiPalette.Role.TEXT));
-        g.drawCenteredString(font,"×",x+w-13,y+8,V4UiTheme.color(MapUiPalette.Role.TEXT));
+        V5MapChrome.popup(g,font,new com.wanstu.cartograph.v4.MapHudLayout.Rect(x,y,w,h),HEADER,tr("title"),mx,my);
         for(int i=0;i<rows;i++){
             int row=scroll+i,top=y+HEADER+i*ROW;
             boolean hovered=mx>=x&&mx<x+w&&my>=top&&my<top+ROW;
-            if(hovered)g.fill(x+1,top,x+w-1,top+ROW,V4UiTheme.color(MapUiPalette.Role.HOVER));
+            V5MapChrome.row(g,new com.wanstu.cartograph.v4.MapHudLayout.Rect(x,top,w,ROW),false,hovered);
             String label;boolean selected;
             if(row<STRUCTURE_START){label=tr(LAYERS[row].name().toLowerCase(java.util.Locale.ROOT));selected=state.visible(LAYERS[row]);}
             else if(row<STRUCTURE_ACTIONS){var category=CATEGORIES[row-STRUCTURE_START];label=tr("category."+category.name().toLowerCase(java.util.Locale.ROOT));selected=state.categoryVisible(category);}
@@ -61,16 +57,16 @@ final class V4LayerPanel {
             }else{label=tr(row==COUNT-2?"markers_all":"markers_none");selected=false;}
             int left=x+((row>=STRUCTURE_START&&row<STRUCTURE_ACTIONS||row>=STRUCTURE_END&&row<COUNT-2)?16:7);
             if(row<STRUCTURE_ACTIONS||row>=STRUCTURE_END&&row<COUNT-2){
-                g.renderOutline(left,top+5,10,10,V4UiTheme.color(MapUiPalette.Role.BORDER));
-                if(selected)g.fill(left+2,top+7,left+8,top+13,V4UiTheme.color(MapUiPalette.Role.ACCENT));
+                g.renderOutline(left,top+5,10,10,V5MapChrome.color(MapUiPalette.Role.BORDER));
+                if(selected)g.fill(left+2,top+7,left+8,top+13,V5MapChrome.color(MapUiPalette.Role.ACCENT));
                 left+=15;
             }
-            g.drawString(font,font.plainSubstrByWidth(label,Math.max(1,x+w-left-8)),left,top+6,V4UiTheme.color(MapUiPalette.Role.TEXT));
+            g.drawString(font,font.plainSubstrByWidth(label,Math.max(1,x+w-left-8)),left,top+6,V5MapChrome.color(MapUiPalette.Role.TEXT),false);
         }
         if(rows>0&&rows<COUNT){
             int top=y+HEADER,track=rows*ROW,thumb=Math.max(5,track*rows/COUNT);
             int pos=top+(track-thumb)*scroll/(COUNT-rows);
-            g.fill(x+w-4,pos,x+w-1,pos+thumb,V4UiTheme.color(MapUiPalette.Role.ACCENT));
+            g.fill(x+w-4,pos,x+w-1,pos+thumb,V5MapChrome.color(MapUiPalette.Role.ACCENT));
         }
     }
     boolean contains(double mx,double my,int width,int height){

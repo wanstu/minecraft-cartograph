@@ -24,3 +24,10 @@ Design authority: `Cartograph_UI_高保真交互原型_v5.html` (532775 bytes, C
 2. Restyle shared controls and panels. Complete UI-01 and UI-02 only after actual game visual/input acceptance.
 3. UI-03 through UI-10 as described in the handoff: marker icons and custom categories, region editor, dynamic spatial annotations, server-validated teleport, 44 configurable render preset values and load-based calibration, mapbook, full regression, candidate and deployment.
 4. Keep V4.6 RC2 intact until acceptance. Never test against the user's official save.
+
+## Second slice: floating popovers
+
+- Restyled layer, view, display and context menu using V5 shared surface, header, row hover and theme tokens. Existing panel content and data contracts retained; native editors and mapbook not yet redesigned.
+- View panel initial placement follows the new right-side entry. Layer panel height is bounded even for extremely small windows. Tool menu wheel input is consumed, and middle-button events no longer interrupt active left-button input or release panel capture.
+- DADM unavailable (repeated tool errors); used isolated EADM worktree based on 6a351b6, not the deployment worktree. NeoForge offline compileJava/jar passed twice, including final input changes. Ten existing targeted core tests passed before the final adapter-only change. Full 116-test suite and native client visual/mouse QA still pending.
+- No official deployment or save changes. Preserve RC2. Next: real client validation, finish shared UI and screen layout, then markers/categories.

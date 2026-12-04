@@ -16,6 +16,34 @@ final class V5MapChrome {
             case EARTH->new Colors(0xfff8edda,0xff4c3b2a,0xff927c64,0xff956b3e,0xffecdbbb,0xffd9c7a9);
         };
     }
+    static Colors current(){return colors(V4UiTheme.current());}
+    static int color(MapUiPalette.Role role){
+        var c=current();
+        return switch(role){
+            case BACKGROUND,PANEL,CONTROL->c.paper();
+            case HEADER,HOVER,SELECTED->c.soft();
+            case BORDER,TRACK->c.line();
+            case ACCENT,COLOR->c.accent();
+            case TEXT->c.ink();
+            case MUTED,DISABLED->c.muted();
+            case ERROR->V4UiTheme.current()==MapUiPalette.Theme.SLATE?0xffffb4ac:0xff9d342d;
+            default->V4UiTheme.color(role);
+        };
+    }
+    static void popup(GuiGraphics g,Font font,Rect r,int header,String title,int mx,int my){
+        var c=current();
+        surface(g,r,c);
+        if(r.h()<header||r.w()<30||header<12)return;
+        int right=r.x()+r.w();
+        g.fill(r.x()+5,r.y()+header-1,right-5,r.y()+header,c.line());
+        text(g,font,title,r.x()+8,r.y()+(header-8)/2,r.w()-36,c.ink());
+        var close=new Rect(Math.max(r.x(),right-24),r.y()+2,Math.min(22,r.w()),header-4);
+        if(close.contains(mx,my))inset(g,close,c.soft());
+        text(g,font,"×",right-15,r.y()+(header-8)/2,10,c.accent());
+    }
+    static void row(GuiGraphics g,Rect r,boolean selected,boolean hovered){
+        if(selected||hovered)inset(g,r,current().soft());
+    }
     static void surface(GuiGraphics g,Rect r,Colors c){
         if(r.w()<1||r.h()<1)return;
         rounded(g,r.x(),r.y(),r.w(),r.h(),c.line());
