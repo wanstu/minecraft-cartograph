@@ -1,0 +1,14 @@
+Cartograph V4.6 RC2 - 2026-12-04
+Artifact: Cartograph-V4-Dev-0.4.0-v46-rc2.jar
+SHA256: 325c79bf89a1763e255973c740352b47e286329b3d520b97ef24962be43421c5
+Size: 867201 bytes
+Artifact code baseline: 32a6f18
+Windows/Linux Gradle build hashes match.
+Core regression: SUMMARY pass=116 fail=0 total=116
+Client QA (synthetic snapshots, no persisted mutations):
+V46LIST MARKERS PASS active=48 filtered=7 trash=3
+V46LIST REGIONS PASS active=36 trash=12
+V46LIST ALL COMPLETE restored client snapshots
+Production JAR smoke: test world login, archive sourceErrors=0, all dimensions saved after controlled shutdown. Earlier harness timeout is documented in the engineering log.
+Windows: installer fixture install/verify/rollback/reinstall passed; RC2 active, RC1 backup intact.
+Official pack latest.log inspected 2026-12-04: last write 12:05:52 (pre-RC2), not evidence of RC2 user acceptance.
