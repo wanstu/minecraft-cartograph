@@ -19,6 +19,8 @@ public final class MapBookRegistry {
         SERIALIZERS.register("map_book_ink",()->MapBookInkRecipe.SERIALIZER);
     public static final DeferredHolder<RecipeSerializer<?>,RecipeSerializer<MapBookPigmentRecipe>> MAP_BOOK_PIGMENT=
         SERIALIZERS.register("map_book_pigment",()->MapBookPigmentRecipe.SERIALIZER);
+    public static final DeferredHolder<RecipeSerializer<?>,RecipeSerializer<MapBookGlowRecipe>> MAP_BOOK_GLOW=
+        SERIALIZERS.register("map_book_glow",()->MapBookGlowRecipe.SERIALIZER);
     private MapBookRegistry(){}
     public static void register(IEventBus modBus){
         ITEMS.register(modBus);SERIALIZERS.register(modBus);modBus.addListener(MapBookRegistry::addCreative);

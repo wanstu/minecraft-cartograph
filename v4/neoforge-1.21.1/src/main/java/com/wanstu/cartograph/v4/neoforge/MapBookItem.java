@@ -27,6 +27,8 @@ public final class MapBookItem extends Item {
         tooltip.add(Component.translatable("cartograph_v4.book.ink",ink/10+"."+ink%10));
         var pigment=MapBookData.pigment(stack);
         tooltip.add(Component.translatable("cartograph_v4.book.pigment_balance",pigment.balance()/10+"."+pigment.balance()%10,pigment.drawnChunks()));
+        var glow=MapBookData.glow(stack);
+        tooltip.add(Component.translatable("cartograph_v4.book.glow_balance",glow.balance()/10+"."+glow.balance()%10,glow.markers().size()));
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.hud"));
         if(!MapBookData.dimension(stack).isEmpty())tooltip.add(Component.translatable("cartograph_v4.book.dimension",MapBookData.dimension(stack)));
         if(MapBookData.hasOrigin(stack))tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.origin",MapBookData.originPageX(stack),MapBookData.originPageZ(stack)));

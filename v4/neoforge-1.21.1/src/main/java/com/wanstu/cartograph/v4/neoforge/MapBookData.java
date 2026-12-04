@@ -45,6 +45,35 @@ public final class MapBookData {
     static long colorMask(ItemStack stack,int page){
         return com.wanstu.cartograph.v4.MapBookPigment.visibleColor(pigment(stack),ink(stack),page);
     }
+    private static final String GLOW="cartograph_v4_glow_tenths",GLOW_MARKERS="cartograph_v4_glow_markers";
+    public static com.wanstu.cartograph.v4.MapBookGlow.State glow(ItemStack stack){
+        var tag=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
+        var ids=new java.util.HashSet<java.util.UUID>();var list=tag.getLongArray(GLOW_MARKERS);
+        for(int i=0;i+1<list.length&&ids.size()<com.wanstu.cartograph.v4.MapBookGlow.MAX_MARKERS;i+=2)
+            ids.add(new java.util.UUID(list[i],list[i+1]));
+        return new com.wanstu.cartograph.v4.MapBookGlow.State(tag.getInt(GLOW),ids);
+    }
+    private static void saveGlow(ItemStack stack,com.wanstu.cartograph.v4.MapBookGlow.State state){
+        long[] ids=new long[state.markers().size()*2];int i=0;
+        for(var id:state.markers().stream().sorted().toList()){ids[i++]=id.getMostSignificantBits();ids[i++]=id.getLeastSignificantBits();}
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{t.putInt(GLOW,state.balance());t.putLongArray(GLOW_MARKERS,ids);});
+    }
+    static boolean canRefillGlow(ItemStack stack){
+        return !stack.isEmpty()&&glow(stack).balance()<=com.wanstu.cartograph.v4.MapBookGlow.MAX_TENTHS-com.wanstu.cartograph.v4.MapBookGlow.REFILL_TENTHS;
+    }
+    static boolean refillGlow(ItemStack stack){
+        if(!canRefillGlow(stack))return false;
+        saveGlow(stack,com.wanstu.cartograph.v4.MapBookGlow.refill(glow(stack)));return true;
+    }
+    static boolean upgradeGlow(ItemStack stack,com.wanstu.cartograph.v4.MarkerStore.Marker marker){
+        if(!stack.is(MapBookRegistry.MAP_BOOK.get())||!hasOrigin(stack))return false;
+        int page=MapBookPageLayout.pageAt(originPageX(stack),originPageZ(stack),pages(stack),marker.x(),marker.z());
+        if(page<0)return false;
+        boolean surveyed=com.wanstu.cartograph.v4.MapBookGlow.surveyed(MapBookPageLayout.bounds(originPageX(stack),originPageZ(stack),page),ink(stack).pageMask(page),marker.x(),marker.z());
+        var before=glow(stack);var after=com.wanstu.cartograph.v4.MapBookGlow.upgrade(before,marker.id(),surveyed);
+        if(after==before)return false;
+        saveGlow(stack,after);return true;
+    }
     private static final String PAGES="cartograph_v4_pages";
     private static final String DIMENSION="cartograph_v4_dimension";
     private static final String ORIGIN_SET="cartograph_v4_origin_set";

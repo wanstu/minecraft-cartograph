@@ -198,5 +198,8 @@
   "cartograph_v4.book.inked": "Surveyed %s/%s · Color %s",
   "cartograph_v4.book.mono": "Map color: monochrome (upgrade with dyes)",
   "cartograph_v4.book.color": "Map color: color",
-  "cartograph_v4.book.pigment_balance": "Pigment: %s (%s colored chunks)"
+  "cartograph_v4.book.pigment_balance": "Pigment: %s (%s colored chunks)",
+  "cartograph_v4.book.glow_balance": "Glow ink: %s (%s glowing markers)",
+  "cartograph_v4.book.glow_insufficient": "Not enough glow ink",
+  "cartograph_v4.book.glow_hint": "Right-click to make this marker glow (1 unit once)"
 }

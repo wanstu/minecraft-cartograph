@@ -58,6 +58,16 @@ final class V4HandheldMap {
             g.flush();
         }finally{g.pose().popPose();g.disableScissor();}
         V4BookInkMask.draw(g,x,y,side,MapBookData.ink(book).pageMask(page));
+        var glowing=MapBookData.glow(book).markers();
+        if(!glowing.isEmpty()&&session.markers.snapshot!=null){
+            long surveyed=MapBookData.ink(book).pageMask(page);int drawn=0;
+            for(var marker:session.markers.snapshot.active()){
+                if(!glowing.contains(marker.id())||!session.layers.markerVisible(marker)||!MapBookGlow.surveyed(b,surveyed,marker.x(),marker.z()))continue;
+                int mx=x+(int)((marker.x()+.5-b.minX())*side/128.),my=y+(int)((marker.z()+.5-b.minZ())*side/128.);
+                g.fill(Math.max(x,mx-2),Math.max(y,my-2),Math.min(x+side,mx+3),Math.min(y+side,my+3),0xfff9d66b);
+                if(++drawn>=128)break;
+            }
+        }
         // The player dot is deliberately independent of the terrain sample readiness.
         int px=x+(int)((mc.player.getX()-b.minX())*side/128.),py=y+(int)((mc.player.getZ()-b.minZ())*side/128.);
         g.fill(Math.max(x,px-2),Math.max(y,py-2),Math.min(x+side,px+3),Math.min(y+side,py+3),0xff20252b);

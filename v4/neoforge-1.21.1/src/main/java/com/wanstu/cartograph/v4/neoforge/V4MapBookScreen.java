@@ -40,6 +40,16 @@ final class V4MapBookScreen extends Screen {
         if(key==GLFW.GLFW_KEY_RIGHT){turn(1);return true;}
         return super.keyPressed(key,scan,mods);
     }
+    @Override public boolean mouseClicked(double x,double y,int button){
+        if(button==1&&minecraft!=null&&minecraft.player!=null){
+            var marker=annotations.hit(x,y);
+            if(marker!=null){
+                V4BookGlowAction.request(minecraft.getSingleplayerServer(),minecraft.player.getUUID(),hand,session.dimension,originX,originZ,marker);
+                return true;
+            }
+        }
+        return super.mouseClicked(x,y,button);
+    }
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick){
         g.fill(0,0,width,height,0xff292b2d);
         if(minecraft==null||minecraft.level==null||!session.dimension.equals(minecraft.level.dimension().location().toString())||
@@ -59,9 +69,10 @@ final class V4MapBookScreen extends Screen {
         var book=minecraft.player==null?net.minecraft.world.item.ItemStack.EMPTY:minecraft.player.getItemInHand(hand);
         long inked=0;
         long colored=0;
+        java.util.Set<java.util.UUID> glowing=java.util.Set.of();
         if(book.is(MapBookRegistry.MAP_BOOK.get())&&MapBookData.dimension(book).equals(session.dimension)&&
             MapBookData.originPageX(book)==originX&&MapBookData.originPageZ(book)==originZ&&page<MapBookData.pages(book)){
-            inked=MapBookData.ink(book).pageMask(page);colored=MapBookData.colorMask(book,page);
+            inked=MapBookData.ink(book).pageMask(page);colored=MapBookData.colorMask(book,page);glowing=MapBookData.glow(book).markers();
         }
         session.prepareBook(keys,colored);
         g.flush();g.enableScissor(x,y,x+side,y+side);g.pose().pushPose();
@@ -71,7 +82,7 @@ final class V4MapBookScreen extends Screen {
             g.flush();
         }finally{g.pose().popPose();g.disableScissor();}
         g.enableScissor(x,y,x+side,y+side);
-        try{annotations.draw(g,font,session,b,x,y,side);g.flush();}
+        try{annotations.draw(g,font,session,b,x,y,side,inked,glowing);g.flush();}
         finally{g.disableScissor();}
         V4BookInkMask.draw(g,x,y,side,inked);
         var coverage=session.coverageStatus(keys);
@@ -79,6 +90,7 @@ final class V4MapBookScreen extends Screen {
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,0xffbfb9ad);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.inked",Long.bitCount(inked),64,Long.bitCount(colored)),width/2,y+side+5,0xffc1d2cd);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,height-22,0xffecdcb8);
+        if(annotations.hit(mouseX,mouseY)!=null)g.renderTooltip(font,Component.translatable("cartograph_v4.book.glow_hint"),mouseX,mouseY);
         super.render(g,mouseX,mouseY,partialTick);
     }
     @Override public void removed(){CartographV4Dev.clearMapViewport();super.removed();}
