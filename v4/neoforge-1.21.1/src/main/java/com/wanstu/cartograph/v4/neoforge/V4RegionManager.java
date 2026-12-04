@@ -20,33 +20,37 @@ final class V4RegionManager extends V4ScaledScreen{
         var snapshot=state.snapshot;
         List<NamedRegion> list=snapshot==null?List.of():trash?snapshot.trash():snapshot.active();
         int last=Math.max(0,(list.size()-1)/rows);page=Math.min(page,last);
-        addRenderableWidget(Button.builder(Component.translatable(trash?"cartograph_v4.manager.trash":"cartograph_v4.manager.active"),b->{trash=!trash;page=0;purge=null;rebuildWidgets();}).bounds(left,10,bw,20).build());
-        addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.manager.new"),b->{if(!state.busy()&&state.snapshot!=null){parent.beginRegion();minecraft.setScreen(parent);}}).bounds(left+bw+2,10,bw,20).build());
-        addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.manager.reload"),b->state.reload()).bounds(left+2*(bw+2),10,bw,20).build());
-        addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.manager.back"),b->onClose()).bounds(left+3*(bw+2),10,bw,20).build());
+        addRenderableWidget(V4UiButton.at(Component.translatable(trash?"cartograph_v4.manager.trash":"cartograph_v4.manager.active"),b->{trash=!trash;page=0;purge=null;rebuildWidgets();},left,10,bw,20));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.new"),b->{if(!state.busy()&&state.snapshot!=null){parent.beginRegion();minecraft.setScreen(parent);}},left+bw+2,10,bw,20));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.reload"),b->state.reload(),left+2*(bw+2),10,bw,20));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.back"),b->onClose(),left+3*(bw+2),10,bw,20));
         for(int i=page*rows;i<Math.min(list.size(),(page+1)*rows);i++){
             var r=list.get(i);int y=35+(i-page*rows)*24;
             String label=font.plainSubstrByWidth(r.name(),Math.max(1,2*bw-8));
-            addRenderableWidget(Button.builder(Component.literal(label),b->{if(!trash&&!state.busy())minecraft.setScreen(new V4RegionEditor(parent,state,r,r.minX(),r.minZ(),r.maxX(),r.maxZ()));}).bounds(left,y,2*bw,20).build());
+            addRenderableWidget(V4UiButton.at(Component.literal(label),b->{if(!trash&&!state.busy())minecraft.setScreen(new V4RegionEditor(parent,state,r,r.minX(),r.minZ(),r.maxX(),r.maxZ()));},left,y,2*bw,20));
             if(trash){
-                addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.manager.restore"),b->{purge=null;if(state.change(new NamedRegionStore.Change(Action.RESTORE,r.id(),null)))waiting=true;}).bounds(left+2*(bw+2),y,bw,20).build());
-                addRenderableWidget(Button.builder(Component.translatable(r.id().equals(purge)?"cartograph_v4.manager.confirm":"cartograph_v4.manager.purge"),b->{
+                addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.restore"),b->{purge=null;if(state.change(new NamedRegionStore.Change(Action.RESTORE,r.id(),null)))waiting=true;},left+2*(bw+2),y,bw,20));
+                addRenderableWidget(V4UiButton.at(Component.translatable(r.id().equals(purge)?"cartograph_v4.manager.confirm":"cartograph_v4.manager.purge"),b->{
                     if(state.busy())return;if(!r.id().equals(purge)){purge=r.id();rebuildWidgets();return;}
                     if(state.change(new NamedRegionStore.Change(Action.PURGE,r.id(),null))){waiting=true;purge=null;rebuildWidgets();}
-                }).bounds(left+3*(bw+2),y,bw,20).build());
-            }else addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.manager.center"),b->{parent.centerRegion(r);minecraft.setScreen(parent);}).bounds(left+2*(bw+2),y,2*bw,20).build());
+                },left+3*(bw+2),y,bw,20));
+            }else addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.center"),b->{parent.centerRegion(r);minecraft.setScreen(parent);},left+2*(bw+2),y,2*bw,20));
         }
-        addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.manager.previous"),b->{if(page>0){page--;purge=null;rebuildWidgets();}}).bounds(left,ui.height()-46,bw,20).build());
-        addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.manager.next"),b->{if(page<last){page++;purge=null;rebuildWidgets();}}).bounds(left+3*(bw+2),ui.height()-46,bw,20).build());
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.previous"),b->{if(page>0){page--;purge=null;rebuildWidgets();}},left,ui.height()-46,bw,20));
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.next"),b->{if(page<last){page++;purge=null;rebuildWidgets();}},left+3*(bw+2),ui.height()-46,bw,20));
         seen=state.completed;
     }
     @Override public void tick(){if(seen!=state.completed){waiting=false;rebuildWidgets();}}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){if(!waiting)minecraft.setScreen(parent);}
     @Override protected void renderUi(GuiGraphics g,int mx,int my,float partial){
+        int panelWidth=Math.max(1,Math.min(316,ui.width()-8)),left=(ui.width()-panelWidth)/2;
+        g.fill(left,4,left+panelWidth,ui.height()-5,V4UiTheme.color(MapUiPalette.Role.PANEL));
+        g.renderOutline(left,4,panelWidth,Math.max(1,ui.height()-9),V4UiTheme.color(MapUiPalette.Role.BORDER));
+        g.fill(left+1,5,left+panelWidth-1,Math.min(ui.height()-5,32),V4UiTheme.color(MapUiPalette.Role.HEADER));
         super.renderUi(g,mx,my,partial);
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.manager.page",page+1).getString(),ui.width()/2,ui.height()-40,0xffd3dce0);
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.manager.page",page+1).getString(),ui.width()/2,ui.height()-40,V4UiTheme.color(MapUiPalette.Role.TEXT));
         String msg=state.busy()?Component.translatable("cartograph_v4.manager.busy").getString():state.error!=null?state.error:purge!=null?Component.translatable("cartograph_v4.manager.purge_region").getString():state.snapshot!=null&&(trash?state.snapshot.trash():state.snapshot.active()).isEmpty()?Component.translatable(trash?"cartograph_v4.manager.empty_trash":"cartograph_v4.manager.empty").getString():Component.translatable("cartograph_v4.manager.region_hint").getString();
-        g.drawCenteredString(font,font.plainSubstrByWidth(msg,Math.max(1,ui.width()-10)),ui.width()/2,ui.height()-18,0xffc1cad0);
+        g.drawCenteredString(font,font.plainSubstrByWidth(msg,Math.max(1,ui.width()-10)),ui.width()/2,ui.height()-18,V4UiTheme.color(state.error!=null||purge!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
     }
 }

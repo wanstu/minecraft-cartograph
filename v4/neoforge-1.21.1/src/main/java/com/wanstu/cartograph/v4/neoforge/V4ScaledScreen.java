@@ -1,6 +1,7 @@
 package com.wanstu.cartograph.v4.neoforge;
 
 import com.wanstu.cartograph.v4.MapDisplaySettings;
+import com.wanstu.cartograph.v4.MapUiPalette;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -13,7 +14,7 @@ abstract class V4ScaledScreen extends Screen {
     V4ScaledScreen(java.util.function.Supplier<MapDisplaySettings> settings,Component title){super(title);this.settings=settings;}
     @Override protected final void init(){ui=MapDisplaySettings.Ui.of(settings.get(),width,height);initUi();}
     protected abstract void initUi();
-    protected void backdrop(GuiGraphics g,float partial){g.fill(0,0,width,height,0xff20262d);}
+    protected void backdrop(GuiGraphics g,float partial){g.fill(0,0,width,height,V4UiTheme.color(MapUiPalette.Role.BACKGROUND));}
     // Screen.render also renders its vanilla background (including blur). Our backdrop
     // has already been drawn; a second background would obscure custom editor labels.
     protected void renderUi(GuiGraphics g,int mx,int my,float partial){for(var widget:renderables)widget.render(g,mx,my,partial);}

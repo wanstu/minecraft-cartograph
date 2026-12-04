@@ -10,6 +10,7 @@ final class V4UiButton extends Button {
     V4UiButton(int x,int y,int w,int h,Component text,OnPress press){
         super(x,y,w,h,text,press,DEFAULT_NARRATION);
     }
+    static V4UiButton at(Component text,OnPress press,int x,int y,int w,int h){return new V4UiButton(x,y,Math.max(1,w),h,text,press);}
     @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
