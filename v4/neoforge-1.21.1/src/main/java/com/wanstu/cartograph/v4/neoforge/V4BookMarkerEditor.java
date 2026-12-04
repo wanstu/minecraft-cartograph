@@ -31,7 +31,7 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
     @Override void buildFields(){
         name=field(0,0,1,"name",80,name==null?(original==null?"":original.name()):name.getValue());
         description=field(1,0,1,"description",512,description==null?(original==null?"":original.description()):description.getValue());
-        button(2,0,2,iconLabel(),b->{icon=MarkerStore.Icon.values()[(icon.ordinal()+1)%MarkerStore.Icon.values().length];b.setMessage(iconLabel());});
+        button(2,0,2,iconLabel(),b->minecraft.setScreen(new V5MarkerIconPicker(this,session,icon,color,name.getValue(),value->icon=value)));
         button(2,1,2,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
         button(3,0,1,categoryLabel(),b->{category=MarkerStore.Category.values()[(category.ordinal()+1)%MarkerStore.Category.values().length];b.setMessage(categoryLabel());});
         int count=original==null?2:3;

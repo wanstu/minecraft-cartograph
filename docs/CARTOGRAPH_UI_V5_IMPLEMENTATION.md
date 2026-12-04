@@ -37,3 +37,9 @@ Design authority: `Cartograph_UI_高保真交互原型_v5.html` (532775 bytes, C
 - Migrated shared native buttons, annotation editor surface, text input chrome, marker and region list surfaces to V5 theme tokens. Retained native focus/narration and editor persistence/receipt logic. Added a header close action; save/cancel behavior retained. Mapbook uses shared buttons but its main layout remains UI-08 work.
 - Updated stale adapter probes for the V5 layout and current layer panel API. Both executable adapter probes pass using Java 21: 24 panel size/scale/drag combinations (zero fractional drag failures), category filtering/all/none and narrow scrolling. Production compileJava/jar and compileTestJava passed. No real client visual or keyboard/mouse verification yet; full core regression still pending.
 - DADM still unreachable. Continued on EADM isolated branch, no official pack or save changes. Next: visual/interaction QA and marker icon library/custom categories.
+
+## Fourth slice: UI-03 marker icon library
+
+- Implemented the prototype's 41 marker icons in six searchable presentation groups, preserving six legacy marker IDs. The 56-symbol shared raster atlas is regenerated; both map and mapbook editors share a picker with color preview, group filter, localized names, paging, confirmation/cancel and draft-only changes. Grouping in the picker is independent from persisted marker categories.
+- Existing markers remain readable by V5. Older binaries cannot read files containing new icon IDs; do not roll back against a modified marker file without backup. No formal deployment or real save changes.
+- Core checks passed: 56 distinct anti-aliased atlas masks, 41 icon mapping/roundtrip/search, existing marker CRUD/corruption tests; bundled mask regeneration passed. Native client visual and input verification, arbitrary marker colors and custom category management remain pending. DADM unavailable; EADM isolated worktree retained.

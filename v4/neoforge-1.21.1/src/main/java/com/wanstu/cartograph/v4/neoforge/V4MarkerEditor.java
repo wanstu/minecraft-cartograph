@@ -35,7 +35,7 @@ final class V4MarkerEditor extends V4AnnotationPanel {
         x=field(2,0,3,"x",12,x==null?Integer.toString(initialX):x.getValue());
         y=field(2,1,3,"y",12,y==null?Integer.toString(initialY):y.getValue());
         z=field(2,2,3,"z",12,z==null?Integer.toString(initialZ):z.getValue());
-        button(3,0,2,iconLabel(),b->{icon=Icon.values()[(icon.ordinal()+1)%Icon.values().length];b.setMessage(iconLabel());});
+        button(3,0,2,iconLabel(),b->minecraft.setScreen(new V5MarkerIconPicker(this,session,icon,color,name.getValue(),value->icon=value)));
         button(3,1,2,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
         button(4,0,1,categoryLabel(),b->{category=Category.values()[(category.ordinal()+1)%Category.values().length];b.setMessage(categoryLabel());});
         int count=original==null?2:3;

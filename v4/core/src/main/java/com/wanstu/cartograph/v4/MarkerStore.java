@@ -9,7 +9,8 @@ import java.util.zip.CRC32C;
 public final class MarkerStore {
     public static final int MAX_ACTIVE=2048,MAX_TRASH=100;
     private static final int MAGIC=0x4356344d,VERSION=2,MAX_FILE=8*1024*1024;
-    public enum Icon { POINT, HOME, FLAG, MINE, PORT, FARM }
+    public enum Icon { POINT, HOME, FLAG, MINE, PORT, FARM,
+        TARGET, STAR, MAP, REGION, NORTH, BOOK, TELEPORT, VILLAGE, CITY, CASTLE, WAREHOUSE, FACTORY, SHOP, TEMPLE, TRAIN, ROAD, BRIDGE, SHIP, PORTAL, ORE, TREE, WATER, OIL, ENERGY, MOUNTAIN, CAVE, CAMP, RUINS, TREASURE, EYE, DANGER, SKULL, SHIELD, QUEST, CHECK }
     /** Categories are independent of icons. Persisted IDs must remain stable. */
     public enum Category { GENERAL, SETTLEMENT, TRANSPORT, RESOURCE, AGRICULTURE, LANDMARK, DANGER }
     public static final int ALL_CATEGORIES=(1<<Category.values().length)-1;
