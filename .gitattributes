@@ -1,0 +1,2 @@
+# Keep V4 localized resource bytes identical in Windows/Linux builds.
+v4/neoforge-1.21.1/src/main/resources/assets/cartograph_v4_dev/lang/*.json text eol=lf
