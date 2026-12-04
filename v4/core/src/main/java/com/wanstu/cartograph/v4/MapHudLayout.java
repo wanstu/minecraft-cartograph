@@ -64,6 +64,52 @@ public final class MapHudLayout {
         int dw=Math.min(300,Math.max(0,width-2*sideInset)),dh=Math.min(84,Math.max(0,height-64));
         debug=diagnostics&&dw>=70&&dh>=20?new Rect((width-dw)/2,36,dw,dh):new Rect(0,0,0,0);
     }
+    /** V5 floating map chrome. Legacy constructor remains a regression baseline. */
+    public static MapHudLayout floating(MapDisplaySettings.Ui ui,boolean diagnostics,boolean menuOpen){
+        return new MapHudLayout(ui.width(),ui.height(),diagnostics,ui.scale(),menuOpen);
+    }
+    private MapHudLayout(int width,int height,boolean diagnostics,double scale,boolean menuOpen){
+        this.width=width;this.height=height;this.scale=scale;
+        int margin=Math.min(8,Math.min(width,height)/12);
+        int inner=Math.max(0,width-2*margin);
+        int topH=Math.min(34,Math.max(0,(height-2*margin)/4));
+        int bottomH=Math.min(42,Math.max(0,(height-2*margin)/4));
+        int closeW=Math.min(66,Math.max(0,inner/3));
+        int brandW=Math.min(154,Math.max(0,inner-closeW-margin));
+        header=new Rect(margin,margin,brandW,topH);
+        int navW=Math.min(88,Math.max(0,inner/3));
+        status=new Rect(margin,height-margin-bottomH,Math.min(202,Math.max(0,inner-navW-margin)),bottomH);
+        List<Control> buttons=new ArrayList<>();
+        List<Dock> groups=new ArrayList<>();
+        if(closeW>=12&&topH>=12)buttons.add(new Control(Action.CLOSE,new Rect(width-margin-closeW,margin,closeW,topH)));
+        if(navW>=24&&bottomH>=24){
+            int x=width-margin-navW,y=height-margin-bottomH;
+            buttons.add(new Control(Action.VIEW,new Rect(x,y,navW,bottomH/2)));
+            buttons.add(new Control(Action.CENTER,new Rect(x,y+bottomH/2,navW,bottomH-bottomH/2)));
+        }
+        // Menu occupies only its actual rows; use two columns when vertical space is limited.
+        int free=Math.max(0,status.y-header.y-header.h-2*margin);
+        Action[] actions={Action.LAYERS,Action.MARKERS,Action.REGIONS,Action.SETTINGS,
+            Action.DIAGNOSTICS,Action.NORTH,Action.ZOOM_IN,Action.ZOOM_OUT};
+        if(menuOpen&&free>=24&&inner>=48){
+            int cols=free>=8*16?1:2;
+            int rows=(actions.length+cols-1)/cols;
+            int rowH=Math.min(23,free/rows);
+            int menuW=Math.min(inner,cols==1?154:252);
+            int y=header.y+header.h+margin;
+            List<Control> entries=new ArrayList<>();
+            for(int i=0;i<actions.length;i++){
+                int col=i/rows,row=i%rows,left=margin+col*menuW/cols,right=margin+(col+1)*menuW/cols;
+                entries.add(new Control(actions[i],new Rect(left,y+row*rowH,right-left,rowH)));
+            }
+            groups.add(new Dock(new Rect(margin,y,menuW,rows*rowH),entries));
+            buttons.addAll(entries);
+        }
+        controls=List.copyOf(buttons);docks=List.copyOf(groups);
+        int dw=Math.min(280,Math.max(0,width-2*margin)),dh=Math.min(84,Math.max(0,free));
+        Rect candidate=new Rect((width-dw)/2,header.y+header.h+margin,dw,dh);
+        debug=diagnostics&&!menuOpen&&dw>=70&&dh>=20?candidate:new Rect(0,0,0,0);
+    }
     private static Dock dock(int x,int y,int size,int pad,int gap,Action[] actions){
         List<Control> children=new ArrayList<>(actions.length);
         for(int i=0;i<actions.length;i++)children.add(new Control(actions[i],new Rect(x+pad,y+pad+i*(size+gap),size,size)));

@@ -63,7 +63,7 @@
   "cartograph_v4.hud.first_corner": "Right-click first region corner | Esc cancel",
   "cartograph_v4.hud.second_corner": "Right-click second region corner | Esc cancel",
   "cartograph_v4.hud.loading": "Loading or saving annotations…",
-  "cartograph_v4.hud.hint": "Left-drag pan | Middle-drag orbit | Scroll zoom | Right-click menu",
+  "cartograph_v4.hud.hint": "Left-drag pan | Ctrl + left-drag orbit | Scroll zoom | Right-click menu",
   "cartograph_v4.hud.style.satellite_modern": "Modern satellite",
   "cartograph_v4.hud.style.satellite_ancient": "Ancient satellite",
   "cartograph_v4.hud.style.hand_modern": "Modern hand-drawn",
@@ -237,5 +237,10 @@
   "cartograph_v4.display.theme.slate": "Slate",
   "cartograph_v4.display.theme.earth": "Earth",
   "cartograph_v4.display.theme_failed": "Save failed",
-  "cartograph_v4.manager.page_total": "Page %s/%s"
+  "cartograph_v4.manager.page_total": "Page %s/%s",
+  "cartograph_v4.hud.tools": "Tools",
+  "cartograph_v4.hud.precision": "Precision: %s blocks",
+  "cartograph_v4.hud.world_map": "World map",
+  "cartograph_v4.hud.exit_map": "Exit map",
+  "cartograph_v4.hud.locate": "Locate player"
 }

@@ -10,7 +10,8 @@ public final class RegionDraftControls {
     public static List<Button> layout(int width,int height,MapHudLayout hud){
         int total=Math.min(246,width-76);
         if(total<114||height<82)return List.of();
-        int y=height-44,x=(width-total)/2;
+        int y=Math.min(height-44,hud.status().y()-26),x=(width-total)/2;
+        if(y<0)return List.of();
         var strip=new Rect(x,y,total,22);
         if(hud.header().intersects(strip)||hud.status().intersects(strip)||hud.debug().intersects(strip)||
             hud.controls().stream().anyMatch(c->c.bounds().intersects(strip)))return List.of();

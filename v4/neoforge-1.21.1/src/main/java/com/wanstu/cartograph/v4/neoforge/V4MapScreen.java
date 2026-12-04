@@ -23,7 +23,8 @@ final class V4MapScreen extends Screen {
     private final V4ViewPanel viewPanel=new V4ViewPanel();
     private final V4ContextMenu contextMenu=new V4ContextMenu();
     private final MapHudLayout.Gesture gesture=new MapHudLayout.Gesture();
-    private final MapOrbitGesture orbit=new MapOrbitGesture();
+    private final MapOrbitGesture orbit=new MapOrbitGesture(0);
+    private boolean toolMenuOpen;
     private MapHudLayout hud;
     private int hudWidth,hudHeight;
     private double hudScale;
@@ -63,11 +64,11 @@ final class V4MapScreen extends Screen {
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
     }
-    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();orbit.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();hud=null;}
+    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();orbit.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();toolMenuOpen=false;hud=null;}
     @Override public boolean isPauseScreen(){return false;}
     private MapHudLayout hud(){
         var ui=ui();
-        if(hud==null||hudWidth!=width||hudHeight!=height||hudDiagnostics!=diagnostics||hudScale!=ui.scale()){hud=MapHudLayout.scaled(ui,diagnostics);hudWidth=width;hudHeight=height;hudDiagnostics=diagnostics;hudScale=ui.scale();}
+        if(hud==null||hudWidth!=width||hudHeight!=height||hudDiagnostics!=diagnostics||hudScale!=ui.scale()){hud=MapHudLayout.floating(ui,diagnostics,toolMenuOpen);hudWidth=width;hudHeight=height;hudDiagnostics=diagnostics;hudScale=ui.scale();}
         return hud;
     }
     private static double clamp(double v){return Math.max(-29_999_999,Math.min(29_999_999,v));}
@@ -181,6 +182,7 @@ final class V4MapScreen extends Screen {
         drawStructures(graphics);
     }
     private static String tr(String key,Object... args){return Component.translatable("cartograph_v4.hud."+key,args).getString();}
+    private void setToolMenu(boolean open){toolMenuOpen=open;hud=null;gesture.cancel();orbit.cancel();}
     private void activate(Action action){
         gesture.cancel();orbit.cancel();contextMenu.close();
         switch(action){
@@ -196,6 +198,7 @@ final class V4MapScreen extends Screen {
             case NORTH->rotateAtCenter(0,90);
             case CLOSE->{if(selectingRegion)cancelRegionDraft();else onClose();}
         }
+        if(toolMenuOpen)setToolMenu(false);
     }
     private void applyView(Choice choice){
         var next=MapViewOptions.apply(new MapViewOptions.Selection(session.style,camera),choice,selectingRegion);
@@ -282,73 +285,59 @@ final class V4MapScreen extends Screen {
     }
     private void drawHud(GuiGraphics g,int mx,int my,int width,int height){
         long hudStarted=frameTiming==null?0:System.nanoTime();
-        var layout=hud();
-        var d=layout.debug();
-        // The three panel bounds are disjoint in normal layouts; on tiny
-        // layouts debug is disabled. Keep their original rectangle order.
-        g.drawManaged(()->{
-            panel(g,layout.header(),V4UiTheme.color(MapUiPalette.Role.HEADER));panel(g,layout.status(),V4UiTheme.color(MapUiPalette.Role.PANEL));
-            if(d.w()>0)panel(g,d,0xf3212e37);
-        });
-        int available=Math.max(1,width-38);
-        String coords=hoverCoordinates();
+        var layout=hud();var d=layout.debug();
         String style=tr("style."+session.style.name().toLowerCase(Locale.ROOT));
         String status=selectingRegion?(regionDraftError==null?tr("polygon_draft",regionDraft.size()):regionDraftError):
             session.markers.error!=null?session.markers.error:session.regions.error!=null?session.regions.error:
-            session.markers.busy()||session.regions.busy()?tr("loading"):plan.lod()>=7?tr("overview_hint"):tr("hint");
-        // Batch glyph submissions only after opaque/translucent panels have
-        // finished. Do not cross the toolbar icon shader or popover layers.
+            session.markers.busy()||session.regions.busy()?tr("loading"):plan.lod()>=7?tr("overview_hint"):"";
+        var chrome=V5MapChrome.colors(V4UiTheme.current());
         g.drawManaged(()->{
-            g.drawString(font,font.plainSubstrByWidth(coords,available),8,5,V4UiTheme.color(MapUiPalette.Role.TEXT));
-            g.drawString(font,font.plainSubstrByWidth(hoverBiome()+"  |  "+style+"  |  "+(int)camera.elevationDegrees()+"° / "+(int)camera.yawDegrees()+"°",available),8,18,V4UiTheme.color(MapUiPalette.Role.MUTED));
-            if(height>=18)g.drawString(font,font.plainSubstrByWidth(status,Math.max(1,width-12)),6,height-13,V4UiTheme.color(MapUiPalette.Role.MUTED));
-            if(d.w()>0){
-                String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
-                    "Draw "+session.drawCalls()+" | quads "+session.quads(),
-                    "Tex "+session.uploads()+" | mesh "+session.meshUploads()+" | "+session.pressureStatus(),
-                    session.contourStatus()+" | "+session.shoreStatus(),structureStatus,
-                    picked==null?"Pick —":"Pick "+(int)Math.floor(picked.world().x())+" "+(int)Math.floor(picked.world().y())+" "+(int)Math.floor(picked.world().z())+" | LOD "+picked.lod()};
-                for(int i=0;i<lines.length&&i*11+14<=d.h();i++)g.drawString(font,font.plainSubstrByWidth(lines[i],Math.max(1,d.w()-12)),d.x()+6,d.y()+5+i*11,0xffc3d4df);
+            V5MapChrome.surface(g,layout.header(),chrome);
+            V5MapChrome.surface(g,layout.status(),chrome);
+            for(var dock:layout.docks())V5MapChrome.surface(g,dock.bounds(),chrome);
+            if(d.w()>0)panel(g,d,0xf3212e37);
+            for(var c:layout.controls()){
+                var r=c.bounds();
+                if(c.action()==Action.CLOSE||c.action()==Action.CENTER||c.action()==Action.VIEW)
+                    V5MapChrome.surface(g,r,chrome);
+                if(r.contains(mx,my))V5MapChrome.inset(g,r,chrome.soft());
             }
+            if(layout.header().contains(mx,my)||toolMenuOpen)V5MapChrome.inset(g,layout.header(),chrome.soft());
         });
-        // GuiGraphics normally flushes each fill; renderOutline issues four fills.
-        // All toolbar backgrounds/borders use the same GUI render type and pose.
-        // Preserve their original order, and finish them before the icon atlas
-        // switches shaders. Never batch across text, tooltips or modal layers.
+        var brand=layout.header();var readout=layout.status();
+        if(brand.w()>=35&&brand.h()>=20){
+            V5MapChrome.text(g,font,tr("world_map"),brand.x()+26,brand.y()+5,brand.w()-41,chrome.ink());
+            if(brand.h()>=30)V5MapChrome.text(g,font,tr("tools"),brand.x()+26,brand.y()+17,brand.w()-41,chrome.muted());
+            V5MapChrome.text(g,font,toolMenuOpen?"▴":"▾",brand.x()+brand.w()-12,brand.y()+brand.h()/2-4,10,chrome.accent());
+        }
+        if(readout.w()>=30&&readout.h()>=22){
+            int x=readout.x()+6,y=readout.y()+5,w=readout.w()-12;
+            V5MapChrome.text(g,font,hoverCoordinates(),x,y,w,chrome.ink());
+            if(readout.h()>=31)V5MapChrome.text(g,font,hoverBiome()+" | "+style,x,y+12,w,chrome.muted());
+            if(readout.h()>=40)V5MapChrome.text(g,font,status.isEmpty()?tr("precision",1<<plan.lod()):status,x,y+24,w,chrome.accent());
+        }
+        if(d.w()>0){
+            String[] lines={"LOD "+plan.lod()+" | pages "+session.exactPages()+"+"+session.fallbackPages()+"/"+plan.keys().size(),
+                "Draw "+session.drawCalls()+" | quads "+session.quads(),
+                "Tex "+session.uploads()+" | mesh "+session.meshUploads()+" | "+session.pressureStatus(),
+                session.contourStatus()+" | "+session.shoreStatus(),structureStatus,
+                picked==null?"Pick —":"Pick "+(int)Math.floor(picked.world().x())+" "+(int)Math.floor(picked.world().y())+" "+(int)Math.floor(picked.world().z())+" | LOD "+picked.lod()};
+            for(int i=0;i<lines.length&&i*11+14<=d.h();i++)g.drawString(font,font.plainSubstrByWidth(lines[i],Math.max(1,d.w()-12)),d.x()+6,d.y()+5+i*11,0xffc3d4df);
+        }
         long hudTextDone=frameTiming==null?0:System.nanoTime();
-        if(!layout.controls().isEmpty())g.drawManaged(()->{
-            for(var dock:layout.docks()){
-                var r=dock.bounds();
-                panel(g,r,V4UiTheme.color(MapUiPalette.Role.PANEL));
-                g.renderOutline(r.x(),r.y(),r.w(),r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
-            }
-            for(var control:layout.controls()){
-                var r=control.bounds();boolean hover=r.contains(mx,my);
-                boolean active=control.action()==Action.LAYERS&&layerPanel.isOpen()||control.action()==Action.VIEW&&viewPanel.isOpen()||control.action()==Action.SETTINGS&&displayPanel.isOpen()||control.action()==Action.DIAGNOSTICS&&diagnostics;
-                panel(g,r,active?V4UiTheme.color(MapUiPalette.Role.SELECTED):hover?V4UiTheme.color(MapUiPalette.Role.HOVER):V4UiTheme.color(MapUiPalette.Role.CONTROL));
-                if(active||hover||layout.docks().isEmpty()||control.action()==Action.CLOSE)
-                    g.renderOutline(r.x(),r.y(),r.w(),r.h(),active?V4UiTheme.color(MapUiPalette.Role.ACCENT):V4UiTheme.color(MapUiPalette.Role.BORDER));
-                if(active&&r.w()>=16)g.fill(r.x()+1,r.y()+4,r.x()+3,r.y()+r.h()-4,V4UiTheme.color(MapUiPalette.Role.ACCENT));
-            }
-        });
+        for(var c:layout.controls()){
+            var r=c.bounds();int icon=Math.max(6,Math.min(14,r.h()-5));
+            String label=c.action()==Action.VIEW?(int)camera.yawDegrees()+"° / "+(int)camera.elevationDegrees()+"°":tr(c.action()==Action.CLOSE?"exit_map":c.action()==Action.CENTER?"locate":c.action().name().toLowerCase(Locale.ROOT));
+            if(r.w()>=34)V5MapChrome.text(g,font,label,r.x()+22,r.y()+(r.h()-8)/2,r.w()-25,chrome.ink());
+            session.icons.draw(c.action()==Action.VIEW?MapIcons.Icon.NORTH:MapIcons.toolbar(c.action()),r.x()+Math.min(12,r.w()/2),r.y()+r.h()/2,icon,chrome.accent());
+        }
         long hudControlsDone=frameTiming==null?0:System.nanoTime();
-        Action hovered=null;MapHudLayout.Rect hoverRect=null;
-        for(var control:layout.controls()){
-            var r=control.bounds();
-            session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(20,r.w()-6)),V4UiTheme.color(MapUiPalette.Role.TEXT));
-            if(r.contains(mx,my)){hovered=control.action();hoverRect=r;}
-        }
+        if(brand.w()>=35&&brand.h()>=20)session.icons.draw(MapIcons.Icon.LAYERS,brand.x()+13,brand.y()+brand.h()/2,16,chrome.accent());
         session.icons.flush(g);
-        long hudIconsDone=frameTiming==null?0:System.nanoTime();
-        if(hovered!=null&&!contextMenu.isOpen()&&!panelAt(mx,my,ui())){
-            String label=font.plainSubstrByWidth(tr(hovered.name().toLowerCase(Locale.ROOT)),Math.max(1,width-12));
-            int w=font.width(label)+8,x=Math.max(0,Math.min(width-w,hoverRect.x()+hoverRect.w()+4)),y=Math.max(32,Math.min(height-35,hoverRect.y()));
-            if(hoverRect.x()>width/2)x=Math.max(0,hoverRect.x()-w-4);
-            g.fill(x,y,x+w,y+15,V4UiTheme.color(MapUiPalette.Role.PANEL));g.drawString(font,label,x+4,y+4,V4UiTheme.color(MapUiPalette.Role.TEXT));
-        }
         if(frameTiming!=null){
+            long done=System.nanoTime();
             hudTextNanos=hudTextDone-hudStarted;hudControlsNanos=hudControlsDone-hudTextDone;
-            hudIconsNanos=hudIconsDone-hudControlsDone;hudTooltipNanos=System.nanoTime()-hudIconsDone;
+            hudIconsNanos=done-hudControlsDone;hudTooltipNanos=0;
         }
     }
     void centerOn(Marker m){setCamera(new MapCamera(m.x(),m.y(),m.z(),camera.pixelsPerBlock(),camera.yawDegrees(),camera.elevationDegrees()));}
@@ -582,13 +571,17 @@ final class V4MapScreen extends Screen {
         }
         var action=hud().actionAt(ux,uy);
         if(action!=null){if(button==0)activate(action);return true;}
-        if(hud().blocks(ux,uy))return true;
-        if(button==MapOrbitGesture.BUTTON){
-            gesture.cancel();
-            if(!selectingRegion)orbit.press(true,button,centerPivot());
+        if(hud().header().contains(ux,uy)){
+            if(button==0){layerPanel.close();viewPanel.close();displayPanel.close();setToolMenu(!toolMenuOpen);}
             return true;
         }
-        if(button==0){gesture.press(true,button);return true;}
+        if(hud().blocks(ux,uy))return true;
+        if(toolMenuOpen){setToolMenu(false);return true;}
+        if(button==0){
+            if(hasControlDown()){if(!selectingRegion)orbit.press(true,button,centerPivot());}
+            else gesture.press(true,button);
+            return true;
+        }
         if(button!=1)return super.mouseClicked(mx,my,button);
         if(selectingRegion){
             if(camera.elevationDegrees()!=90||session.regions.busy()||session.regions.snapshot==null)return true;
@@ -622,8 +615,8 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean mouseDragged(double mx,double my,int button,double dx,double dy){
         var ui=ui();double ux=ui.logical(dx),uy=ui.logical(dy);
-        if(button==MapOrbitGesture.BUTTON){
-            if(orbit.active()&&!selectingRegion)setCamera(orbit.drag(camera,button,dx,dy));
+        if(button==0&&orbit.active()){
+            if(!selectingRegion)setCamera(orbit.drag(camera,button,dx,dy));
             return true;
         }
         if(button!=0)return super.mouseDragged(mx,my,button,dx,dy);
@@ -650,6 +643,7 @@ final class V4MapScreen extends Screen {
     }
     @Override public boolean keyPressed(int key,int scan,int modifiers){
         if(contextMenu.isOpen()){if(key==GLFW.GLFW_KEY_ESCAPE)contextMenu.close();return true;}
+        if(toolMenuOpen&&key==GLFW.GLFW_KEY_ESCAPE){setToolMenu(false);return true;}
         if(key==GLFW.GLFW_KEY_O){activate(Action.SETTINGS);return true;}
         if(key==GLFW.GLFW_KEY_P){activate(Action.VIEW);return true;}
         if(key==GLFW.GLFW_KEY_L){activate(Action.LAYERS);return true;}
