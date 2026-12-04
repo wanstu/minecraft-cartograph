@@ -7,7 +7,9 @@ import static com.wanstu.cartograph.v4.RegionPageStore.*;
  * Palette evaluation uses observed aggregate facts; no style-specific collection or camera dependency.
  */
 public final class MapRaster {
-    public enum Style { SATELLITE_MODERN,SATELLITE_ANCIENT,HAND_MODERN,HAND_ANCIENT,HAND_ANIME }
+    public enum Style { SATELLITE_MODERN,SATELLITE_ANCIENT,HAND_MODERN,HAND_ANCIENT,HAND_ANIME,BOOK_MONOCHROME;
+        public boolean worldTheme(){return this!=BOOK_MONOCHROME;}
+    }
     private static final int N=1024;
     private static final int[] SRGB=new int[65536];
     static{
@@ -36,7 +38,7 @@ public final class MapRaster {
     }
     public Key key(){return key;}
     public long generation(){return generation;}
-    public int argb(Style style,int slot){return pixels[style.ordinal()][slot];}
+    public int argb(Style style,int slot){return style==Style.BOOK_MONOCHROME?MapStylePalette.monochrome(pixels[0][slot]):pixels[style.ordinal()][slot];}
     public float surface(int slot){return surface[slot];}
     public float ground(int slot){return ground[slot];}
     /** Only exact leaf pages have an observed biome identity. */
@@ -52,7 +54,7 @@ public final class MapRaster {
     public float maxSurface(){return maxSurface;}
     private static int rgb(int r,int g,int b){return (r<<16)|(g<<8)|b;}
     static MapRaster build(WorldGeography.RenderPage page){
-        var source=page.data();int[][] pixels=new int[Style.values().length][N];
+        var source=page.data();int[][] pixels=new int[Style.BOOK_MONOCHROME.ordinal()][N];
         float[] surface=new float[N],ground=new float[N];byte[] coverage=new byte[N],shore=new byte[N];BitSet completeGround=new BitSet(N),completeSurface=new BitSet(N);
         String[] biomeKeys=source.key().lod()==0?new String[N]:null;
         Arrays.fill(surface,Float.NaN);Arrays.fill(ground,Float.NaN);

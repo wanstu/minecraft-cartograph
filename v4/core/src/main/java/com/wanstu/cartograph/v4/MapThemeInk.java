@@ -4,7 +4,7 @@ public final class MapThemeInk {
     private MapThemeInk(){}
     public static int labelBackground(MapRaster.Style style){
         return switch(style){
-            case SATELLITE_MODERN,HAND_MODERN->0x981b2329;
+            case SATELLITE_MODERN,HAND_MODERN,BOOK_MONOCHROME->0x981b2329;
             case SATELLITE_ANCIENT,HAND_ANCIENT->0xaa35291e;
             case HAND_ANIME->0xa5293041;
         };

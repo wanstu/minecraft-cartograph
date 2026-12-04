@@ -25,6 +25,7 @@ public final class MapBookItem extends Item {
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.area",MapBookPageLayout.PAGE_BLOCKS,MapBookPageLayout.PAGE_BLOCKS));
         int ink=MapBookData.ink(stack).balance();
         tooltip.add(Component.translatable("cartograph_v4.book.ink",ink/10+"."+ink%10));
+        tooltip.add(Component.translatable(MapBookData.colored(stack)?"cartograph_v4.book.color":"cartograph_v4.book.mono"));
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.hud"));
         if(!MapBookData.dimension(stack).isEmpty())tooltip.add(Component.translatable("cartograph_v4.book.dimension",MapBookData.dimension(stack)));
         if(MapBookData.hasOrigin(stack))tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.origin",MapBookData.originPageX(stack),MapBookData.originPageZ(stack)));

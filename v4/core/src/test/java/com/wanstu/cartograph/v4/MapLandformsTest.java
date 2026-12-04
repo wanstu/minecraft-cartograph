@@ -57,7 +57,7 @@ public final class MapLandformsTest {
         check(build(0,0,0,(x,z)->(x%8==0&&z%8==0)?null:entry(brick,64,64)).symbols().isEmpty(),"unknown constructed footprint");
         check(build(1,0,0,(x,z)->coarse(entry(brick,64,64))).symbols().isEmpty(),"no coarse manufactured inference");
         check(build(0,0,0,(x,z)->entry((x+z)%2==0?brick:GRASS,64,64)).symbols().isEmpty(),"scattered materials not constructed patch");
-        for(var page:List.of(canopy,hills,peaks,built))for(var s:page.symbols())for(var style:MapRaster.Style.values()){
+        for(var page:List.of(canopy,hills,peaks,built))for(var s:page.symbols())for(var style:java.util.Arrays.stream(MapRaster.Style.values()).filter(MapRaster.Style::worldTheme).toList()){
             int[] lines={0};
             MapLandformGlyphs.emit(s,style,(x0,z0,x1,z1,c)->{
                 check(x0>=s.blockX()&&x1>=s.blockX()&&x0<s.blockX()+8&&x1<s.blockX()+8&&

@@ -11,6 +11,18 @@ import net.minecraft.world.item.component.CustomData;
 public final class MapBookData {
     private static final String INK="cartograph_v4_ink_tenths";
     private static final String INKED="cartograph_v4_inked_chunks";
+    private static final String PIGMENT="cartograph_v4_pigment";
+    public static boolean colored(ItemStack stack){
+        return stack!=null&&!stack.isEmpty()&&stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getBoolean(PIGMENT);
+    }
+    static boolean addPigment(ItemStack stack){
+        if(stack==null||stack.isEmpty()||colored(stack))return false;
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->t.putBoolean(PIGMENT,true));
+        return true;
+    }
+    static com.wanstu.cartograph.v4.MapRaster.Style palette(ItemStack stack){
+        return colored(stack)?com.wanstu.cartograph.v4.MapRaster.Style.SATELLITE_MODERN:com.wanstu.cartograph.v4.MapRaster.Style.BOOK_MONOCHROME;
+    }
     private static final String PAGES="cartograph_v4_pages";
     private static final String DIMENSION="cartograph_v4_dimension";
     private static final String ORIGIN_SET="cartograph_v4_origin_set";

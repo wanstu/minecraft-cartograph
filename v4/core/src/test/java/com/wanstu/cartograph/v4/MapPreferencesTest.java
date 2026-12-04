@@ -14,7 +14,7 @@ public final class MapPreferencesTest {
         try{
             check(MapPreferences.read(path).equals(MapPreferences.defaults()),"missing default");
             int cases=0;
-            for(var style:MapRaster.Style.values())for(int mask=0;mask<=MapLayers.ALL_LAYERS;mask++)
+            for(var style:java.util.Arrays.stream(MapRaster.Style.values()).filter(MapRaster.Style::worldTheme).toList())for(int mask=0;mask<=MapLayers.ALL_LAYERS;mask++)
                 for(int categories:new int[]{0,1,17,128,255}){
                     var p=new MapPreferences(style,mask,categories,12.25,.75,3.5,true);
                     p.write(path);check(p.equals(MapPreferences.read(path)),"durable round trip");

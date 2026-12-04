@@ -21,10 +21,16 @@ final class MapStylePalette {
     static int representative(MapRaster.Style style,FeatureDictionary.Terrain terrain){
         // Modern satellite uses observed RGB, not a universal palette. These
         // three representative colors are for the menu swatch only.
+        if(style==MapRaster.Style.BOOK_MONOCHROME)return monochrome(representative(MapRaster.Style.SATELLITE_MODERN,terrain));
         if(style==MapRaster.Style.SATELLITE_MODERN)return switch(terrain){
             case GRASS->0x659e36;case FOREST->0x427334;case WATER->0x3f76e4;default->0x8f8f8f;
         };
         return COLORS[style.ordinal()-1][terrain.ordinal()];
+    }
+    /** Luminance conversion preserves coverage alpha; never creates an observation. */
+    static int monochrome(int argb){
+        int y=(54*((argb>>>16)&255)+183*((argb>>>8)&255)+19*(argb&255)+128)>>8;
+        return (argb&0xff000000)|y*0x010101;
     }
     static int rgb(int r,int g,int b){return r<<16|g<<8|b;}
     private static int shade(int c,double factor){

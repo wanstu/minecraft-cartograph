@@ -56,7 +56,14 @@ final class V4MapBookScreen extends Screen {
         g.fill(x-3,y-3,x+side+3,y+side+3,0xffbba681);
         g.fill(x,y,x+side,y+side,0xff34393d);
         CartographV4Dev.mapViewport(session.dimension,ArchiveFocus.fromView(cx,cz,keys));
-        session.prepare(keys);
+        var book=minecraft.player==null?net.minecraft.world.item.ItemStack.EMPTY:minecraft.player.getItemInHand(hand);
+        long inked=0;
+        var palette=MapRaster.Style.BOOK_MONOCHROME;
+        if(book.is(MapBookRegistry.MAP_BOOK.get())&&MapBookData.dimension(book).equals(session.dimension)&&
+            MapBookData.originPageX(book)==originX&&MapBookData.originPageZ(book)==originZ&&page<MapBookData.pages(book)){
+            inked=MapBookData.ink(book).pageMask(page);palette=MapBookData.palette(book);
+        }
+        session.prepare(keys,palette);
         g.flush();g.enableScissor(x,y,x+side,y+side);g.pose().pushPose();
         try{
             g.pose().translate(x+side/2.-width/2.,y+side/2.-height/2.,0);
@@ -66,11 +73,6 @@ final class V4MapBookScreen extends Screen {
         g.enableScissor(x,y,x+side,y+side);
         try{annotations.draw(g,font,session,b,x,y,side);g.flush();}
         finally{g.disableScissor();}
-        var book=minecraft.player==null?net.minecraft.world.item.ItemStack.EMPTY:minecraft.player.getItemInHand(hand);
-        long inked=0;
-        if(book.is(MapBookRegistry.MAP_BOOK.get())&&MapBookData.dimension(book).equals(session.dimension)&&
-            MapBookData.originPageX(book)==originX&&MapBookData.originPageZ(book)==originZ&&page<MapBookData.pages(book))
-            inked=MapBookData.ink(book).pageMask(page);
         V4BookInkMask.draw(g,x,y,side,inked);
         var coverage=session.coverageStatus(keys);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension),width/2,8,0xffecdcb8);

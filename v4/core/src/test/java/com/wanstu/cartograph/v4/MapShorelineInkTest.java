@@ -17,7 +17,7 @@ public final class MapShorelineInkTest{
             }
         }
         var signatures=new HashSet<List<Integer>>();
-        for(var style:MapRaster.Style.values()){
+        for(var style:java.util.Arrays.stream(MapRaster.Style.values()).filter(MapRaster.Style::worldTheme).toList()){
             check(signatures.add(List.of(MapViewOptions.themeSwatch(style,0),MapViewOptions.themeSwatch(style,1),MapViewOptions.themeSwatch(style,2))),"five unique swatches");
             check((MapThemeInk.labelBackground(style)>>>24)>=0x98,"label contrast");
             check(style.ordinal()<2?MapThemeInk.shoreColor(style)==0:MapThemeInk.shoreColor(style)!=0,"hand-only ink");

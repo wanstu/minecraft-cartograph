@@ -33,10 +33,15 @@ public final class MapStylePaletteTest {
         for(int i=0;i<8;i++){
             Set<Integer> colors=new HashSet<>();
             for(var style:MapRaster.Style.values())colors.add(raster.argb(style,i));
-            check(colors.size()==5,"all five styles distinct for terrain "+i);
+            check(colors.size()==6,"all five styles distinct for terrain "+i);
         }
         for(var style:new MapRaster.Style[]{MapRaster.Style.SATELLITE_ANCIENT,MapRaster.Style.HAND_MODERN,MapRaster.Style.HAND_ANCIENT,MapRaster.Style.HAND_ANIME}){
             int water=raster.argb(style,8);check(channel(water,0)>channel(water,16),"water retains blue hue");
+        }
+        for(int i=0;i<11;i++){
+            int mono=raster.argb(MapRaster.Style.BOOK_MONOCHROME,i);
+            check(channel(mono,0)==channel(mono,8)&&channel(mono,8)==channel(mono,16),"true grayscale");
+            check(channel(mono,24)==channel(raster.argb(MapRaster.Style.SATELLITE_MODERN,i),24),"alpha unchanged");
         }
         // The intended visual roles are explicit, rather than five near-identical tints.
         int grassSlot=FeatureDictionary.Terrain.GRASS.ordinal(),forestSlot=FeatureDictionary.Terrain.FOREST.ordinal();

@@ -15,7 +15,7 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
     }
     public MapPreferences{
         Objects.requireNonNull(style);
-        if((layers&~MapLayers.ALL_LAYERS)!=0||(categories&~StructureCatalog.ALL_CATEGORIES)!=0||(markerCategories&~MarkerStore.ALL_CATEGORIES)!=0||
+        if(!style.worldTheme()||(layers&~MapLayers.ALL_LAYERS)!=0||(categories&~StructureCatalog.ALL_CATEGORIES)!=0||(markerCategories&~MarkerStore.ALL_CATEGORIES)!=0||
             !between(ui,1,20)||!between(labels,.5,4)||!between(markers,.5,4))
             throw new IllegalArgumentException("Invalid map preferences");
     }
@@ -39,7 +39,7 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
         int style=b.getInt(),layers=b.getInt(),categories=b.getInt();
         double ui=b.getDouble(),labels=b.getDouble(),markers=b.getDouble();
         byte follow=b.get();int markerCategories=version==1?MarkerStore.ALL_CATEGORIES:b.getInt();
-        if(b.getInt()!=(int)crc.getValue()||style<0||style>=MapRaster.Style.values().length||follow<0||follow>1)
+        if(b.getInt()!=(int)crc.getValue()||style<0||style>=MapRaster.Style.BOOK_MONOCHROME.ordinal()||follow<0||follow>1)
             throw new IOException("Invalid preferences checksum or value");
         try{return new MapPreferences(MapRaster.Style.values()[style],layers,categories,ui,labels,markers,follow==1,markerCategories);}
         catch(IllegalArgumentException ex){throw new IOException("Invalid preferences",ex);}

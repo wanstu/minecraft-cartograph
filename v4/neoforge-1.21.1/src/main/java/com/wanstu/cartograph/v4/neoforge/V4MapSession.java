@@ -23,6 +23,7 @@ final class V4MapSession implements AutoCloseable {
     final V4IconAtlas icons=new V4IconAtlas();
     final MapPresentationClient pages;
     MapRaster.Style style=MapRaster.Style.SATELLITE_MODERN;
+    private MapRaster.Style renderStyle=MapRaster.Style.SATELLITE_MODERN;
     MapCamera camera;
     MapPreferences preferences(){return MapPreferences.capture(style,layers,display);}
     private static final int WIDTH=1024,HEIGHT=512,EDGE=32,COUNT=512,MAX_PLANES=3;
@@ -50,14 +51,14 @@ final class V4MapSession implements AutoCloseable {
         pages=MapPresentationClient.stamped(io.presentationChanges(dimension),k->io.rasterObservation(dimension,k),512,4);
     }
     private Plane ensureAtlas(){
-        Plane plane=planes.get(style);if(plane!=null)return plane;
+        Plane plane=planes.get(renderStyle);if(plane!=null)return plane;
         while(planes.size()>=MAX_PLANES){
             var it=planes.entrySet().iterator();var old=it.next();
             slots.clearStyle(old.getKey());Minecraft.getInstance().getTextureManager().release(old.getValue().id());it.remove();
         }
         var texture=new DynamicTexture(WIDTH,HEIGHT,true);texture.setFilter(false,false);
-        var id=Minecraft.getInstance().getTextureManager().register("cartograph_v4_atlas_"+style.name().toLowerCase(Locale.ROOT),texture);
-        plane=new Plane(texture,id);planes.put(style,plane);return plane;
+        var id=Minecraft.getInstance().getTextureManager().register("cartograph_v4_atlas_"+renderStyle.name().toLowerCase(Locale.ROOT),texture);
+        plane=new Plane(texture,id);planes.put(renderStyle,plane);return plane;
     }
     private MapAtlasSlots.Page key(MapRaster raster){return new MapAtlasSlots.Page(raster.key(),raster.generation());}
     private int abgr(int argb){return (argb&0xff00ff00)|((argb&0xff)<<16)|((argb>>>16)&0xff);}
@@ -65,7 +66,7 @@ final class V4MapSession implements AutoCloseable {
         var fresh=pages.get(k);
         if(fresh!=null&&fresh.empty())return null;
         var r=published.get(k);
-        return r!=null&&slots.ready(key(r),style)?r:null;
+        return r!=null&&slots.ready(key(r),renderStyle)?r:null;
     }
     private MapTileCoverage.State state(Key k){
         var r=pages.get(k);
@@ -78,16 +79,18 @@ final class V4MapSession implements AutoCloseable {
     private final MapTileCoverage.ResolutionCache coverageCache=new MapTileCoverage.ResolutionCache();
     private Set<Key> coverageBranches(){
         long revision=pages.revision();
-        if(branchRevision==revision&&branchPublication==publicationRevision&&branchStyle==style)return branchCache;
+        if(branchRevision==revision&&branchPublication==publicationRevision&&branchStyle==renderStyle)return branchCache;
         Set<Key> known=new HashSet<>();
-        for(var e:published.entrySet())if(slots.ready(key(e.getValue()),style))known.add(e.getKey());
+        for(var e:published.entrySet())if(slots.ready(key(e.getValue()),renderStyle))known.add(e.getKey());
         pages.addEmptyKeys(known);
         branchCache=MapTileCoverage.branches(known);
-        branchRevision=revision;branchPublication=publicationRevision;branchStyle=style;
+        branchRevision=revision;branchPublication=publicationRevision;branchStyle=renderStyle;
         return branchCache;
     }
     /** Parent preview first; visible exact tiles next. Neighbor ring is CPU prefetch only. */
-    void prepare(List<Key> visible){
+    void prepare(List<Key> visible){prepare(visible,style);}
+    void prepare(List<Key> visible,MapRaster.Style palette){
+        renderStyle=Objects.requireNonNull(palette);
         boolean prefetch=workBudget.prefetchNeighbors();
         if(visible!=previousVisible||prefetch!=previousPrefetch){
             previousVisible=visible;previousPrefetch=prefetch;
@@ -103,10 +106,10 @@ final class V4MapSession implements AutoCloseable {
             return slots.slot(key(e.getValue()))==null;
         }))publicationRevision++;
         boolean raised=camera!=null&&camera.elevationDegrees()!=90;
-        boolean samePresentation=presentedStyle==style&&presentedRaised==raised;
+        boolean samePresentation=presentedStyle==renderStyle&&presentedRaised==raised;
         Set<MapAtlasSlots.Page> protectedKeys=new HashSet<>(),previewKeys=new LinkedHashSet<>();
         var branches=coverageBranches();
-        coverageCache.begin(visible,pages.revision(),publicationRevision,style);
+        coverageCache.begin(visible,pages.revision(),publicationRevision,renderStyle);
         for(Key k:visible){
             var r=readyRaster(k);
             if(r!=null){var tk=key(r);protectedKeys.add(tk);slots.touch(tk);}
@@ -124,7 +127,7 @@ final class V4MapSession implements AutoCloseable {
         // Old off-screen pages remain ordinary LRU candidates when capacity is tight.
         if(samePresentation)for(var group:presentedGroups)for(var part:group.parts){
             if(protectedKeys.size()>=448)break;
-            var k=key(part.raster);if(slots.ready(k,style))protectedKeys.add(k);
+            var k=key(part.raster);if(slots.ready(k,renderStyle))protectedKeys.add(k);
         }
         int budget=workBudget.textureUploads();
         long started=System.nanoTime();
@@ -136,7 +139,7 @@ final class V4MapSession implements AutoCloseable {
             if(raster==null)raster=published.get(k);
             if(raster==null||raster.empty()||pages.get(k)==null&&slots.slot(key(raster))==null)continue;
             var key=key(raster);
-            if(slots.ready(key,style)){
+            if(slots.ready(key,renderStyle)){
                 if(published.put(k,raster)!=raster)publicationRevision++;
                 continue;
             }
@@ -149,9 +152,9 @@ final class V4MapSession implements AutoCloseable {
             var texture=ensureAtlas().texture();
             int ox=slot%32*EDGE,oy=slot/32*EDGE;
             var image=texture.getPixels();
-            for(int i=0;i<1024;i++)image.setPixelRGBA(ox+i%EDGE,oy+i/EDGE,abgr(raster.argb(style,i)));
+            for(int i=0;i<1024;i++)image.setPixelRGBA(ox+i%EDGE,oy+i/EDGE,abgr(raster.argb(renderStyle,i)));
             texture.bind();image.upload(0,ox,oy,ox,oy,EDGE,EDGE,false,false);
-            slots.uploaded(key,slot,style);published.put(k,raster);protectedKeys.add(key);budget--;uploads++;publicationRevision++;
+            slots.uploaded(key,slot,renderStyle);published.put(k,raster);protectedKeys.add(key);budget--;uploads++;publicationRevision++;
         }
     }
     private record Part(Key target,MapTileCoverage.Patch patch,MapRaster raster,int slot){}
@@ -180,15 +183,15 @@ final class V4MapSession implements AutoCloseable {
     /** Compare actual drawable dependencies, not camera position or unrelated cache arrivals. */
     private void refresh(List<Key> visible,boolean raised){
         long rev=pages.revision();
-        if(lastDrawKeys==visible&&lastRevision==rev&&lastPublication==publicationRevision&&lastRaised==raised&&lastStyle==style)return;
+        if(lastDrawKeys==visible&&lastRevision==rev&&lastPublication==publicationRevision&&lastRaised==raised&&lastStyle==renderStyle)return;
         boolean modeChanged=lastRaised!=raised;
-        lastDrawKeys=visible;lastRevision=rev;lastPublication=publicationRevision;lastRaised=raised;lastStyle=style;
+        lastDrawKeys=visible;lastRevision=rev;lastPublication=publicationRevision;lastRaised=raised;lastStyle=renderStyle;
         List<Key> ordered=new ArrayList<>(visible);
         ordered.sort(Comparator.comparingInt(Key::lod).thenComparingInt(Key::x).thenComparingInt(Key::z));
         List<Part> next=new ArrayList<>();
         int exact=0,fallback=0,upper=0;
         var branches=coverageBranches();
-        coverageCache.begin(visible,rev,publicationRevision,style);
+        coverageCache.begin(visible,rev,publicationRevision,renderStyle);
         for(Key k:ordered){
             var patches=coverageCache.resolve(k,this::state,branches);
             boolean isExact=patches.size()==1&&patches.getFirst().source().equals(k);
@@ -242,7 +245,7 @@ final class V4MapSession implements AutoCloseable {
                 if(raster==null)return null;
             }
             var k=key(raster);
-            if(!slots.ready(k,style)||!Objects.equals(slots.slot(k),p.slot))return null;
+            if(!slots.ready(k,renderStyle)||!Objects.equals(slots.slot(k),p.slot))return null;
             parts.add(new Part(p.target,p.patch,raster,p.slot));
         }
         if(meshes.get(g.geometry)==null)return null;
@@ -431,11 +434,11 @@ final class V4MapSession implements AutoCloseable {
     /** Static world-relative vertices. Each camera movement changes just the affine transform. */
     void draw(GuiGraphics graphics,List<Key> visible,MapCamera camera,MapProjection projection,int width,int height,MapHudLayout hud){
         drawCalls=quads=exactPages=fallbackPages=0;lastRenderedCamera=null;drawnParts=List.of();
-        Plane plane=planes.get(style);
+        Plane plane=planes.get(renderStyle);
         if(plane==null){presentedGroups=List.of();clearAnchors();clearSeams();clearRaisedLandforms();return;}
         boolean raised=camera.elevationDegrees()!=90;
-        if(presentedStyle!=style||presentedRaised!=raised)presentedGroups=List.of();
-        presentedStyle=style;presentedRaised=raised;
+        if(presentedStyle!=renderStyle||presentedRaised!=raised)presentedGroups=List.of();
+        presentedStyle=renderStyle;presentedRaised=raised;
         graphics.flush();refresh(visible,raised);
         var previous=new LinkedHashMap<GroupAddress,Group>();
         for(Group old:presentedGroups){
@@ -560,7 +563,7 @@ final class V4MapSession implements AutoCloseable {
         raisedLandforms.close();raisedLandformDependencies=List.of();raisedLandformPages=List.of();
     }
     private void drawRaisedLandforms(GuiGraphics graphics,MapCamera camera,int width,int height,double depthScale){
-        if(camera.elevationDegrees()==90||!V4ShorelineLayer.supported(style)){
+        if(camera.elevationDegrees()==90||!V4ShorelineLayer.supported(renderStyle)){
             clearRaisedLandforms();return;
         }
         if(!raisedLandformDependencies.equals(drawnParts)){
@@ -570,7 +573,7 @@ final class V4MapSession implements AutoCloseable {
                 .map(p->p.raster).filter(r->!r.landforms().symbols().isEmpty())
                 .sorted(Comparator.comparingInt((MapRaster r)->r.key().lod()).thenComparingInt(r->r.key().x()).thenComparingInt(r->r.key().z())).toList();
         }
-        raisedLandforms.draw(graphics,raisedLandformPages,style,camera,width,height,depthScale);
+        raisedLandforms.draw(graphics,raisedLandformPages,renderStyle,camera,width,height,depthScale);
     }
     String raisedLandformStatus(){return raisedLandforms.status();}
 
@@ -578,7 +581,7 @@ final class V4MapSession implements AutoCloseable {
     private List<Part> shoreDependencies=List.of();
     private List<MapShorelines> shorePages=List.of();
     private void drawShorelines(GuiGraphics graphics,MapCamera camera,int width,int height){
-        if(camera.elevationDegrees()!=90||!V4ShorelineLayer.supported(style)){
+        if(camera.elevationDegrees()!=90||!V4ShorelineLayer.supported(renderStyle)){
             if(shores!=null){shores.close();shores=null;}
             if(landforms!=null){landforms.close();landforms=null;}
             shoreDependencies=List.of();shorePages=List.of();landformPages=List.of();return;
@@ -593,9 +596,9 @@ final class V4MapSession implements AutoCloseable {
                 .sorted(Comparator.comparingInt((MapLandforms p)->p.key().lod()).thenComparingInt(p->p.key().x()).thenComparingInt(p->p.key().z())).toList();
         }
         if(shores==null)shores=new V4ShorelineLayer();
-        shores.draw(graphics,shorePages,style,camera,width,height);
+        shores.draw(graphics,shorePages,renderStyle,camera,width,height);
         if(landforms==null)landforms=new V4LandformLayer();
-        landforms.draw(graphics,landformPages,style,camera,width,height);
+        landforms.draw(graphics,landformPages,renderStyle,camera,width,height);
     }
     String shoreStatus(){return shores==null?"Shore off":shores.status()+(landforms==null?"":" | "+landforms.status());}
     void drawContours(GuiGraphics graphics,net.minecraft.client.gui.Font font,List<Key> visible,MapCamera camera,MapProjection projection,int width,int height,double depthScale){
