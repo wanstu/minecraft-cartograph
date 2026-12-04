@@ -224,5 +224,8 @@
   "cartograph_v4.editor.book_pigment_input": "Pigment input multiplier",
   "cartograph_v4.editor.book_pigment_cost": "Pigment cost multiplier",
   "cartograph_v4.editor.book_glow_input": "Glow input multiplier",
-  "cartograph_v4.editor.book_glow_cost": "Glow cost multiplier"
+  "cartograph_v4.editor.book_glow_cost": "Glow cost multiplier",
+  "cartograph_v4.book.create_normal": "Create ordinary marker (free)",
+  "cartograph_v4.book.create_glow": "Create glowing marker (%s units)",
+  "cartograph_v4.book.glow_create_fallback": "Saved as an ordinary marker; atlas or glow ink changed. No glow ink charged."
 }

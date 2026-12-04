@@ -15,6 +15,9 @@ final class V4BookMarkerAction {
             &&MapBookGlow.surveyed(MapBookPageLayout.bounds(ox,oz,page),MapBookData.ink(book).pageMask(page),x,z);
     }
     static CompletableFuture<MarkerStore.Snapshot> create(MinecraftServer server,UUID player,InteractionHand hand,String dim,int ox,int oz,int page,int x,int z,String name,String description,MarkerStore.Icon icon,int color,MarkerStore.Category category){
+        return create(server,player,hand,dim,ox,oz,page,x,z,name,description,icon,color,category,false);
+    }
+    static CompletableFuture<MarkerStore.Snapshot> create(MinecraftServer server,UUID player,InteractionHand hand,String dim,int ox,int oz,int page,int x,int z,String name,String description,MarkerStore.Icon icon,int color,MarkerStore.Category category,boolean glowing){
         var result=new CompletableFuture<MarkerStore.Snapshot>();
         if(server==null){result.completeExceptionally(new IllegalStateException("No local server"));return result;}
         server.execute(()->{
@@ -24,6 +27,7 @@ final class V4BookMarkerAction {
             }
             var book=p.getItemInHand(hand);
             if(!allowed(book,dim,ox,oz,page,x,z)){result.completeExceptionally(new IllegalStateException("Unsurveyed"));return;}
+            if(glowing&&!MapBookData.canCreateGlow(book)){result.completeExceptionally(new IllegalStateException("Glow ink insufficient"));return;}
             var cell=new GeographicPyramid.Cell(0,x,z);
             var key=RegionPageStore.Key.of(cell);
             io.cursorPage(dim,key).thenCombine(io.markers(dim),Source::new).whenComplete((data,error)->server.execute(()->{
@@ -36,9 +40,24 @@ final class V4BookMarkerAction {
                     var obs=data.observation();var snapshot=data.snapshot();
                     var entry=obs.page().entryAt(RegionPageStore.Key.slot(cell));
                     if(entry==null||entry.stats().surfaceCount()!=1)throw new IllegalStateException("No observed surface");
+                    if(glowing&&!MapBookData.canCreateGlow(book))throw new IllegalStateException("Glow ink insufficient");
                     var marker=new MarkerStore.Marker(UUID.randomUUID(),x,(int)entry.stats().surfaceSum(),z,name,description,icon,color,category);
                     io.changeMarker(dim,snapshot.revision(),new MarkerStore.Change(MarkerStore.Action.UPSERT,marker.id(),marker))
-                        .whenComplete((saved,ex)->{if(ex==null)result.complete(saved);else result.completeExceptionally(ex);});
+                        .whenComplete((saved,ex)->{
+                            if(ex!=null){result.completeExceptionally(ex);return;}
+                            if(!glowing){result.complete(saved);return;}
+                            server.execute(()->{
+                                // Commit the ordinary marker before any debit. If the atlas
+                                // changed during IO, retain the ordinary marker and notify.
+                                boolean valid=server.getPlayerList().getPlayer(player)==p&&!p.isSpectator()&&
+                                    CartographV4Dev.localPresentation(server)==io&&p.getItemInHand(hand)==book&&
+                                    p.level().dimension().location().toString().equals(dim)&&allowed(book,dim,ox,oz,page,x,z);
+                                if(valid&&MapBookData.upgradeGlow(book,marker))p.containerMenu.broadcastChanges();
+                                else if(server.getPlayerList().getPlayer(player)==p)
+                                    p.displayClientMessage(net.minecraft.network.chat.Component.translatable("cartograph_v4.book.glow_create_fallback"),false);
+                                result.complete(saved);
+                            });
+                        });
                 }catch(RuntimeException ex){result.completeExceptionally(ex);}
             }));
         });

@@ -25,6 +25,9 @@ public final class MapBookData {
     static boolean canSurvey(ItemStack stack,MapBookInk.State state){
         return V4BookConfig.ink().canSpend(state.balance(),unlocked(stack,INK_UNLOCKED,state));
     }
+    static boolean canCreateGlow(ItemStack stack){
+        return canGlow(stack)&&glow(stack).markers().size()<com.wanstu.cartograph.v4.MapBookGlow.MAX_MARKERS;
+    }
     static boolean canGlow(ItemStack stack){
         var state=glow(stack);return V4BookConfig.glow().canSpend(state.balance(),glowUnlocked(stack,state));
     }

@@ -13,7 +13,7 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
     private MarkerStore.Category category=MarkerStore.Category.GENERAL;
     private int color=0xffcc55;
     private final MarkerStore.Marker original;
-    private boolean deleteConfirmation;
+    private boolean deleteConfirmation,createGlow;
     private static final int[] COLORS={0xffcc55,0xffffff,0x72b9e8,0x76c78a,0xec7373,0xc1a1ed};
     private CompletableFuture<MarkerStore.Snapshot> pending;
     private String error;
@@ -21,7 +21,7 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
         this(book,session,block,null);
     }
     V4BookMarkerEditor(V4MapBookScreen book,V4MapSession session,MapBookAnnotations.Block block,MarkerStore.Marker original){
-        super(book,()->session.display,label(original==null?"new_marker":"edit_marker"),original==null?4:5);
+        super(book,()->session.display,label(original==null?"new_marker":"edit_marker"),5);
         this.book=book;this.session=session;this.block=block;this.original=original;
         if(original!=null){icon=original.icon();category=original.category();color=original.color();}
     }
@@ -36,6 +36,9 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
         button(3,0,1,categoryLabel(),b->{category=MarkerStore.Category.values()[(category.ordinal()+1)%MarkerStore.Category.values().length];b.setMessage(categoryLabel());});
         int count=original==null?2:3;
         button(-1,0,count,label("save"),b->save());button(-1,1,count,label("cancel"),b->onClose());
+        if(original==null){
+            button(4,0,1,createMode(),b->{createGlow=!createGlow;b.setMessage(createMode());});
+        }
         if(original!=null){
             button(4,0,1,Component.translatable(book.glowing(original.id())?"cartograph_v4.book.glow_enabled":"cartograph_v4.book.glow_upgrade",V4BookConfig.glow().charge()/10.0),b->{
                 if(waiting()||book.glowing(original.id()))return;
@@ -48,11 +51,14 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
             });
         }
     }
+    private Component createMode(){
+        return createGlow?Component.translatable("cartograph_v4.book.create_glow",V4BookConfig.glow().charge()/10.0):Component.translatable("cartograph_v4.book.create_normal");
+    }
     private void save(){
         if(waiting())return;
         try{
             new MarkerStore.Marker(java.util.UUID.randomUUID(),block.x(),0,block.z(),name.getValue(),description.getValue(),icon,color,category);
-            if(original==null)pending=book.createMarker(block,name.getValue(),description.getValue(),icon,color,category);
+            if(original==null)pending=book.createMarker(block,name.getValue(),description.getValue(),icon,color,category,createGlow);
             else {
                 var edited=new MarkerStore.Marker(original.id(),original.x(),original.y(),original.z(),name.getValue(),description.getValue(),icon,color,category);
                 pending=book.changeMarker(original,new MarkerStore.Change(MarkerStore.Action.UPSERT,original.id(),edited));

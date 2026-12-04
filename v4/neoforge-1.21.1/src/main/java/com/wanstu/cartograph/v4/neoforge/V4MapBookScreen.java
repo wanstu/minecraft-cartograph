@@ -24,12 +24,16 @@ final class V4MapBookScreen extends Screen {
         keys=MapBookPageLayout.renderKeys(originX,originZ,0);
     }
     @Override public boolean isPauseScreen(){return false;}
+    private boolean settingsAllowed(){
+        return minecraft!=null&&minecraft.getSingleplayerServer()!=null&&minecraft.player!=null&&
+            minecraft.getSingleplayerServer().isSingleplayerOwner(minecraft.player.getGameProfile())&&V4BookConfig.SPEC.isLoaded();
+    }
+    private int pageSide(){return Math.min(width-24,height-(width<370&&settingsAllowed()?112:84));}
     @Override protected void init(){
         previous=addRenderableWidget(Button.builder(Component.literal("<"),b->turn(-1)).bounds(width/2-82,height-28,32,20).build());
         next=addRenderableWidget(Button.builder(Component.literal(">"),b->turn(1)).bounds(width/2+50,height-28,32,20).build());
-        if(width>=370&&minecraft!=null&&minecraft.getSingleplayerServer()!=null&&minecraft.player!=null&&
-            minecraft.getSingleplayerServer().isSingleplayerOwner(minecraft.player.getGameProfile())&&V4BookConfig.SPEC.isLoaded())
-            addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.book.settings"),b->minecraft.setScreen(new V4BookConfigScreen(this,session))).bounds(4,height-28,78,20).build());
+        if(settingsAllowed()&&width>=100&&height>=128)
+            addRenderableWidget(Button.builder(Component.translatable("cartograph_v4.book.settings"),b->minecraft.setScreen(new V4BookConfigScreen(this,session))).bounds(width>=370?4:width/2-39,width>=370?height-28:30,78,20).build());
         updateButtons();
     }
     private void updateButtons(){if(previous!=null)previous.active=page>0;if(next!=null)next.active=page+1<count;}
@@ -39,12 +43,13 @@ final class V4MapBookScreen extends Screen {
         page=target;keys=MapBookPageLayout.renderKeys(originX,originZ,page);updateButtons();
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
+        if(key==GLFW.GLFW_KEY_S&&settingsAllowed()){minecraft.setScreen(new V4BookConfigScreen(this,session));return true;}
         if(key==GLFW.GLFW_KEY_LEFT){turn(-1);return true;}
         if(key==GLFW.GLFW_KEY_RIGHT){turn(1);return true;}
         return super.keyPressed(key,scan,mods);
     }
-    java.util.concurrent.CompletableFuture<MarkerStore.Snapshot> createMarker(MapBookAnnotations.Block block,String name,String description,MarkerStore.Icon icon,int color,MarkerStore.Category category){
-        return V4BookMarkerAction.create(minecraft.getSingleplayerServer(),minecraft.player.getUUID(),hand,session.dimension,originX,originZ,page,block.x(),block.z(),name,description,icon,color,category);
+    java.util.concurrent.CompletableFuture<MarkerStore.Snapshot> createMarker(MapBookAnnotations.Block block,String name,String description,MarkerStore.Icon icon,int color,MarkerStore.Category category,boolean glow){
+        return V4BookMarkerAction.create(minecraft.getSingleplayerServer(),minecraft.player.getUUID(),hand,session.dimension,originX,originZ,page,block.x(),block.z(),name,description,icon,color,category,glow);
     }
     java.util.concurrent.CompletableFuture<MarkerStore.Snapshot> changeMarker(MarkerStore.Marker original,MarkerStore.Change change){
         return V4BookMarkerAction.change(minecraft.getSingleplayerServer(),minecraft.player.getUUID(),hand,session.dimension,originX,originZ,page,original,change);
@@ -66,7 +71,7 @@ final class V4MapBookScreen extends Screen {
                 }
                 return true;
             }
-            int side=Math.min(width-24,height-84);
+            int side=pageSide();
             var block=MapBookAnnotations.blockAt(MapBookPageLayout.bounds(originX,originZ,page),(width-side)/2,(height-side)/2-4,side,x,y);
             if(block!=null){
                 var held=minecraft.player.getItemInHand(hand);
@@ -82,7 +87,7 @@ final class V4MapBookScreen extends Screen {
         g.fill(0,0,width,height,0xff292b2d);
         if(minecraft==null||minecraft.level==null||!session.dimension.equals(minecraft.level.dimension().location().toString())||
             session.io!=CartographV4Dev.localPresentation(minecraft.getSingleplayerServer()))return;
-        int side=Math.min(width-24,height-84);
+        int side=pageSide();
         if(side<16){for(var widget:renderables)widget.render(g,mouseX,mouseY,partialTick);return;}
         int x=(width-side)/2,y=(height-side)/2-4;
         var b=MapBookPageLayout.bounds(originX,originZ,page);
