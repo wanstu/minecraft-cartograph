@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Modal editor with a draggable header and whole-row scrolling. Widgets are never recreated during a drag. */
 abstract class V4AnnotationPanel extends V4ScaledScreen {
-    final V4MapScreen parent;
+    final Screen parent;
     private record Item(AbstractWidget widget,int row,int col,int cols,String label){}
     private final List<Item> items=new ArrayList<>();
     private final int rowCount;
@@ -18,7 +18,8 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     private boolean dragging;
     private MapContextLayout.Editor layout;
     private boolean lastWaiting;
-    V4AnnotationPanel(V4MapScreen parent,Component title,int rowCount){super(parent,title);this.parent=parent;this.rowCount=rowCount;}
+    V4AnnotationPanel(V4MapScreen parent,Component title,int rowCount){this(parent,parent::displaySettings,title,rowCount);}
+    V4AnnotationPanel(Screen parent,java.util.function.Supplier<com.wanstu.cartograph.v4.MapDisplaySettings> settings,Component title,int rowCount){super(settings,title);this.parent=parent;this.rowCount=rowCount;}
     static Component label(String key){return Component.translatable("cartograph_v4.editor."+key);}
     abstract boolean waiting();
     abstract String status();

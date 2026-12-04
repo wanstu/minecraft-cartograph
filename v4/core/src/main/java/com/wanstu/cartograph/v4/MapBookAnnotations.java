@@ -15,6 +15,11 @@ public final class MapBookAnnotations {
     public static boolean contains(MapBookPageLayout.Bounds b,double x,double z){
         return x>=b.minX()&&x<b.maxX()+1.0&&z>=b.minZ()&&z<b.maxZ()+1.0;
     }
+    public record Block(int x,int z){}
+    public static Block blockAt(MapBookPageLayout.Bounds b,int left,int top,int side,double x,double y){
+        if(side<=0||!Double.isFinite(x)||!Double.isFinite(y)||x<left||y<top||x>=left+side||y>=top+side)return null;
+        return new Block((int)b.minX()+(int)Math.floor((x-left)*128/side),(int)b.minZ()+(int)Math.floor((y-top)*128/side));
+    }
     public static Plan plan(MapBookPageLayout.Bounds b,MarkerStore.Snapshot markers,NamedRegionStore.Snapshot regions,MapLayers layers){
         List<MarkerStore.Marker> points=markers==null?List.of():markers.active().stream()
             .filter(m->layers.markerVisible(m)&&contains(b,m.x()+.5,m.z()+.5)).limit(MAX_MARKERS).toList();

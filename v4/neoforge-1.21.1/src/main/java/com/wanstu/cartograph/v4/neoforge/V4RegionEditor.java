@@ -38,7 +38,7 @@ final class V4RegionEditor extends V4AnnotationPanel{
             for(int i=0;i<4;i++)coords[i]=field(2+i/2,i%2,2,labels[i],12,coords[i]==null?Integer.toString(bounds[i]):coords[i].getValue());
         }
         button(polygon==null?4:2,polygon==null?1:0,polygon==null?2:1,polygon==null?label("redraw_boundary"):Component.translatable("cartograph_v4.editor.redraw_vertices",polygon.points().size()),b->{
-            parent.redrawRegion(original,name.getValue(),description.getValue(),color,this);
+            ((V4MapScreen)parent).redrawRegion(original,name.getValue(),description.getValue(),color,this);
             minecraft.setScreen(parent);
         });
         button(polygon==null?4:3,0,polygon==null?2:1,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
