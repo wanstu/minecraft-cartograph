@@ -206,5 +206,8 @@
   "cartograph_v4.book.compass_missing": "Compass: absent (player position hidden)",
   "cartograph_v4.book.compass_hint": "Right-click atlas in inventory with a compass to install; empty cursor to remove",
   "cartograph_v4.book.marker_failed": "Could not save marker; check held atlas and surveyed coverage",
-  "cartograph_v4.book.marker_unpaid": "Markers require surveyed terrain"
+  "cartograph_v4.book.marker_unpaid": "Markers require surveyed terrain",
+  "cartograph_v4.book.edit_hint": "Right-click to edit, delete or upgrade marker",
+  "cartograph_v4.book.glow_enabled": "Glowing marker enabled",
+  "cartograph_v4.book.glow_upgrade": "Upgrade glow (%s units)"
 }

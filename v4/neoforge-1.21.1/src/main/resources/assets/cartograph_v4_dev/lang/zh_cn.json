@@ -206,5 +206,8 @@
   "cartograph_v4.book.compass_missing": "指南针：未安装（隐藏玩家位置）",
   "cartograph_v4.book.compass_hint": "在物品栏中用指南针右键地图册安装，空光标右键取回",
   "cartograph_v4.book.marker_failed": "标点保存失败，请确认地图册仍在手中且该位置已测绘",
-  "cartograph_v4.book.marker_unpaid": "只能在已测绘区域创建标点"
+  "cartograph_v4.book.marker_unpaid": "只能在已测绘区域创建标点",
+  "cartograph_v4.book.edit_hint": "右键编辑标点、删除或升级发光",
+  "cartograph_v4.book.glow_enabled": "已升级发光标点",
+  "cartograph_v4.book.glow_upgrade": "升级发光标点（消耗 %s 单位）"
 }

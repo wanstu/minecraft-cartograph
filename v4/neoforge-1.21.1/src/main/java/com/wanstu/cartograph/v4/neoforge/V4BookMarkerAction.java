@@ -44,4 +44,37 @@ final class V4BookMarkerAction {
         });
         return result;
     }
+    /** Existing marker edits preserve its UUID and coordinates. Reject stale drafts. */
+    static CompletableFuture<MarkerStore.Snapshot> change(MinecraftServer server,UUID player,InteractionHand hand,String dim,int ox,int oz,int page,MarkerStore.Marker original,MarkerStore.Change change){
+        var result=new CompletableFuture<MarkerStore.Snapshot>();
+        if(server==null||!original.id().equals(change.id())||
+            (change.action()!=MarkerStore.Action.UPSERT&&change.action()!=MarkerStore.Action.DELETE)){
+            result.completeExceptionally(new IllegalArgumentException("Invalid marker edit"));return result;
+        }
+        if(change.action()==MarkerStore.Action.UPSERT&&(change.marker().x()!=original.x()||change.marker().y()!=original.y()||change.marker().z()!=original.z())){
+            result.completeExceptionally(new IllegalArgumentException("Cannot move atlas marker"));return result;
+        }
+        server.execute(()->{
+            var p=server.getPlayerList().getPlayer(player);var io=CartographV4Dev.localPresentation(server);
+            if(p==null||p.isSpectator()||io==null||!p.level().dimension().location().toString().equals(dim)){
+                result.completeExceptionally(new IllegalStateException("Unavailable"));return;
+            }
+            var book=p.getItemInHand(hand);
+            if(!allowed(book,dim,ox,oz,page,original.x(),original.z())){
+                result.completeExceptionally(new IllegalStateException("Unsurveyed"));return;
+            }
+            io.markers(dim).whenComplete((snapshot,error)->server.execute(()->{
+                if(error!=null){result.completeExceptionally(error);return;}
+                if(server.getPlayerList().getPlayer(player)!=p||p.isSpectator()||CartographV4Dev.localPresentation(server)!=io||
+                    p.getItemInHand(hand)!=book||!p.level().dimension().location().toString().equals(dim)||
+                    !allowed(book,dim,ox,oz,page,original.x(),original.z())||!snapshot.active().contains(original)){
+                    result.completeExceptionally(new IllegalStateException("Atlas or marker changed"));return;
+                }
+                io.changeMarker(dim,snapshot.revision(),change).whenComplete((saved,ex)->{
+                    if(ex==null)result.complete(saved);else result.completeExceptionally(ex);
+                });
+            }));
+        });
+        return result;
+    }
 }

@@ -11,29 +11,52 @@ final class V4BookMarkerEditor extends V4AnnotationPanel {
     private EditBox name,description;
     private MarkerStore.Icon icon=MarkerStore.Icon.POINT;
     private MarkerStore.Category category=MarkerStore.Category.GENERAL;
-    private int colorIndex;
+    private int color=0xffcc55;
+    private final MarkerStore.Marker original;
+    private boolean deleteConfirmation;
     private static final int[] COLORS={0xffcc55,0xffffff,0x72b9e8,0x76c78a,0xec7373,0xc1a1ed};
     private CompletableFuture<MarkerStore.Snapshot> pending;
     private String error;
     V4BookMarkerEditor(V4MapBookScreen book,V4MapSession session,MapBookAnnotations.Block block){
-        super(book,()->session.display,label("new_marker"),4);this.book=book;this.session=session;this.block=block;
+        this(book,session,block,null);
+    }
+    V4BookMarkerEditor(V4MapBookScreen book,V4MapSession session,MapBookAnnotations.Block block,MarkerStore.Marker original){
+        super(book,()->session.display,label(original==null?"new_marker":"edit_marker"),original==null?4:5);
+        this.book=book;this.session=session;this.block=block;this.original=original;
+        if(original!=null){icon=original.icon();category=original.category();color=original.color();}
     }
     private Component iconLabel(){return Component.translatable("cartograph_v4.editor.icon",label("icon."+icon.name().toLowerCase(java.util.Locale.ROOT)));}
     private Component categoryLabel(){return Component.translatable("cartograph_v4.editor.category",Component.translatable("cartograph_v4.marker.category."+category.name().toLowerCase(java.util.Locale.ROOT)));}
-    private Component colorLabel(){return Component.translatable("cartograph_v4.editor.color",String.format("#%06X",COLORS[colorIndex]));}
+    private Component colorLabel(){return Component.translatable("cartograph_v4.editor.color",String.format("#%06X",color));}
     @Override void buildFields(){
-        name=field(0,0,1,"name",80,name==null?"":name.getValue());
-        description=field(1,0,1,"description",512,description==null?"":description.getValue());
+        name=field(0,0,1,"name",80,name==null?(original==null?"":original.name()):name.getValue());
+        description=field(1,0,1,"description",512,description==null?(original==null?"":original.description()):description.getValue());
         button(2,0,2,iconLabel(),b->{icon=MarkerStore.Icon.values()[(icon.ordinal()+1)%MarkerStore.Icon.values().length];b.setMessage(iconLabel());});
-        button(2,1,2,colorLabel(),b->{colorIndex=(colorIndex+1)%COLORS.length;b.setMessage(colorLabel());});
+        button(2,1,2,colorLabel(),b->{int at=-1;for(int i=0;i<COLORS.length;i++)if(COLORS[i]==color)at=i;color=COLORS[(at+1)%COLORS.length];b.setMessage(colorLabel());});
         button(3,0,1,categoryLabel(),b->{category=MarkerStore.Category.values()[(category.ordinal()+1)%MarkerStore.Category.values().length];b.setMessage(categoryLabel());});
-        button(-1,0,2,label("save"),b->save());button(-1,1,2,label("cancel"),b->onClose());
+        int count=original==null?2:3;
+        button(-1,0,count,label("save"),b->save());button(-1,1,count,label("cancel"),b->onClose());
+        if(original!=null){
+            button(4,0,1,Component.translatable(book.glowing(original.id())?"cartograph_v4.book.glow_enabled":"cartograph_v4.book.glow_upgrade",V4BookConfig.glow().charge()/10.0),b->{
+                if(waiting()||book.glowing(original.id()))return;
+                book.upgradeMarker(original.id());minecraft.setScreen(book);
+            });
+            button(-1,2,count,label(deleteConfirmation?"confirm":"delete"),b->{
+                if(waiting())return;
+                if(!deleteConfirmation){deleteConfirmation=true;b.setMessage(label("confirm"));return;}
+                pending=book.changeMarker(original,new MarkerStore.Change(MarkerStore.Action.DELETE,original.id(),null));error=null;
+            });
+        }
     }
     private void save(){
         if(waiting())return;
         try{
-            new MarkerStore.Marker(java.util.UUID.randomUUID(),block.x(),0,block.z(),name.getValue(),description.getValue(),icon,COLORS[colorIndex],category);
-            pending=book.createMarker(block,name.getValue(),description.getValue(),icon,COLORS[colorIndex],category);
+            new MarkerStore.Marker(java.util.UUID.randomUUID(),block.x(),0,block.z(),name.getValue(),description.getValue(),icon,color,category);
+            if(original==null)pending=book.createMarker(block,name.getValue(),description.getValue(),icon,color,category);
+            else {
+                var edited=new MarkerStore.Marker(original.id(),original.x(),original.y(),original.z(),name.getValue(),description.getValue(),icon,color,category);
+                pending=book.changeMarker(original,new MarkerStore.Change(MarkerStore.Action.UPSERT,original.id(),edited));
+            }
             error=null;
         }catch(IllegalArgumentException ex){error=label("invalid_marker").getString();}
     }
