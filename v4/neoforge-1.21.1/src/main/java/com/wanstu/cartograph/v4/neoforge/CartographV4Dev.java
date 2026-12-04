@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.core.BlockPos;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkDataEvent;
@@ -28,7 +29,8 @@ import java.util.concurrent.*;
 public final class CartographV4Dev {
     private static final Logger LOG=LoggerFactory.getLogger("cartograph.v4.dev");
     private static volatile Runtime runtime;
-    public CartographV4Dev(){
+    public CartographV4Dev(IEventBus modBus){
+        MapBookRegistry.register(modBus);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::starting);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::loaded);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::unloaded);

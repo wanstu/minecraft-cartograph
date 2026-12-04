@@ -1,0 +1,72 @@
+package com.wanstu.cartograph.v4.neoforge;
+
+import com.wanstu.cartograph.v4.*;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+import java.util.List;
+
+/** Physical atlas page reader. The ordinary M map is deliberately independent.
+ * Reuses the real observed raster renderer, never changes collection coverage. */
+final class V4MapBookScreen extends Screen {
+    private final V4MapSession session;
+    private final int originX,originZ,count;
+    private int page;
+    private Button previous,next;
+    private List<RegionPageStore.Key> keys;
+    V4MapBookScreen(V4MapSession session,int originX,int originZ,int count){
+        super(Component.translatable("item.cartograph_v4_dev.map_book"));
+        this.session=session;this.originX=originX;this.originZ=originZ;this.count=MapBookPageLayout.clampPages(count);
+        keys=MapBookPageLayout.renderKeys(originX,originZ,0);
+    }
+    @Override public boolean isPauseScreen(){return false;}
+    @Override protected void init(){
+        previous=addRenderableWidget(Button.builder(Component.literal("<"),b->turn(-1)).bounds(width/2-82,height-28,32,20).build());
+        next=addRenderableWidget(Button.builder(Component.literal(">"),b->turn(1)).bounds(width/2+50,height-28,32,20).build());
+        updateButtons();
+    }
+    private void updateButtons(){if(previous!=null)previous.active=page>0;if(next!=null)next.active=page+1<count;}
+    private void turn(int delta){
+        int target=Math.max(0,Math.min(count-1,page+delta));
+        if(page==target)return;
+        page=target;keys=MapBookPageLayout.renderKeys(originX,originZ,page);updateButtons();
+    }
+    @Override public boolean keyPressed(int key,int scan,int mods){
+        if(key==GLFW.GLFW_KEY_LEFT){turn(-1);return true;}
+        if(key==GLFW.GLFW_KEY_RIGHT){turn(1);return true;}
+        return super.keyPressed(key,scan,mods);
+    }
+    @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick){
+        g.fill(0,0,width,height,0xff292b2d);
+        if(minecraft==null||minecraft.level==null||!session.dimension.equals(minecraft.level.dimension().location().toString())||
+            session.io!=CartographV4Dev.localPresentation(minecraft.getSingleplayerServer()))return;
+        int side=Math.min(width-24,height-84);
+        if(side<16){super.render(g,mouseX,mouseY,partialTick);return;}
+        int x=(width-side)/2,y=(height-side)/2-4;
+        var b=MapBookPageLayout.bounds(originX,originZ,page);
+        double cx=b.minX()+64.,cz=b.minZ()+64.,scale=side/128.;
+        // Map renderer projects around the full logical screen center. Pose
+        // offset aligns that center exactly with the square page aperture.
+        var camera=new MapCamera(cx,64,cz,scale,0,90);
+        var projection=new MapProjection(camera);
+        g.fill(x-3,y-3,x+side+3,y+side+3,0xffbba681);
+        g.fill(x,y,x+side,y+side,0xff34393d);
+        CartographV4Dev.mapViewport(session.dimension,ArchiveFocus.fromView(cx,cz,keys));
+        session.prepare(keys);
+        g.flush();g.enableScissor(x,y,x+side,y+side);g.pose().pushPose();
+        try{
+            g.pose().translate(x+side/2.-width/2.,y+side/2.-height/2.,0);
+            session.draw(g,keys,camera,projection,width,height,new MapHudLayout(width,height,false));
+            g.flush();
+        }finally{g.pose().popPose();g.disableScissor();}
+        var coverage=session.coverageStatus(keys);
+        g.drawCenteredString(font,title,width/2,8,0xffecdcb8);
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,0xffbfb9ad);
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coverage",coverage.exact(),keys.size()),width/2,y+side+5,0xffc1d2cd);
+        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,height-22,0xffecdcb8);
+        super.render(g,mouseX,mouseY,partialTick);
+    }
+    @Override public void removed(){CartographV4Dev.clearMapViewport();super.removed();}
+}

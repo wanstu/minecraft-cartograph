@@ -181,5 +181,13 @@
   "cartograph_v4.editor.redraw_vertices": "重新圈选（%s 个顶点）",
   "cartograph_v4.hud.draft_undo": "撤销",
   "cartograph_v4.hud.draft_finish": "完成",
-  "cartograph_v4.hud.draft_cancel": "取消"
+  "cartograph_v4.hud.draft_cancel": "取消",
+  "item.cartograph_v4_dev.map_book": "绘图师地图册",
+  "item.cartograph_v4_dev.map_book.tooltip.pages": "测绘页：%1$s / %2$s",
+  "item.cartograph_v4_dev.map_book.tooltip.area": "每页范围：%1$s × %2$s 方块",
+  "item.cartograph_v4_dev.map_book.tooltip.hud": "右键翻阅地图册；M 键查看世界地图",
+  "item.cartograph_v4_dev.map_book.tooltip.origin": "初始页坐标：%1$s, %2$s",
+  "cartograph_v4.book.coordinates": "范围：%s, %s 至 %s, %s",
+  "cartograph_v4.book.coverage": "已就绪地图页：%s/%s",
+  "cartograph_v4.book.page": "第 %s / %s 页"
 }

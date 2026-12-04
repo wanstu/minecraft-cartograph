@@ -181,5 +181,13 @@
   "cartograph_v4.editor.redraw_vertices": "Redraw boundary (%s vertices)",
   "cartograph_v4.hud.draft_undo": "Undo",
   "cartograph_v4.hud.draft_finish": "Finish",
-  "cartograph_v4.hud.draft_cancel": "Cancel"
+  "cartograph_v4.hud.draft_cancel": "Cancel",
+  "item.cartograph_v4_dev.map_book": "Cartographer's Atlas",
+  "item.cartograph_v4_dev.map_book.tooltip.pages": "Survey pages: %1$s / %2$s",
+  "item.cartograph_v4_dev.map_book.tooltip.area": "Area per page: %1$s × %2$s blocks",
+  "item.cartograph_v4_dev.map_book.tooltip.hud": "Right-click to read atlas pages; M opens world map",
+  "item.cartograph_v4_dev.map_book.tooltip.origin": "Origin page: %1$s, %2$s",
+  "cartograph_v4.book.coordinates": "Bounds: %s, %s to %s, %s",
+  "cartograph_v4.book.coverage": "Ready tiles: %s/%s",
+  "cartograph_v4.book.page": "Page %s / %s"
 }

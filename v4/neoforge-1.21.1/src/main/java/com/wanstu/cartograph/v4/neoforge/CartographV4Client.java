@@ -11,6 +11,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
@@ -28,6 +29,7 @@ public final class CartographV4Client {
         modBus.addListener((RegisterKeyMappingsEvent e)->e.register(OPEN));
         NeoForge.EVENT_BUS.addListener(CartographV4Client::tick);
         NeoForge.EVENT_BUS.addListener(CartographV4Client::shutdown);
+        NeoForge.EVENT_BUS.addListener(CartographV4Client::rightClickItem);
     }
     private static void releaseSession(){
         if(session==null)return;
@@ -39,9 +41,32 @@ public final class CartographV4Client {
     private static void shutdown(GameShuttingDownEvent event){
         Minecraft mc=Minecraft.getInstance();
         // Detach any screen that can still draw from the session before closing its GPU resources.
-        if(mc.screen instanceof V4MapScreen||mc.screen instanceof V4ScaledScreen)mc.setScreen(null);
+        if(mc.screen instanceof V4MapScreen||mc.screen instanceof V4MapBookScreen||mc.screen instanceof V4ScaledScreen)mc.setScreen(null);
         releaseSession();
         preferences.close();
+    }
+    private static void rightClickItem(PlayerInteractEvent.RightClickItem event){
+        if(!event.getLevel().isClientSide()||!event.getItemStack().is(MapBookRegistry.MAP_BOOK.get()))return;
+        MapBookData.ensureOrigin(event.getItemStack(),event.getEntity().getBlockX(),event.getEntity().getBlockZ());
+        openMap(event.getItemStack());
+    }
+    /** The physical atlas has its own page reader; M retains the unrestricted world map. */
+    private static void openMap(net.minecraft.world.item.ItemStack book){
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.player==null||mc.level==null||mc.screen!=null)return;
+        if(!CartographV4Dev.supportsSurface(mc.level)){
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("cartograph_v4.map.cave_unavailable"),true);
+            return;
+        }
+        var server=mc.getSingleplayerServer();
+        WorldIoService io=server==null?null:CartographV4Dev.localPresentation(server);
+        if(io==null)return;
+        String dimension=mc.level.dimension().location().toString();
+        if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
+        if(warmup!=null)warmup.opened();
+        if(book!=null)mc.setScreen(new V4MapBookScreen(session,MapBookData.originPageX(book),MapBookData.originPageZ(book),MapBookData.pages(book)));
+        else mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));
+        mapVisible=true;
     }
     private static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
@@ -49,7 +74,7 @@ public final class CartographV4Client {
         WorldIoService io=server==null?null:CartographV4Dev.localPresentation(server);
         String dimension=mc.level==null?null:mc.level.dimension().location().toString();
         if(session!=null&&(io!=session.io||!session.dimension.equals(dimension))){
-            if(mc.screen instanceof V4MapScreen||mc.screen instanceof V4ScaledScreen)mc.setScreen(null);
+            if(mc.screen instanceof V4MapScreen||mc.screen instanceof V4MapBookScreen||mc.screen instanceof V4ScaledScreen)mc.setScreen(null);
             releaseSession();
         }
         CAMERAS.world(server);
@@ -72,7 +97,7 @@ public final class CartographV4Client {
         }
         if(session!=null){
             boolean wasVisible=mapVisible;
-            boolean visible=mc.screen instanceof V4MapScreen;
+            boolean visible=mc.screen instanceof V4MapScreen||mc.screen instanceof V4MapBookScreen;
             if(mapVisible&&!visible){session.pages.suspend();CartographV4Dev.clearMapViewport();}
             mapVisible=visible;
             // Pending durable annotation receipts must still be acknowledged
@@ -85,15 +110,9 @@ public final class CartographV4Client {
         preferences.tick();
         while(OPEN.consumeClick()){
             if(mc.player==null||io==null||dimension==null)continue;
-            if(mc.screen instanceof V4MapScreen){mc.setScreen(null);continue;}
+            if(mc.screen instanceof V4MapScreen||mc.screen instanceof V4MapBookScreen){mc.setScreen(null);continue;}
             if(mc.screen!=null)continue;
-            if(!CartographV4Dev.supportsSurface(mc.level)){
-                mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("cartograph_v4.map.cave_unavailable"),true);
-                continue;
-            }
-            if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
-            if(warmup!=null)warmup.opened();
-            mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));mapVisible=true;
+            openMap(null);
         }
     }
 }
