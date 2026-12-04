@@ -18,7 +18,7 @@ final class V4LayerPanel {
     private static final int STRUCTURE_START=LAYERS.length,STRUCTURE_ACTIONS=STRUCTURE_START+CATEGORIES.length,STRUCTURE_END=STRUCTURE_ACTIONS+2;
     private static final int COUNT=STRUCTURE_END+MARKER_CATEGORIES.length+2;
     private final MapLayers state;
-    private boolean open,dragging,captured;
+    private boolean open,dragging,captured,positioned;
     private double positionX=34,positionY=38;
     private int x,y,w,h,scroll,rows;
     V4LayerPanel(MapLayers state){this.state=state;}
@@ -31,7 +31,12 @@ final class V4LayerPanel {
         x=(int)Math.round(positionX);y=(int)Math.round(positionY);
         scroll=Math.max(0,Math.min(scroll,COUNT-rows));
     }
-    void toggle(){open=!open;dragging=false;}
+    void toggle(com.wanstu.cartograph.v4.MapHudLayout hud){
+        open=!open;dragging=false;
+        if(open&&!positioned)for(var c:hud.controls())if(c.action()==com.wanstu.cartograph.v4.MapHudLayout.Action.LAYERS){
+            positionX=c.bounds().x()+c.bounds().w()+6;positionY=c.bounds().y();positioned=true;break;
+        }
+    }
     boolean isOpen(){return open;}
     void close(){open=false;dragging=false;}
     void render(GuiGraphics g,Font font,int width,int height,int mx,int my){

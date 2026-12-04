@@ -184,7 +184,7 @@ final class V4MapScreen extends Screen {
     private void activate(Action action){
         gesture.cancel();orbit.cancel();contextMenu.close();
         switch(action){
-            case LAYERS->{viewPanel.close();displayPanel.close();layerPanel.toggle();}
+            case LAYERS->{viewPanel.close();displayPanel.close();layerPanel.toggle(hud());}
             case VIEW->{layerPanel.close();displayPanel.close();viewPanel.toggle(hud());}
             case SETTINGS->{layerPanel.close();viewPanel.close();displayPanel.toggle(hud());}
             case MARKERS->{if(!selectingRegion)minecraft.setScreen(new V4MarkerManager(this,session));}
@@ -317,18 +317,25 @@ final class V4MapScreen extends Screen {
         // switches shaders. Never batch across text, tooltips or modal layers.
         long hudTextDone=frameTiming==null?0:System.nanoTime();
         if(!layout.controls().isEmpty())g.drawManaged(()->{
+            for(var dock:layout.docks()){
+                var r=dock.bounds();
+                panel(g,r,MapUiPalette.PANEL);
+                g.renderOutline(r.x(),r.y(),r.w(),r.h(),MapUiPalette.BORDER);
+            }
             for(var control:layout.controls()){
                 var r=control.bounds();boolean hover=r.contains(mx,my);
                 boolean active=control.action()==Action.LAYERS&&layerPanel.isOpen()||control.action()==Action.VIEW&&viewPanel.isOpen()||control.action()==Action.SETTINGS&&displayPanel.isOpen()||control.action()==Action.DIAGNOSTICS&&diagnostics;
                 panel(g,r,active?MapUiPalette.SELECTED:hover?MapUiPalette.HOVER:MapUiPalette.CONTROL);
-                g.renderOutline(r.x(),r.y(),r.w(),r.h(),MapUiPalette.BORDER);
+                if(active||hover||layout.docks().isEmpty()||control.action()==Action.CLOSE)
+                    g.renderOutline(r.x(),r.y(),r.w(),r.h(),active?MapUiPalette.ACCENT:MapUiPalette.BORDER);
+                if(active&&r.w()>=16)g.fill(r.x()+1,r.y()+4,r.x()+3,r.y()+r.h()-4,MapUiPalette.ACCENT);
             }
         });
         long hudControlsDone=frameTiming==null?0:System.nanoTime();
         Action hovered=null;MapHudLayout.Rect hoverRect=null;
         for(var control:layout.controls()){
             var r=control.bounds();
-            session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(16,r.w()-4)),MapUiPalette.TEXT);
+            session.icons.draw(MapIcons.toolbar(control.action()),r.x()+r.w()/2,r.y()+r.h()/2,Math.max(6,Math.min(20,r.w()-6)),MapUiPalette.TEXT);
             if(r.contains(mx,my)){hovered=control.action();hoverRect=r;}
         }
         session.icons.flush(g);

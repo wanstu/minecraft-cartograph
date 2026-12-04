@@ -22,12 +22,23 @@ public final class MapHudLayoutTest {
                             if(layout.debug().w()>0)check(!r.intersects(layout.debug()),"toolbar outside diagnostics");
                         }
                     }
+                    for(var dock:layout.docks()){
+                        var r=dock.bounds();
+                        check(r.x()>=0&&r.y()>=0&&r.x()+r.w()<=width&&r.y()+r.h()<=height,"dock within viewport");
+                        check(layout.blocks(r.x(),r.y()),"dock padding blocks map drag");
+                        check(!layout.permitsLabel(r.x(),r.y(),0,0),"dock padding excludes labels");
+                        check(!r.intersects(layout.header())&&!r.intersects(layout.status()),"dock outside bars");
+                        if(layout.debug().w()>0)check(!r.intersects(layout.debug()),"dock outside diagnostics");
+                        for(var other:layout.docks())if(dock!=other)check(!r.intersects(other.bounds()),"dock overlap");
+                        for(var child:dock.controls())check(r.contains(child.bounds().x(),child.bounds().y())&&r.contains(child.bounds().x()+child.bounds().w()-1,child.bounds().y()+child.bounds().h()-1),"control within dock");
+                    }
                     cases++;
                 }
         var hud=new MapHudLayout(640,360,false);
         check(!hud.blocks(320,180)&&hud.permitsLabel(320,180,30,8),"unblocked central map");
         check(!hud.permitsLabel(320,34,30,5),"label bounds intersect header");
         check(!hud.permitsLabel(0,180,10,5),"label offscreen");
+        check(hud.docks().size()==4,"four semantic dock groups");
         check(hud.controls().size()==11,"normal size all controls");
         var gesture=new Gesture();
         gesture.press(false,0);check(!gesture.canPan(0),"toolbar-start drag blocked even outside");

@@ -10,8 +10,12 @@ public final class MapHudLayout {
         public boolean intersects(Rect other){return x<other.x+other.w&&x+w>other.x&&y<other.y+other.h&&y+h>other.y;}
     }
     public record Control(Action action,Rect bounds){}
+    public record Dock(Rect bounds,List<Control> controls){
+        public Dock{controls=List.copyOf(controls);}
+    }
     private final Rect header,status,debug;
     private final List<Control> controls;
+    private final List<Dock> docks;
     private final int width,height;
     private final double scale;
     public MapHudLayout(int width,int height,boolean diagnostics){
@@ -23,31 +27,63 @@ public final class MapHudLayout {
         header=new Rect(0,0,width,Math.min(32,height));
         status=new Rect(0,Math.max(0,height-18),width,Math.min(height,18));
         List<Control> buttons=new ArrayList<>();
-        int size=Math.min(24,Math.min(Math.max(0,(width-12)/3),Math.max(0,(height-72)/6)));
+        List<Dock> groups=new ArrayList<>();
+        // Six tools fit into two meaningful groups. Compact screens retain
+        // every action while reducing button size rather than hiding controls.
+        int gap=2,pad=2,split=6;
+        int available=Math.max(0,height-header.h-status.h-12);
+        int size=Math.min(28,Math.min(Math.max(0,(width-28)/3),Math.max(0,(available-2*2*pad-4*gap-split)/6)));
         if(size>=10){
-            Action[] left={Action.LAYERS,Action.VIEW,Action.MARKERS,Action.REGIONS,Action.SETTINGS,Action.DIAGNOSTICS};
-            Action[] right={Action.ZOOM_IN,Action.ZOOM_OUT,Action.CENTER,Action.NORTH};
-            for(int i=0;i<left.length;i++)buttons.add(new Control(left[i],new Rect(6,38+i*(size+3),size,size)));
-            for(int i=0;i<right.length;i++)buttons.add(new Control(right[i],new Rect(width-6-size,height-24-(4-i)*size-(3-i)*3,size,size)));
+            int left=6,top=header.h+6,right=width-6-size-2*pad;
+            Action[] editing={Action.LAYERS,Action.VIEW,Action.MARKERS,Action.REGIONS};
+            Action[] settings={Action.SETTINGS,Action.DIAGNOSTICS};
+            Action[] zoom={Action.ZOOM_IN,Action.ZOOM_OUT};
+            Action[] navigation={Action.CENTER,Action.NORTH};
+            Dock tools=dock(left,top,size,pad,gap,editing);
+            groups.add(tools);
+            groups.add(dock(left,tools.bounds.y+tools.bounds.h+split,size,pad,gap,settings));
+            int bottom=status.y-6;
+            int groupHeight=2*size+gap+2*pad;
+            groups.add(dock(right,bottom-2*groupHeight-split,size,pad,gap,zoom));
+            groups.add(dock(right,bottom-groupHeight,size,pad,gap,navigation));
+            for(var group:groups)buttons.addAll(group.controls());
+        }else{
+            // Extremely small windows use the earlier narrow icon-only
+            // arrangement where there is enough room for reliable hit targets.
+            size=Math.min(24,Math.min(Math.max(0,(width-12)/3),Math.max(0,(height-72)/6)));
+            if(size>=10){
+                Action[] left={Action.LAYERS,Action.VIEW,Action.MARKERS,Action.REGIONS,Action.SETTINGS,Action.DIAGNOSTICS};
+                Action[] right={Action.ZOOM_IN,Action.ZOOM_OUT,Action.CENTER,Action.NORTH};
+                for(int i=0;i<left.length;i++)buttons.add(new Control(left[i],new Rect(6,38+i*(size+3),size,size)));
+                for(int i=0;i<right.length;i++)buttons.add(new Control(right[i],new Rect(width-6-size,height-24-(4-i)*size-(3-i)*3,size,size)));
+            }
         }
         if(width>=32&&height>=26)buttons.add(new Control(Action.CLOSE,new Rect(width-26,4,22,22)));
-        controls=List.copyOf(buttons);
-        int dw=Math.min(300,Math.max(0,width-80)),dh=Math.min(84,Math.max(0,height-64));
+        controls=List.copyOf(buttons);docks=List.copyOf(groups);
+        int sideInset=docks.isEmpty()?40:Math.max(40,docks.get(0).bounds.w+8);
+        int dw=Math.min(300,Math.max(0,width-2*sideInset)),dh=Math.min(84,Math.max(0,height-64));
         debug=diagnostics&&dw>=70&&dh>=20?new Rect((width-dw)/2,36,dw,dh):new Rect(0,0,0,0);
     }
+    private static Dock dock(int x,int y,int size,int pad,int gap,Action[] actions){
+        List<Control> children=new ArrayList<>(actions.length);
+        for(int i=0;i<actions.length;i++)children.add(new Control(actions[i],new Rect(x+pad,y+pad+i*(size+gap),size,size)));
+        return new Dock(new Rect(x,y,size+2*pad,2*pad+actions.length*size+(actions.length-1)*gap),children);
+    }
+    public List<Dock> docks(){return docks;}
     public static MapHudLayout scaled(MapDisplaySettings.Ui ui,boolean diagnostics){return new MapHudLayout(ui.width(),ui.height(),diagnostics,ui.scale());}
     public Rect header(){return header;}
     public Rect status(){return status;}
     public Rect debug(){return debug;}
     public List<Control> controls(){return controls;}
     public Action actionAt(double x,double y){for(var c:controls)if(c.bounds.contains(x,y))return c.action;return null;}
-    public boolean blocks(double x,double y){return header.contains(x,y)||status.contains(x,y)||debug.contains(x,y)||actionAt(x,y)!=null;}
+    public boolean blocks(double x,double y){return header.contains(x,y)||status.contains(x,y)||debug.contains(x,y)||actionAt(x,y)!=null||docks.stream().anyMatch(d->d.bounds.contains(x,y));}
     public boolean permitsLabel(int x,int y,int halfWidth,int halfHeight){
         int left=(int)Math.floor((x-halfWidth)/scale),top=(int)Math.floor((y-halfHeight)/scale);
         int right=(int)Math.ceil((x+halfWidth+1)/scale),bottom=(int)Math.ceil((y+halfHeight+1)/scale);
         if(left<0||top<0||right>width||bottom>height)return false;
         var r=new Rect(left,top,right-left,bottom-top);
         if(header.intersects(r)||status.intersects(r)||(debug.w>0&&debug.intersects(r)))return false;
+        for(var d:docks)if(d.bounds.intersects(r))return false;
         for(var c:controls)if(c.bounds.intersects(r))return false;
         return true;
     }
