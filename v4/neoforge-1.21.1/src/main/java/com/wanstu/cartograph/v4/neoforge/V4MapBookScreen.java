@@ -104,7 +104,7 @@ final class V4MapBookScreen extends Screen {
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,0xffbfb9ad);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.inked",Long.bitCount(inked),64,Long.bitCount(colored)),width/2,y+side+5,0xffc1d2cd);
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,height-22,0xffecdcb8);
-        if(annotations.hit(mouseX,mouseY)!=null)g.renderTooltip(font,Component.translatable("cartograph_v4.book.glow_hint"),mouseX,mouseY);
+        if(annotations.hit(mouseX,mouseY)!=null)g.renderTooltip(font,Component.translatable("cartograph_v4.book.glow_hint",V4BookConfig.glow().charge()/10.0),mouseX,mouseY);
         for(var widget:renderables)widget.render(g,mouseX,mouseY,partialTick);
     }
     @Override public void removed(){CartographV4Dev.clearMapViewport();super.removed();}

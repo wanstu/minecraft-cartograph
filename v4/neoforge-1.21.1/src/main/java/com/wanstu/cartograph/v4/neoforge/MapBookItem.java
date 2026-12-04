@@ -39,12 +39,11 @@ public final class MapBookItem extends Item {
         super.appendHoverText(stack,context,tooltip,flag);
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.pages",MapBookData.pages(stack),MapBookPageLayout.MAX_PAGES));
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.area",MapBookPageLayout.PAGE_BLOCKS,MapBookPageLayout.PAGE_BLOCKS));
-        int ink=MapBookData.ink(stack).balance();
-        tooltip.add(Component.translatable("cartograph_v4.book.ink",ink/10+"."+ink%10));
+        tooltip.add(Component.translatable("cartograph_v4.book.ink",MapBookData.inkDisplay(stack)));
         var pigment=MapBookData.pigment(stack);
-        tooltip.add(Component.translatable("cartograph_v4.book.pigment_balance",pigment.balance()/10+"."+pigment.balance()%10,pigment.drawnChunks()));
+        tooltip.add(Component.translatable("cartograph_v4.book.pigment_balance",MapBookData.pigmentDisplay(stack),pigment.drawnChunks()));
         var glow=MapBookData.glow(stack);
-        tooltip.add(Component.translatable("cartograph_v4.book.glow_balance",glow.balance()/10+"."+glow.balance()%10,glow.markers().size()));
+        tooltip.add(Component.translatable("cartograph_v4.book.glow_balance",MapBookData.glowDisplay(stack),glow.markers().size()));
         tooltip.add(Component.translatable(MapBookData.hasCompass(stack)?"cartograph_v4.book.compass_installed":"cartograph_v4.book.compass_missing"));
         tooltip.add(Component.translatable("cartograph_v4.book.compass_hint"));
         tooltip.add(Component.translatable("item.cartograph_v4_dev.map_book.tooltip.hud"));

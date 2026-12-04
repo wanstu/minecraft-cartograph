@@ -17,7 +17,7 @@ final class V4BookGlowAction {
             ItemStack book=p.getItemInHand(hand);
             if(!matches(book,dimension,ox,oz))return;
             if(MapBookData.glow(book).markers().contains(markerId))return;
-            if(MapBookData.glow(book).balance()<com.wanstu.cartograph.v4.MapBookGlow.COST_TENTHS){
+            if(!MapBookData.canGlow(book)){
                 p.displayClientMessage(Component.translatable("cartograph_v4.book.glow_insufficient"),true);return;
             }
             io.markers(dimension).thenAccept(snapshot->server.execute(()->{

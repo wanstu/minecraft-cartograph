@@ -45,7 +45,7 @@ final class V4BookSurvey {
             if(p.isSpectator()||!CartographV4Dev.supportsSurface(p.level()))continue;
             var book=held(p);if(book.isEmpty())continue;
             if(MapBookData.colorSurveyed(book))p.containerMenu.broadcastChanges();
-            var ink=MapBookData.ink(book);if(ink.balance()==0||io.failed()||io.queued()>4)continue;
+            var ink=MapBookData.ink(book);if(!MapBookData.canSurvey(book,ink)||io.failed()||io.queued()>4)continue;
             int count=MapBookData.pages(book),total=count*16;
             int start=Math.floorMod(cursors.getOrDefault(p.getUUID(),0),total);
             for(int i=0;i<total;i++){

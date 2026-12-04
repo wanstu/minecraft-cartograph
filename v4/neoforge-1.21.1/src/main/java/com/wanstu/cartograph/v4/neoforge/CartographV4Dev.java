@@ -29,7 +29,8 @@ import java.util.concurrent.*;
 public final class CartographV4Dev {
     private static final Logger LOG=LoggerFactory.getLogger("cartograph.v4.dev");
     private static volatile Runtime runtime;
-    public CartographV4Dev(IEventBus modBus){
+    public CartographV4Dev(IEventBus modBus,net.neoforged.fml.ModContainer container){
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,V4BookConfig.SPEC);
         MapBookRegistry.register(modBus);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::starting);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::loaded);

@@ -13,12 +13,18 @@ public final class MapBookGlow {
         }
     }
     public static State refill(State old){
-        return old.balance()>MAX_TENTHS-REFILL_TENTHS?old:new State(old.balance()+REFILL_TENTHS,old.markers());
+        return refill(old,MapBookResourceRules.GLOW_DEFAULT,false);
+    }
+    public static State refill(State old,MapBookResourceRules rules,boolean unlocked){
+        return rules.canRefill(old.balance(),unlocked)?new State(old.balance()+rules.refillTenths(),old.markers()):old;
     }
     public static State upgrade(State old,UUID marker,boolean surveyed){
-        if(!surveyed||marker==null||old.markers().contains(marker)||old.balance()<COST_TENTHS||old.markers().size()>=MAX_MARKERS)return old;
+        return upgrade(old,marker,surveyed,MapBookResourceRules.GLOW_DEFAULT,false);
+    }
+    public static State upgrade(State old,UUID marker,boolean surveyed,MapBookResourceRules rules,boolean unlocked){
+        if(!surveyed||marker==null||old.markers().contains(marker)||!rules.canSpend(old.balance(),unlocked)||old.markers().size()>=MAX_MARKERS)return old;
         var next=new HashSet<>(old.markers());next.add(marker);
-        return new State(old.balance()-COST_TENTHS,next);
+        return new State(old.balance()-rules.charge(),next);
     }
     public static boolean surveyed(MapBookPageLayout.Bounds bounds,long mask,int x,int z){
         if(!MapBookAnnotations.contains(bounds,x,z))return false;

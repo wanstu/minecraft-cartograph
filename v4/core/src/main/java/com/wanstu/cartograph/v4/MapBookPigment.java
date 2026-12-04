@@ -5,9 +5,12 @@ public final class MapBookPigment {
     private MapBookPigment(){}
     public static MapBookInk.State refill(MapBookInk.State old){return MapBookInk.refill(old);}
     public static MapBookInk.State color(MapBookInk.State old,MapBookInk.State survey,int pages){
+        return color(old,survey,pages,MapBookResourceRules.PIGMENT_DEFAULT,false);
+    }
+    public static MapBookInk.State color(MapBookInk.State old,MapBookInk.State survey,int pages,MapBookResourceRules rules,boolean unlocked){
         var state=old;
-        for(int p=0;p<MapBookPageLayout.clampPages(pages)&&state.balance()>0;p++)
-            state=MapBookInk.reveal(state,p,pages,survey.pageMask(p));
+        for(int p=0;p<MapBookPageLayout.clampPages(pages)&&rules.canSpend(state.balance(),unlocked);p++)
+            state=MapBookInk.reveal(state,p,pages,survey.pageMask(p),rules,unlocked);
         return state;
     }
     public static long visibleColor(MapBookInk.State pigment,MapBookInk.State survey,int page){

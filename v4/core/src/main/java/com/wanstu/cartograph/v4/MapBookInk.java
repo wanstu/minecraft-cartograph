@@ -18,19 +18,25 @@ public final class MapBookInk{
         public int drawnChunks(){return Arrays.stream(inked).mapToInt(Long::bitCount).sum();}
     }
     public static State refill(State old){
-        if(old.balance()>MAX_TENTHS-SAC_TENTHS)return old;
-        return new State(old.balance()+SAC_TENTHS,old.inked);
+        return refill(old,MapBookResourceRules.INK_DEFAULT,false);
+    }
+    public static State refill(State old,MapBookResourceRules rules,boolean unlocked){
+        if(!rules.canRefill(old.balance(),unlocked))return old;
+        return new State(old.balance()+rules.refillTenths(),old.inked);
     }
     /** Spend once for each newly observed, purchased chunk. Bit order is
      * row-major in the 8x8 chunk page. Already inked bits are never cleared. */
     public static State reveal(State old,int page,int purchasedPages,long observed){
-        if(page<0||page>=MapBookPageLayout.clampPages(purchasedPages)||old.balance()==0)return old;
+        return reveal(old,page,purchasedPages,observed,MapBookResourceRules.INK_DEFAULT,false);
+    }
+    public static State reveal(State old,int page,int purchasedPages,long observed,MapBookResourceRules rules,boolean unlocked){
+        if(page<0||page>=MapBookPageLayout.clampPages(purchasedPages)||!rules.canSpend(old.balance(),unlocked))return old;
         long pending=observed&~old.inked[page];
         if(pending==0)return old;
         long[] masks=old.inked();int balance=old.balance();
-        while(pending!=0&&balance>0){
+        while(pending!=0&&rules.canSpend(balance,unlocked)){
             long bit=Long.lowestOneBit(pending);
-            masks[page]|=bit;pending&=~bit;balance--;
+            masks[page]|=bit;pending&=~bit;balance-=rules.charge();
         }
         return new State(balance,masks);
     }

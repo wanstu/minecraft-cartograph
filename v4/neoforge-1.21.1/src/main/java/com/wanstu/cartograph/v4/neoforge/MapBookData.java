@@ -2,6 +2,7 @@ package com.wanstu.cartograph.v4.neoforge;
 
 import com.wanstu.cartograph.v4.MapBookPageLayout;
 import com.wanstu.cartograph.v4.MapBookInk;
+import com.wanstu.cartograph.v4.MapBookResourceRules;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
@@ -11,6 +12,28 @@ import net.minecraft.world.item.component.CustomData;
 public final class MapBookData {
     private static final String INK="cartograph_v4_ink_tenths";
     private static final String INKED="cartograph_v4_inked_chunks";
+    private static final String INK_UNLOCKED="cartograph_v4_ink_unlocked",PIGMENT_UNLOCKED="cartograph_v4_pigment_unlocked",GLOW_UNLOCKED="cartograph_v4_glow_unlocked";
+    private static boolean unlocked(ItemStack stack,String key,boolean legacy){
+        return legacy||stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getBoolean(key);
+    }
+    private static boolean unlocked(ItemStack stack,String key,MapBookInk.State state){
+        return unlocked(stack,key,state.balance()>0||state.drawnChunks()>0);
+    }
+    private static boolean glowUnlocked(ItemStack stack,com.wanstu.cartograph.v4.MapBookGlow.State state){
+        return unlocked(stack,GLOW_UNLOCKED,state.balance()>0||!state.markers().isEmpty());
+    }
+    static boolean canSurvey(ItemStack stack,MapBookInk.State state){
+        return V4BookConfig.ink().canSpend(state.balance(),unlocked(stack,INK_UNLOCKED,state));
+    }
+    static boolean canGlow(ItemStack stack){
+        var state=glow(stack);return V4BookConfig.glow().canSpend(state.balance(),glowUnlocked(stack,state));
+    }
+    static String resourceBalance(ItemStack stack,MapBookResourceRules rules,boolean unlocked,int balance){
+        return rules.permanent()&&unlocked?"∞":balance/10+"."+balance%10;
+    }
+    static String inkDisplay(ItemStack stack){var s=ink(stack);return resourceBalance(stack,V4BookConfig.ink(),unlocked(stack,INK_UNLOCKED,s),s.balance());}
+    static String pigmentDisplay(ItemStack stack){var s=pigment(stack);return resourceBalance(stack,V4BookConfig.pigment(),unlocked(stack,PIGMENT_UNLOCKED,s),s.balance());}
+    static String glowDisplay(ItemStack stack){var s=glow(stack);return resourceBalance(stack,V4BookConfig.glow(),glowUnlocked(stack,s),s.balance());}
     private static final String LEGACY_PIGMENT="cartograph_v4_pigment";
     private static final String PIGMENT="cartograph_v4_pigment_tenths",COLORED="cartograph_v4_colored_chunks";
     public static MapBookInk.State pigment(ItemStack stack){
@@ -25,20 +48,21 @@ public final class MapBookData {
     }
     private static void savePigment(ItemStack stack,MapBookInk.State state){
         CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{
-            t.putInt(PIGMENT,state.balance());t.putLongArray(COLORED,state.inked());t.remove(LEGACY_PIGMENT);
+            t.putInt(PIGMENT,state.balance());t.putLongArray(COLORED,state.inked());t.remove(LEGACY_PIGMENT);t.putBoolean(PIGMENT_UNLOCKED,true);
         });
     }
     static boolean canRefillPigment(ItemStack stack){
-        return stack!=null&&!stack.isEmpty()&&pigment(stack).balance()<=MapBookInk.MAX_TENTHS-MapBookInk.SAC_TENTHS;
+        if(stack==null||stack.isEmpty())return false;
+        var state=pigment(stack);return V4BookConfig.pigment().canRefill(state.balance(),unlocked(stack,PIGMENT_UNLOCKED,state));
     }
     static boolean addPigment(ItemStack stack){
         if(!canRefillPigment(stack))return false;
-        var before=pigment(stack);var after=com.wanstu.cartograph.v4.MapBookPigment.refill(before);
+        var before=pigment(stack);var after=MapBookInk.refill(before,V4BookConfig.pigment(),unlocked(stack,PIGMENT_UNLOCKED,before));
         if(after==before)return false;
         savePigment(stack,after);return true;
     }
     static boolean colorSurveyed(ItemStack stack){
-        var before=pigment(stack);var after=com.wanstu.cartograph.v4.MapBookPigment.color(before,ink(stack),pages(stack));
+        var before=pigment(stack);var after=com.wanstu.cartograph.v4.MapBookPigment.color(before,ink(stack),pages(stack),V4BookConfig.pigment(),unlocked(stack,PIGMENT_UNLOCKED,before));
         if(after==before)return false;
         savePigment(stack,after);return true;
     }
@@ -56,21 +80,23 @@ public final class MapBookData {
     private static void saveGlow(ItemStack stack,com.wanstu.cartograph.v4.MapBookGlow.State state){
         long[] ids=new long[state.markers().size()*2];int i=0;
         for(var id:state.markers().stream().sorted().toList()){ids[i++]=id.getMostSignificantBits();ids[i++]=id.getLeastSignificantBits();}
-        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{t.putInt(GLOW,state.balance());t.putLongArray(GLOW_MARKERS,ids);});
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{t.putInt(GLOW,state.balance());t.putLongArray(GLOW_MARKERS,ids);t.putBoolean(GLOW_UNLOCKED,true);});
     }
     static boolean canRefillGlow(ItemStack stack){
-        return !stack.isEmpty()&&glow(stack).balance()<=com.wanstu.cartograph.v4.MapBookGlow.MAX_TENTHS-com.wanstu.cartograph.v4.MapBookGlow.REFILL_TENTHS;
+        if(stack.isEmpty())return false;
+        var state=glow(stack);return V4BookConfig.glow().canRefill(state.balance(),glowUnlocked(stack,state));
     }
     static boolean refillGlow(ItemStack stack){
         if(!canRefillGlow(stack))return false;
-        saveGlow(stack,com.wanstu.cartograph.v4.MapBookGlow.refill(glow(stack)));return true;
+        var before=glow(stack);var after=com.wanstu.cartograph.v4.MapBookGlow.refill(before,V4BookConfig.glow(),glowUnlocked(stack,before));
+        if(after==before)return false;saveGlow(stack,after);return true;
     }
     static boolean upgradeGlow(ItemStack stack,com.wanstu.cartograph.v4.MarkerStore.Marker marker){
         if(!stack.is(MapBookRegistry.MAP_BOOK.get())||!hasOrigin(stack))return false;
         int page=MapBookPageLayout.pageAt(originPageX(stack),originPageZ(stack),pages(stack),marker.x(),marker.z());
         if(page<0)return false;
         boolean surveyed=com.wanstu.cartograph.v4.MapBookGlow.surveyed(MapBookPageLayout.bounds(originPageX(stack),originPageZ(stack),page),ink(stack).pageMask(page),marker.x(),marker.z());
-        var before=glow(stack);var after=com.wanstu.cartograph.v4.MapBookGlow.upgrade(before,marker.id(),surveyed);
+        var before=glow(stack);var after=com.wanstu.cartograph.v4.MapBookGlow.upgrade(before,marker.id(),surveyed,V4BookConfig.glow(),glowUnlocked(stack,before));
         if(after==before)return false;
         saveGlow(stack,after);return true;
     }
@@ -103,24 +129,25 @@ public final class MapBookData {
         return new MapBookInk.State(tag.getInt(INK),tag.getLongArray(INKED));
     }
     static boolean reveal(ItemStack stack,int page,long observed){
-        var before=ink(stack);var after=MapBookInk.reveal(before,page,pages(stack),observed);
+        var before=ink(stack);var after=MapBookInk.reveal(before,page,pages(stack),observed,V4BookConfig.ink(),unlocked(stack,INK_UNLOCKED,before));
         if(after==before)return false;
         CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{
-            t.putInt(INK,after.balance());t.putLongArray(INKED,after.inked());
+            t.putInt(INK,after.balance());t.putLongArray(INKED,after.inked());t.putBoolean(INK_UNLOCKED,true);
         });
         return true;
     }
     public static boolean refillInk(ItemStack stack){
         if(stack==null||stack.isEmpty())return false;
-        var before=ink(stack);var after=MapBookInk.refill(before);
+        var before=ink(stack);var after=MapBookInk.refill(before,V4BookConfig.ink(),unlocked(stack,INK_UNLOCKED,before));
         if(after==before)return false;
         // Only the refill balance is written. Existing origin, pages, and
         // all other vanilla/mod data remain intact.
-        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->t.putInt(INK,after.balance()));
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->{t.putInt(INK,after.balance());t.putBoolean(INK_UNLOCKED,true);});
         return true;
     }
     public static boolean canRefillInk(ItemStack stack){
-        return stack!=null&&!stack.isEmpty()&&ink(stack).balance()<=MapBookInk.MAX_TENTHS-MapBookInk.SAC_TENTHS;
+        if(stack==null||stack.isEmpty())return false;
+        var state=ink(stack);return V4BookConfig.ink().canRefill(state.balance(),unlocked(stack,INK_UNLOCKED,state));
     }
     public static int pages(ItemStack stack){
         if(stack==null||stack.isEmpty())return 0;
