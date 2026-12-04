@@ -68,10 +68,7 @@ final class V4HandheldMap {
                 if(++drawn>=128)break;
             }
         }
-        // The player dot is deliberately independent of the terrain sample readiness.
-        int px=x+(int)((mc.player.getX()-b.minX())*side/128.),py=y+(int)((mc.player.getZ()-b.minZ())*side/128.);
-        g.fill(Math.max(x,px-2),Math.max(y,py-2),Math.min(x+side,px+3),Math.min(y+side,py+3),0xff20252b);
-        g.fill(Math.max(x,px-1),Math.max(y,py-1),Math.min(x+side,px+2),Math.min(y+side,py+2),0xffffffff);
+        V4BookPosition.draw(g,book,mc.player,b,x,y,side);
         g.drawCenteredString(mc.font,Component.translatable("cartograph_v4.book.page",page+1,MapBookData.pages(book)),x+side/2,y+side+4,0xffecdcb8);
         active=true;draws++;
     }

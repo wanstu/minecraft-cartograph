@@ -74,6 +74,24 @@ public final class MapBookData {
         if(after==before)return false;
         saveGlow(stack,after);return true;
     }
+    private static final String COMPASS="cartograph_v4_compass";
+    public static boolean hasCompass(ItemStack stack){
+        return !stack.isEmpty()&&stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().contains(COMPASS,10);
+    }
+    static boolean installCompass(ItemStack book,ItemStack compass,net.minecraft.core.HolderLookup.Provider registries){
+        if(!book.is(MapBookRegistry.MAP_BOOK.get())||book.getCount()!=1||hasCompass(book)||!compass.is(net.minecraft.world.item.Items.COMPASS))return false;
+        var data=compass.copyWithCount(1).save(registries);
+        CustomData.update(DataComponents.CUSTOM_DATA,book,t->t.put(COMPASS,data));
+        return true;
+    }
+    static ItemStack installedCompass(ItemStack book,net.minecraft.core.HolderLookup.Provider registries){
+        if(!hasCompass(book))return ItemStack.EMPTY;
+        var data=book.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getCompound(COMPASS);
+        return ItemStack.parse(registries,data).filter(s->s.is(net.minecraft.world.item.Items.COMPASS)&&s.getCount()==1).orElse(ItemStack.EMPTY);
+    }
+    static void clearCompass(ItemStack book){
+        CustomData.update(DataComponents.CUSTOM_DATA,book,t->t.remove(COMPASS));
+    }
     private static final String PAGES="cartograph_v4_pages";
     private static final String DIMENSION="cartograph_v4_dimension";
     private static final String ORIGIN_SET="cartograph_v4_origin_set";

@@ -201,5 +201,8 @@
   "cartograph_v4.book.pigment_balance": "颜料：%s（已上色 %s 区块）",
   "cartograph_v4.book.glow_balance": "荧光墨水：%s（发光标点 %s）",
   "cartograph_v4.book.glow_insufficient": "荧光墨水不足",
-  "cartograph_v4.book.glow_hint": "右键将此标点升级为发光标点（首次消耗 1 单位）"
+  "cartograph_v4.book.glow_hint": "右键将此标点升级为发光标点（首次消耗 1 单位）",
+  "cartograph_v4.book.compass_installed": "指南针：已安装（显示玩家位置）",
+  "cartograph_v4.book.compass_missing": "指南针：未安装（隐藏玩家位置）",
+  "cartograph_v4.book.compass_hint": "在物品栏中用指南针右键地图册安装，空光标右键取回"
 }

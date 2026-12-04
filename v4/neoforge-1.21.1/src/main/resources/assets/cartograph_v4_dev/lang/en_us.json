@@ -201,5 +201,8 @@
   "cartograph_v4.book.pigment_balance": "Pigment: %s (%s colored chunks)",
   "cartograph_v4.book.glow_balance": "Glow ink: %s (%s glowing markers)",
   "cartograph_v4.book.glow_insufficient": "Not enough glow ink",
-  "cartograph_v4.book.glow_hint": "Right-click to make this marker glow (1 unit once)"
+  "cartograph_v4.book.glow_hint": "Right-click to make this marker glow (1 unit once)",
+  "cartograph_v4.book.compass_installed": "Compass: installed (player position shown)",
+  "cartograph_v4.book.compass_missing": "Compass: absent (player position hidden)",
+  "cartograph_v4.book.compass_hint": "Right-click atlas in inventory with a compass to install; empty cursor to remove"
 }
