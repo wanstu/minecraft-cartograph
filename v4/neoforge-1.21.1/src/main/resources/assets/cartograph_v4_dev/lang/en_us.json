@@ -192,5 +192,6 @@
   "cartograph_v4.book.page": "Page %s / %s",
   "cartograph_v4.book.dimension": "Bound dimension: %s",
   "cartograph_v4.book.wrong_dimension": "This atlas is bound to %s. Return there to read it.",
-  "cartograph_v4.book.title_dimension": "%s · %s"
+  "cartograph_v4.book.title_dimension": "%s · %s",
+  "cartograph_v4.book.outside": "Outside atlas coverage"
 }

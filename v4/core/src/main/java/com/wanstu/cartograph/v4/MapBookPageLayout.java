@@ -59,4 +59,13 @@ public final class MapBookPageLayout {
     }
     public static int originPageX(double blockX){return Math.floorDiv((int)Math.floor(blockX),PAGE_BLOCKS);}
     public static int originPageZ(double blockZ){return Math.floorDiv((int)Math.floor(blockZ),PAGE_BLOCKS);}
+    /** Locate a purchased page at the player position, or -1 outside coverage. */
+    public static int pageAt(int originX,int originZ,int pages,double x,double z){
+        if(!Double.isFinite(x)||!Double.isFinite(z))return -1;
+        for(int i=0;i<clampPages(pages);i++){
+            var b=bounds(originX,originZ,i);
+            if(x>=b.minX()&&x<b.maxX()+1.&&z>=b.minZ()&&z<b.maxZ()+1.)return i;
+        }
+        return -1;
+    }
 }

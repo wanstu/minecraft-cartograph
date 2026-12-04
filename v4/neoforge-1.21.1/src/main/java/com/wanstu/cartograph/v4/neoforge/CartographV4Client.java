@@ -21,6 +21,7 @@ public final class CartographV4Client {
     private static final KeyMapping OPEN=new KeyMapping("key.cartograph_v4_dev.open",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_M,"key.categories.cartograph_v4_dev");
     private static V4MapSession session;
     private static boolean mapVisible;
+    private static final V4HandheldMap HANDHELD=new V4HandheldMap();
     private static MapOpeningWarmup warmup;
     private static final DimensionCameras CAMERAS=new DimensionCameras();
     private static V4ClientPreferences preferences;
@@ -30,8 +31,13 @@ public final class CartographV4Client {
         NeoForge.EVENT_BUS.addListener(CartographV4Client::tick);
         NeoForge.EVENT_BUS.addListener(CartographV4Client::shutdown);
         NeoForge.EVENT_BUS.addListener(CartographV4Client::rightClickItem);
+        NeoForge.EVENT_BUS.addListener(CartographV4Client::renderHandheld);
+    }
+    private static void renderHandheld(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event){
+        HANDHELD.draw(event.getGuiGraphics(),Minecraft.getInstance(),session);
     }
     private static void releaseSession(){
+        HANDHELD.reset();
         if(session==null)return;
         preferences.update(session.preferences());
         preferences.expedite();
@@ -68,6 +74,7 @@ public final class CartographV4Client {
         // A portal/dimension transition can precede the next client tick.
         if(session!=null&&(session.io!=io||!session.dimension.equals(dimension)))releaseSession();
         if(session==null)session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
+        HANDHELD.reset();
         if(warmup!=null)warmup.opened();
         if(book!=null)mc.setScreen(new V4MapBookScreen(session,MapBookData.originPageX(book),MapBookData.originPageZ(book),MapBookData.pages(book)));
         else mc.setScreen(new V4MapScreen(session,mc.player.getX(),mc.player.getZ()));
@@ -87,7 +94,12 @@ public final class CartographV4Client {
             session=new V4MapSession(io,dimension,preferences.current(),CAMERAS.recall(dimension));
             warmup=new MapOpeningWarmup();
         }
-        if(session!=null&&warmup!=null&&!warmup.finished()&&mc.player!=null&&mc.screen==null&&io.queued()<=4){
+        boolean handheld=HANDHELD.eligible(mc,session);
+        if(HANDHELD.active()&&!handheld){
+            HANDHELD.reset();
+            if(session!=null&&!(mc.screen instanceof V4MapScreen)&&!(mc.screen instanceof V4MapBookScreen))session.pages.suspend();
+        }
+        if(!handheld&&session!=null&&warmup!=null&&!warmup.finished()&&mc.player!=null&&mc.screen==null&&io.queued()<=4){
             warmup.tick(session.pages,()->{
                 var camera=session.camera==null?new MapCamera(mc.player.getX(),mc.player.getY(),mc.player.getZ(),1,0,90):session.camera;
                 int w=Math.max(1,mc.getWindow().getGuiScaledWidth()),h=Math.max(1,mc.getWindow().getGuiScaledHeight());
