@@ -230,5 +230,6 @@
   "cartograph_v4.book.glow_create_fallback": "Saved as an ordinary marker; atlas or glow ink changed. No glow ink charged.",
   "cartograph_v4.book.ui_ink": "Ink: %s",
   "cartograph_v4.book.ui_pigment": "Pigment: %s",
-  "cartograph_v4.book.ui_glow": "Glow ink: %s"
+  "cartograph_v4.book.ui_glow": "Glow ink: %s",
+  "cartograph_v4.book.ui_resources": "Atlas supplies"
 }

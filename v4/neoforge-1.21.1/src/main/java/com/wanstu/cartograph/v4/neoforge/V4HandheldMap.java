@@ -39,7 +39,10 @@ final class V4HandheldMap {
         if(next<0){
             // Outside the purchased pages show only a message, not unexplored geography.
             var message=Component.translatable("cartograph_v4.book.outside");
-            g.drawString(mc.font,message,Math.max(4,w-8-mc.font.width(message)),y,MapUiPalette.TEXT,true);
+            String text=mc.font.plainSubstrByWidth(message.getString(),Math.max(0,w-20));
+            int left=Math.max(4,w-8-mc.font.width(text)-10);
+            g.fill(left,y,w-4,y+16,MapUiPalette.PANEL);
+            g.drawString(mc.font,text,left+5,y+4,MapUiPalette.TEXT,false);
             if(active)session.pages.suspend();
             reset();return;
         }
@@ -69,7 +72,13 @@ final class V4HandheldMap {
             }
         }
         V4BookPosition.draw(g,book,mc.player,b,x,y,side);
-        g.drawCenteredString(mc.font,Component.translatable("cartograph_v4.book.page",page+1,MapBookData.pages(book)),x+side/2,y+side+4,MapUiPalette.TEXT);
+        int footer=y+side+2;
+        g.fill(x-2,footer,x+side+2,footer+17,MapUiPalette.PANEL);
+        g.drawCenteredString(mc.font,Component.translatable("cartograph_v4.book.page",page+1,MapBookData.pages(book)),x+side/2,footer+3,MapUiPalette.TEXT);
+        int surveyed=Long.bitCount(MapBookData.ink(book).pageMask(page)),colored=Long.bitCount(MapBookData.colorMask(book,page));
+        g.fill(x,footer+13,x+side,footer+15,MapUiPalette.TRACK);
+        g.fill(x,footer+13,x+MapUiPalette.progress(side,surveyed,64),footer+15,MapUiPalette.SURVEY);
+        g.fill(x,footer+13,x+MapUiPalette.progress(side,colored,64),footer+15,MapUiPalette.COLOR);
         active=true;draws++;
     }
 }
