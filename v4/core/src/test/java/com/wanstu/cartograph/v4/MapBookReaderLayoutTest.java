@@ -10,6 +10,7 @@ public final class MapBookReaderLayoutTest {
                 if(a.x()<0||a.y()<0||a.x()+a.w()>w||a.y()+a.h()>h)throw new AssertionError("outside "+w+"x"+h+" "+a);
                 for(var b:rects)if(a!=b&&b.w()>0&&b.h()>0&&a.intersects(b))throw new AssertionError("overlap "+w+"x"+h+" "+a+" "+b);
             }
+            if(w>=100&&h>=160&&l.resources().w()==0)throw new AssertionError("missing balances "+w+"x"+h);
             if(!owner&&l.settings().w()!=0)throw new AssertionError("permissions");
             if(l.page().w()!=l.page().h())throw new AssertionError("square");
             cases++;

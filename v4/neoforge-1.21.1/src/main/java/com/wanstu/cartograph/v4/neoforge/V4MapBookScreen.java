@@ -146,9 +146,20 @@ final class V4MapBookScreen extends Screen {
             var r=l.resources();int left=r.x(),top=r.y(),cardWidth=r.w();
             g.fill(left,top,left+cardWidth,top+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
             g.renderOutline(left,top,cardWidth,r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
-            g.drawString(font,Component.translatable("cartograph_v4.book.ui_resources"),left+6,top+6,V4UiTheme.color(MapUiPalette.Role.ACCENT));
-            g.fill(left+6,top+19,left+cardWidth-6,top+20,V4UiTheme.color(MapUiPalette.Role.BORDER));
-            for(int i=0;i<amounts.length;i++)g.drawString(font,font.plainSubstrByWidth(amounts[i],cardWidth-12),left+6,top+28+i*20,V4UiTheme.color(MapUiPalette.Role.TEXT));
+            if(r.h()==16){
+                int hovered=-1;
+                for(int i=0;i<amounts.length;i++){
+                    int start=left+i*cardWidth/3,end=left+(i+1)*cardWidth/3;
+                    g.drawString(font,font.plainSubstrByWidth(amounts[i],Math.max(1,end-start-8)),start+4,top+4,V4UiTheme.color(MapUiPalette.Role.TEXT));
+                    if(i>0)g.fill(start,top+3,start+1,top+13,V4UiTheme.color(MapUiPalette.Role.BORDER));
+                    if(mouseX>=start&&mouseX<end&&mouseY>=top&&mouseY<top+r.h())hovered=i;
+                }
+                if(hovered>=0)g.renderTooltip(font,Component.literal(amounts[hovered]),mouseX,mouseY);
+            }else{
+                g.drawString(font,Component.translatable("cartograph_v4.book.ui_resources"),left+6,top+6,V4UiTheme.color(MapUiPalette.Role.ACCENT));
+                g.fill(left+6,top+19,left+cardWidth-6,top+20,V4UiTheme.color(MapUiPalette.Role.BORDER));
+                for(int i=0;i<amounts.length;i++)g.drawString(font,font.plainSubstrByWidth(amounts[i],cardWidth-12),left+6,top+28+i*20,V4UiTheme.color(MapUiPalette.Role.TEXT));
+            }
         }
         if(l.page().contains(mouseX,mouseY)&&annotations.hit(mouseX,mouseY)!=null)g.renderTooltip(font,Component.translatable("cartograph_v4.book.edit_hint"),mouseX,mouseY);
         for(var widget:renderables)widget.render(g,mouseX,mouseY,partialTick);

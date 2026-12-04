@@ -49,7 +49,11 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         for(var item:items){
             boolean visible=r.w()>=32&&(item.row()<0?layout.footer()>=22:item.row()>=first&&item.row()<first+layout.rows());
             var widget=item.widget();widget.visible=visible;widget.active=visible&&!waiting();
-            if(widget instanceof EditBox edit)edit.setEditable(visible&&!waiting());
+            if(widget instanceof EditBox edit){
+                edit.setEditable(visible&&!waiting());
+                edit.setTextColor(V4UiTheme.color(MapUiPalette.Role.TEXT));
+                edit.setTextColorUneditable(V4UiTheme.color(MapUiPalette.Role.DISABLED));
+            }
             if(!visible){if(getFocused()==widget)setFocused(null);continue;}
             int space=Math.max(1,r.w()-8),left=r.x()+4+item.col()*space/item.cols(),right=r.x()+4+(item.col()+1)*space/item.cols();
             widget.setX(left);widget.setWidth(Math.max(1,right-left-3));
@@ -78,7 +82,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     @Override public boolean charTyped(char ch,int modifiers){return waiting()||super.charTyped(ch,modifiers);}
     @Override protected void backdrop(GuiGraphics g,float partial){
         if(parent.width==width&&parent.height==height){parent.render(g,-10000,-10000,partial);g.flush();}
-        else g.fill(0,0,width,height,0xff20262d);
+        else g.fill(0,0,width,height,V4UiTheme.color(MapUiPalette.Role.BACKGROUND));
         // Parent map has its own raised GUI layers. Keep the modal dimmer above them.
         g.pose().pushPose();
         try{g.pose().translate(0,0,250);g.fill(0,0,width,height,0x99111920);g.flush();}
@@ -93,8 +97,16 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         if(layout.header()>=15&&r.w()>=32)g.drawString(font,font.plainSubstrByWidth(title.getString(),Math.max(1,r.w()-12)),r.x()+6,r.y()+7,V4UiTheme.color(MapUiPalette.Role.TEXT));
         for(var item:items)if(item.label()!=null&&item.widget().visible)
             g.drawString(font,font.plainSubstrByWidth(label(item.label()).getString(),item.widget().getWidth()),item.widget().getX(),item.widget().getY()-10,V4UiTheme.color(MapUiPalette.Role.MUTED));
+        if(layout.footer()>=22){
+            int footerY=r.y()+r.h()-layout.footer();
+            g.fill(r.x()+1,footerY,r.x()+r.w()-1,r.y()+r.h()-1,V4UiTheme.color(MapUiPalette.Role.HEADER));
+            g.fill(r.x()+4,footerY,r.x()+r.w()-4,footerY+1,V4UiTheme.color(MapUiPalette.Role.BORDER));
+        }
         g.flush(); // panel background and labels precede native widget sprites
         super.renderUi(g,mx,my,partial);
+        for(var item:items)if(item.widget() instanceof EditBox edit&&edit.visible){
+            g.renderOutline(edit.getX(),edit.getY(),edit.getWidth(),edit.getHeight(),V4UiTheme.color(edit.isFocused()?MapUiPalette.Role.ACCENT:MapUiPalette.Role.BORDER));
+        }
         if(layout.footer()>=38){
             String msg=status();
             if(layout.rows()<rowCount&&!waiting())msg=msg.isEmpty()?label("scroll").getString():msg+" · "+label("scroll").getString();
