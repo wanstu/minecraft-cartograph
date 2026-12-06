@@ -39,13 +39,20 @@ public final class MarkerCategoryTest {
             MapPreferences.defaults().write(pref);
             check(version(pref)==1&&MapPreferences.read(pref).markerCategories()==ALL_CATEGORIES,"V1 preferences default all");
             var saved=MapPreferences.capture(MapRaster.Style.SATELLITE_MODERN,layers,display);
-            saved.write(pref);check(version(pref)==2&&MapPreferences.read(pref).equals(saved),"V2 filter persistence");
+            saved.write(pref);check(version(pref)==3&&MapPreferences.read(pref).equals(saved),"V3 all-hidden custom default persists");
+            check(!MapPreferences.read(pref).customMarkerCategoriesDefaultVisible(),"custom categories stay hidden after restart");
+            var legacyLayers=new MapLayers();
+            for(var category:Category.values())if(category!=Category.TRANSPORT)legacyLayers.toggleMarkerCategory(category);
+            var legacyPrefs=MapPreferences.capture(MapRaster.Style.SATELLITE_MODERN,legacyLayers,display);
+            legacyPrefs.write(pref);check(version(pref)==2&&MapPreferences.read(pref).equals(legacyPrefs),"V2 builtin-only filter persistence");
+            check(MapPreferences.read(pref).customMarkerCategoriesDefaultVisible(),"V2 default custom visible");
+            saved.write(pref);
             var restored=new MapLayers();MapPreferences.read(pref).apply(restored,new MapDisplaySettings());
             check(restored.markerVisible(categorized)&&!restored.markerVisible(other),"restart filter");
             byte[] bad=Files.readAllBytes(p);bad[bad.length-1]^=1;Files.write(p,bad);
             try{s.read();throw new AssertionError("corrupt marker accepted");}catch(IOException expected){}
             check(Arrays.equals(bad,Files.readAllBytes(p)),"corrupt file unchanged");
-            System.out.println("PASS: legacy markers, V2 categories, independent icon/filter, delete/restore/restart, legacy preferences, V2 masks, corruption rejection");
+            System.out.println("PASS: legacy markers, V2 categories, independent icon/filter, delete/restore/restart, legacy preferences, V2 masks, V3 custom visibility, corruption rejection");
         }finally{try(var walk=Files.walk(root)){for(var f:walk.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(f);}}
     }
 }
