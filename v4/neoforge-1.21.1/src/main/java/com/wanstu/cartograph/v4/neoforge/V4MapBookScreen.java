@@ -16,7 +16,7 @@ final class V4MapBookScreen extends Screen {
     private int page;
     private final net.minecraft.world.InteractionHand hand;
     private final V4BookAnnotations annotations=new V4BookAnnotations();
-    private Button previous,next;
+    private Button previous,next,index;
     private List<RegionPageStore.Key> keys;
     V4MapBookScreen(V4MapSession session,int originX,int originZ,int count,net.minecraft.world.InteractionHand hand){
         super(Component.translatable("item.cartograph_v4_dev.map_book"));
@@ -31,22 +31,46 @@ final class V4MapBookScreen extends Screen {
     private MapBookReaderLayout layout(){return MapBookReaderLayout.of(width,height,settingsAllowed());}
     @Override protected void init(){
         var l=layout();
-        previous=button(l.previous(),Component.literal("<"),b->turn(-1));
-        next=button(l.next(),Component.literal(">"),b->turn(1));
+        annotations.clearHits();
+        previous=button(l.previous(),Component.literal("‹"),b->turn(-1));
+        next=button(l.next(),Component.literal("›"),b->turn(1));
+        index=button(l.index(width,height),pageTitle(),b->openIndex());
+        if(index!=null)index.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("cartograph_v4.book.index_open")));
+        button(l.close(width,height),Component.literal("×"),b->onClose());
         button(l.settings(),Component.translatable("cartograph_v4.book.settings"),b->minecraft.setScreen(new V4BookConfigScreen(this,session)));
         updateButtons();
     }
     private Button button(MapHudLayout.Rect r,Component title,Button.OnPress press){
         return r.w()==0?null:addRenderableWidget(new V4UiButton(r.x(),r.y(),r.w(),r.h(),title,press));
     }
-    private void updateButtons(){if(previous!=null)previous.active=page>0;if(next!=null)next.active=page+1<count;}
+    private Component pageTitle(){return Component.translatable("cartograph_v4.book.page",page+1,count);}
+    private net.minecraft.world.item.ItemStack heldBook(){
+        if(minecraft==null||minecraft.player==null)return net.minecraft.world.item.ItemStack.EMPTY;
+        var book=minecraft.player.getItemInHand(hand);
+        return book.is(MapBookRegistry.MAP_BOOK.get())&&MapBookData.dimension(book).equals(session.dimension)&&
+            MapBookData.originPageX(book)==originX&&MapBookData.originPageZ(book)==originZ&&MapBookData.pages(book)>=count?book:net.minecraft.world.item.ItemStack.EMPTY;
+    }
+    private void openIndex(){
+        var book=heldBook();
+        if(!book.isEmpty())minecraft.setScreen(new V5BookIndexScreen(this,session,page,count,book));
+    }
+    private void updateButtons(){
+        boolean valid=!heldBook().isEmpty();
+        if(previous!=null)previous.active=valid&&page>0;
+        if(next!=null)next.active=valid&&page+1<count;
+        if(index!=null){index.active=valid;index.setMessage(pageTitle());}
+    }
+    void selectPage(int target){if(target>=0&&target<count&&!heldBook().isEmpty())turn(target-page);}
+    @Override public void tick(){updateButtons();}
     private void turn(int delta){
         int target=Math.max(0,Math.min(count-1,page+delta));
-        if(page==target)return;
+        if(page==target||heldBook().isEmpty())return;
+        annotations.clearHits();
         page=target;keys=MapBookPageLayout.renderKeys(originX,originZ,page);updateButtons();
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
         if(key==GLFW.GLFW_KEY_S&&settingsAllowed()){minecraft.setScreen(new V4BookConfigScreen(this,session));return true;}
+        if(key==GLFW.GLFW_KEY_I){openIndex();return true;}
         if(key==GLFW.GLFW_KEY_LEFT){turn(-1);return true;}
         if(key==GLFW.GLFW_KEY_RIGHT){turn(1);return true;}
         return super.keyPressed(key,scan,mods);
@@ -64,7 +88,7 @@ final class V4MapBookScreen extends Screen {
         return minecraft!=null&&minecraft.player!=null&&MapBookData.glow(minecraft.player.getItemInHand(hand)).markers().contains(id);
     }
     @Override public boolean mouseClicked(double x,double y,int button){
-        if(button==1&&minecraft!=null&&minecraft.player!=null){
+        if(button==1&&minecraft!=null&&minecraft.player!=null&&!heldBook().isEmpty()){
             var aperture=layout().page();
             if(!aperture.contains(x,y))return super.mouseClicked(x,y,button);
             var marker=annotations.hit(x,y);
@@ -88,10 +112,11 @@ final class V4MapBookScreen extends Screen {
         return super.mouseClicked(x,y,button);
     }
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick){
-        g.fill(0,0,width,height,V4UiTheme.color(MapUiPalette.Role.BACKGROUND));
+        var chrome=V5MapChrome.current();
+        g.fill(0,0,width,height,chrome.soft());
         var l=layout();
-        g.fill(0,0,width,Math.min(height,l.headerHeight()),V4UiTheme.color(MapUiPalette.Role.HEADER));
-        g.fill(0,Math.min(height,l.footerTop()),width,height,V4UiTheme.color(MapUiPalette.Role.PANEL));
+        V5MapChrome.surface(g,new MapHudLayout.Rect(3,3,Math.max(1,width-6),Math.max(1,l.headerHeight()-6)),chrome);
+        V5MapChrome.surface(g,new MapHudLayout.Rect(3,l.footerTop(),Math.max(1,width-6),Math.max(1,height-l.footerTop()-3)),chrome);
         if(minecraft==null||minecraft.level==null||!session.dimension.equals(minecraft.level.dimension().location().toString())||
             session.io!=CartographV4Dev.localPresentation(minecraft.getSingleplayerServer()))return;
         int side=l.page().w();
@@ -103,10 +128,10 @@ final class V4MapBookScreen extends Screen {
         // offset aligns that center exactly with the square page aperture.
         var camera=new MapCamera(cx,64,cz,scale,0,90);
         var projection=new MapProjection(camera);
-        g.fill(x-3,y-3,x+side+3,y+side+3,V4UiTheme.color(MapUiPalette.Role.PAPER_FRAME));
+        V5MapChrome.surface(g,new MapHudLayout.Rect(x-4,y-4,side+8,side+8),chrome);
         g.fill(x,y,x+side,y+side,V4UiTheme.color(MapUiPalette.Role.PANEL));
         CartographV4Dev.mapViewport(session.dimension,ArchiveFocus.fromView(cx,cz,keys));
-        var book=minecraft.player==null?net.minecraft.world.item.ItemStack.EMPTY:minecraft.player.getItemInHand(hand);
+        var book=heldBook();
         boolean validBook=false;
         long inked=0;
         long colored=0;
@@ -135,17 +160,17 @@ final class V4MapBookScreen extends Screen {
             g.fill(px,py,px+MapUiPalette.progress(pw,Long.bitCount(inked),64),py+4,V4UiTheme.color(MapUiPalette.Role.SURVEY));
             g.fill(px,py,px+MapUiPalette.progress(pw,Long.bitCount(colored),64),py+4,V4UiTheme.color(MapUiPalette.Role.COLOR));
         }
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension),width/2,8,V4UiTheme.color(MapUiPalette.Role.TEXT));
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()),width/2,20,V4UiTheme.color(MapUiPalette.Role.MUTED));
+        V5MapChrome.text(g,font,Component.translatable("cartograph_v4.book.title_dimension",title,session.dimension).getString(),10,8,width-44,chrome.ink());
+        V5MapChrome.text(g,font,Component.translatable("cartograph_v4.book.coordinates",b.minX(),b.minZ(),b.maxX(),b.maxZ()).getString(),10,20,width-44,chrome.muted());
         g.drawCenteredString(font,Component.translatable("cartograph_v4.book.inked",Long.bitCount(inked),64,Long.bitCount(colored)),width/2,l.coverageY(),V4UiTheme.color(MapUiPalette.Role.MUTED));
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.book.page",page+1,count),width/2,l.pageTextY(),V4UiTheme.color(MapUiPalette.Role.TEXT));
+        if(index==null)g.drawCenteredString(font,pageTitle(),width/2,l.pageTextY(),chrome.ink());
+        if(!validBook)g.drawCenteredString(font,Component.translatable("cartograph_v4.book.invalid_held"),width/2,y+side/2,0xfff0c060);
         if(validBook&&l.resources().w()>0){
             String[] amounts={Component.translatable("cartograph_v4.book.ui_ink",MapBookData.inkDisplay(book)).getString(),
                 Component.translatable("cartograph_v4.book.ui_pigment",MapBookData.pigmentDisplay(book)).getString(),
                 Component.translatable("cartograph_v4.book.ui_glow",MapBookData.glowDisplay(book)).getString()};
             var r=l.resources();int left=r.x(),top=r.y(),cardWidth=r.w();
-            g.fill(left,top,left+cardWidth,top+r.h(),V4UiTheme.color(MapUiPalette.Role.PANEL));
-            g.renderOutline(left,top,cardWidth,r.h(),V4UiTheme.color(MapUiPalette.Role.BORDER));
+            V5MapChrome.surface(g,r,chrome);
             if(r.h()==16){
                 int hovered=-1;
                 for(int i=0;i<amounts.length;i++){
@@ -164,5 +189,5 @@ final class V4MapBookScreen extends Screen {
         if(l.page().contains(mouseX,mouseY)&&annotations.hit(mouseX,mouseY)!=null)g.renderTooltip(font,Component.translatable("cartograph_v4.book.edit_hint"),mouseX,mouseY);
         for(var widget:renderables)widget.render(g,mouseX,mouseY,partialTick);
     }
-    @Override public void removed(){CartographV4Dev.clearMapViewport();super.removed();}
+    @Override public void removed(){annotations.clearHits();CartographV4Dev.clearMapViewport();super.removed();}
 }

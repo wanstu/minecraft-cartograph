@@ -385,5 +385,11 @@
   "cartograph_v4.quality.benchmark_recommend": "推荐：%s（P90 ≤ 12ms）",
   "cartograph_v4.quality.benchmark_slow": "建议：%s（未达到 12ms 目标）",
   "cartograph_v4.quality.benchmark_choose": "采用推荐",
-  "cartograph_v4.quality.benchmark_draft": "仅修改草稿；保存后生效"
+  "cartograph_v4.quality.benchmark_draft": "仅修改草稿；保存后生效",
+  "cartograph_v4.book.index": "地图册索引",
+  "cartograph_v4.book.index_hint": "已解锁 %s / %s 页 · 按地理位置排列",
+  "cartograph_v4.book.index_detail": "第 %s 页 · 偏移 (%s, %s) · 测绘 %s/64 · 彩色 %s/64",
+  "cartograph_v4.book.index_locked": "第 %s 页尚未解锁，请扩充地图册",
+  "cartograph_v4.book.invalid_held": "地图册已更换或不可用，请重新打开",
+  "cartograph_v4.book.index_open": "点击页码打开地图册索引 (I)"
 }

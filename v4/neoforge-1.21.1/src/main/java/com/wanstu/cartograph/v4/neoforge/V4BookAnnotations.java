@@ -19,6 +19,7 @@ final class V4BookAnnotations {
     }
     private record Label(String name,int x,int y,int color){}
     private final Map<Rect,UUID> hitMarkers=new LinkedHashMap<>();
+    void clearHits(){hitMarkers.clear();}
     UUID hit(double x,double y){
         for(var e:hitMarkers.entrySet()){var r=e.getKey();if(x>=r.x()&&x<r.x()+r.w()&&y>=r.y()&&y<r.y()+r.h())return e.getValue();}
         return null;

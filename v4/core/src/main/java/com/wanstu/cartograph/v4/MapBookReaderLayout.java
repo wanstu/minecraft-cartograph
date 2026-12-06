@@ -4,6 +4,12 @@ package com.wanstu.cartograph.v4;
 public record MapBookReaderLayout(MapHudLayout.Rect page,MapHudLayout.Rect resources,
     MapHudLayout.Rect previous,MapHudLayout.Rect next,MapHudLayout.Rect settings,
     MapHudLayout.Rect progress,int pageTextY,int coverageY,int headerHeight,int footerTop) {
+    public MapHudLayout.Rect index(int width,int height){
+        return height>=100&&width>=100?new MapHudLayout.Rect(width/2-40,height-25,80,20):new MapHudLayout.Rect(0,0,0,0);
+    }
+    public MapHudLayout.Rect close(int width,int height){
+        return width>=160&&height>=100?new MapHudLayout.Rect(width-28,5,22,22):new MapHudLayout.Rect(0,0,0,0);
+    }
     public static MapBookReaderLayout of(int w,int h,boolean owner){
         if(w<1||h<1)throw new IllegalArgumentException("Viewport");
         int baseHeader=owner&&w<330&&h>=128?56:32;

@@ -385,5 +385,11 @@
   "cartograph_v4.quality.benchmark_recommend": "Recommended: %s (P90 ≤ 12 ms)",
   "cartograph_v4.quality.benchmark_slow": "Suggested: %s (12 ms target not met)",
   "cartograph_v4.quality.benchmark_choose": "Use recommendation",
-  "cartograph_v4.quality.benchmark_draft": "Draft only; save to apply"
+  "cartograph_v4.quality.benchmark_draft": "Draft only; save to apply",
+  "cartograph_v4.book.index": "Atlas index",
+  "cartograph_v4.book.index_hint": "%s / %s pages unlocked · geographic order",
+  "cartograph_v4.book.index_detail": "Page %s · offset (%s, %s) · surveyed %s/64 · colored %s/64",
+  "cartograph_v4.book.index_locked": "Page %s locked; expand the atlas to unlock",
+  "cartograph_v4.book.invalid_held": "Atlas changed or unavailable; reopen the atlas",
+  "cartograph_v4.book.index_open": "Click page number to open the index (I)"
 }
