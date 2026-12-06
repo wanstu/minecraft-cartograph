@@ -45,6 +45,8 @@ final class V4MapScreen extends Screen {
     private record DrawnMarker(Marker marker,int x,int y,int radius){}
     private final List<DrawnMarker> drawnMarkers=new ArrayList<>();
     private final MapLabelLayout labelLayout=new MapLabelLayout();
+    private final V5RegionFillLayer regionFill=new V5RegionFillLayer();
+    private final MapCameraTransition cameraTransition=new MapCameraTransition();
     private final MapAnnotationMotion annotationMotion=new MapAnnotationMotion();
     private double annotationLift;
     private record TextLabel(String text,int x,int y,int color,int priority,int anchorX,int anchorY,boolean spatial){
@@ -72,7 +74,7 @@ final class V4MapScreen extends Screen {
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
     }
-    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();orbit.cancel();layerPanel.release();viewPanel.release();displayPanel.release();contextMenu.close();contextMenu.release();toolMenuOpen=false;hud=null;}
+    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();orbit.cancel();layerPanel.release();viewPanel.release();displayPanel.release();cameraTransition.cancel();contextMenu.close();contextMenu.release();toolMenuOpen=false;hud=null;}
     @Override public boolean isPauseScreen(){return false;}
     private MapHudLayout hud(){
         var ui=ui();
@@ -85,12 +87,15 @@ final class V4MapScreen extends Screen {
         return Math.max(3.0/1024,zoomLimit.get(camera,Math.max(1,width),Math.max(1,height),minY,maxY,camera.elevationDegrees()==90?384:64));
     }
     private void setCamera(MapCamera c){
+        cameraTransition.cancel();applyCamera(c);
+    }
+    private void applyCamera(MapCamera c){
         camera=new MapCamera(clamp(c.x()),c.y(),clamp(c.z()),c.pixelsPerBlock(),c.yawDegrees(),c.elevationDegrees());
         session.camera=camera;
     }
     private void updatePlan(){
         double scale=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()));
-        if(scale!=camera.pixelsPerBlock())setCamera(new MapCamera(camera.x(),camera.y(),camera.z(),scale,camera.yawDegrees(),camera.elevationDegrees()));
+        if(scale!=camera.pixelsPerBlock())applyCamera(new MapCamera(camera.x(),camera.y(),camera.z(),scale,camera.yawDegrees(),camera.elevationDegrees()));
         if(plan==null||!camera.equals(lastCamera)||width!=lastWidth||height!=lastHeight){
             projection=new MapProjection(camera);
             double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
@@ -110,12 +115,17 @@ final class V4MapScreen extends Screen {
     @Override public void removed(){gesture.cancel();orbit.cancel();cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
     private void renderMap(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         long frameStarted=frameTiming==null?0:System.nanoTime();
+        if(cameraTransition.active()){
+            if(session.display.cameraAnimations())applyCamera(cameraTransition.sample(System.nanoTime()));
+            else setCamera(cameraTransition.destination(camera));
+        }
         updatePlan();long mapStarted=System.nanoTime();session.prepare(plan.keys());
         long prepared=frameTiming==null?0:System.nanoTime();
         session.draw(graphics,plan.keys(),camera,projection,width,height,hud());
         long drawn=System.nanoTime();
         session.recordWork(drawn-mapStarted);
         annotationLift=annotationMotion.update(session.display.annotationMode(),camera.elevationDegrees(),session.display.annotationAnimations(),selectingRegion,System.nanoTime());
+        drawRegionFill(graphics);
         labelLayout.begin(hud());pendingLabels.clear();
         // These passes only enqueue GUI rectangles and atlas icons. Preserve
         // rectangle order (including overlapping regions), then submit icons.
@@ -210,9 +220,9 @@ final class V4MapScreen extends Screen {
         if(toolMenuOpen)setToolMenu(false);
     }
     private void applyView(Choice choice){
-        var next=MapViewOptions.apply(new MapViewOptions.Selection(session.style,camera),choice,selectingRegion);
+        var next=MapViewOptions.apply(new MapViewOptions.Selection(session.style,cameraTransition.destination(camera)),choice,selectingRegion);
         session.style=next.style();
-        if(!camera.equals(next.camera())){orbit.cancel();rotateAtCenter(next.camera().yawDegrees(),next.camera().elevationDegrees());}
+        if(choice.style()==null&&!cameraTransition.destination(camera).equals(next.camera())){orbit.cancel();rotateAtCenter(next.camera().yawDegrees(),next.camera().elevationDegrees());}
     }
     private MapCamera.World centerPivot(){
         var hit=session.pick(camera,0,0);
@@ -220,7 +230,7 @@ final class V4MapScreen extends Screen {
     }
     private void rotateAtCenter(double yaw,double elevation){
         if(selectingRegion&&elevation!=90)return;
-        setCamera(camera.orbitAt(yaw,elevation,centerPivot()));
+        applyCamera(cameraTransition.begin(camera,yaw,elevation,centerPivot(),System.nanoTime(),session.display.cameraAnimations()&&!selectingRegion));
     }
     private void centerPlayer(){
         if(minecraft!=null&&minecraft.player!=null)setCamera(new MapCamera(minecraft.player.getX(),minecraft.player.getY(),minecraft.player.getZ(),camera.pixelsPerBlock(),camera.yawDegrees(),camera.elevationDegrees()));
@@ -528,6 +538,20 @@ final class V4MapScreen extends Screen {
         var w=camera.atHeight(mx-width/2.0,my-height/2.0,camera.y());
         return new int[]{(int)Math.floor(clamp(w.x())),(int)Math.floor(clamp(w.z()))};
     }
+    private void drawRegionFill(GuiGraphics g){
+        if(camera.elevationDegrees()!=90||session.display.annotationMode()==MapAnnotationMotion.Mode.SIMPLE)return;
+        var snapshot=session.layers.visible(Layer.REGION_BORDERS)?session.regions.snapshot:null;
+        RegionPolygon draft=null;
+        if(selectingRegion&&regionDraft.size()>=3){
+            try{
+                var points=new ArrayList<>(regionDraft.points());
+                if(dragRegionVertex>=0&&dragRegionPreview!=null)points.set(dragRegionVertex,dragRegionPreview);
+                draft=new RegionPolygon(points);
+            }catch(IllegalArgumentException ignored){/* invalid drafts retain editable outline */}
+        }
+        if(snapshot!=null||draft!=null)regionFill.draw(g,snapshot,camera,projection,width,height,
+            selectingRegion&&redrawOriginal!=null?redrawOriginal.id():null,draft,redrawColor==null?0xffcc55:redrawColor,annotationLift);
+    }
     private void drawRegions(GuiGraphics g,int mx,int my){
         boolean raised=camera.elevationDegrees()!=90;
         var snapshot=session.regions.snapshot;
@@ -651,6 +675,7 @@ final class V4MapScreen extends Screen {
         if(hud().blocks(ux,uy))return true;
         if(toolMenuOpen){setToolMenu(false);return true;}
         if(button==0){
+            cameraTransition.cancel();
             if(selectingRegion&&!hasControlDown()){
                 selectedRegionVertex=regionVertexAt(mx,my);
                 if(selectedRegionVertex>=0){dragRegionVertex=selectedRegionVertex;dragRegionPreview=regionDraft.points().get(selectedRegionVertex);return true;}
@@ -672,6 +697,7 @@ final class V4MapScreen extends Screen {
                 if(result==RegionDraft.Result.ADDED)selectedRegionVertex=insertion;
             }else addRegionPoint(end[0],end[1]);return true;
         }
+        cameraTransition.cancel();
         Marker marker=null;
         if(session.markers.snapshot!=null&&!session.markers.busy()&&camera.equals(lastCamera)&&width==lastWidth&&height==lastHeight)
             for(var d:drawnMarkers)if(Math.abs(d.x-mx)<=d.radius&&Math.abs(d.y-my)<=d.radius){marker=d.marker;break;}
@@ -751,6 +777,7 @@ final class V4MapScreen extends Screen {
         double ux=ui.logical(mx),uy=ui.logical(my);
         if(toolMenuOpen){if(!hud().blocks(ux,uy))setToolMenu(false);return true;}
         if(contextMenu.scroll(vertical,ui.width(),ui.height())||displayPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||viewPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||layerPanel.scroll(ux,uy,vertical,ui.width(),ui.height())||hud().blocks(ux,uy)||draftBlocks(ux,uy))return true;
+        cameraTransition.cancel();
         double next=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()*Math.pow(1.25,vertical)));
         var hit=session.pick(camera,mx-width/2.0,my-height/2.0);
         var anchor=hit==null?camera.atHeight(mx-width/2.0,my-height/2.0,camera.y()):hit.world();
@@ -783,7 +810,7 @@ final class V4MapScreen extends Screen {
         if(key==GLFW.GLFW_KEY_M){onClose();return true;}
         if(key>=GLFW.GLFW_KEY_1&&key<=GLFW.GLFW_KEY_5){applyView(MapViewOptions.styleAt(key-GLFW.GLFW_KEY_1));return true;}
         if(key==GLFW.GLFW_KEY_R){orbit.cancel();centerPlayer();return true;}
-        if(key==GLFW.GLFW_KEY_T){applyView(MapViewOptions.nextTilt(camera));return true;}
+        if(key==GLFW.GLFW_KEY_T){applyView(MapViewOptions.nextTilt(cameraTransition.destination(camera)));return true;}
         if(key==GLFW.GLFW_KEY_Q||key==GLFW.GLFW_KEY_E){applyView(key==GLFW.GLFW_KEY_Q?Choice.ROTATE_LEFT:Choice.ROTATE_RIGHT);return true;}
         if(key==GLFW.GLFW_KEY_N){rotateAtCenter(0,90);return true;}
         return super.keyPressed(key,scan,modifiers);

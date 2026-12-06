@@ -13,7 +13,7 @@ final class V4DisplayPanel {
     private double x=34,y=38;
     private int first;
     private boolean themeError;
-    private static final int HEADER=22,ROW=24,COUNT=8;
+    private static final int HEADER=22,ROW=24,COUNT=9;
     V4DisplayPanel(MapDisplaySettings state){this.state=state;}
     boolean isOpen(){return open;}
     void toggle(MapHudLayout hud){
@@ -36,8 +36,8 @@ final class V4DisplayPanel {
         var r=layout(width,height);
         V5MapChrome.popup(g,font,r,HEADER,tr("title"),mx,my);
         if(r.h()<HEADER||r.w()<120)return;
-        String[] names={tr("ui"),tr("labels"),tr("markers"),tr("follow"),tr("theme"),tr("annotation"),tr("animation"),tr("reset")};
-        String[] values={factor(state.ui()),factor(state.labels()),factor(state.markers()),tr(state.followZoom()?"on":"off"),tr("theme."+V4UiTheme.current().name().toLowerCase(Locale.ROOT)),tr("annotation."+state.annotationMode().name().toLowerCase(Locale.ROOT)),tr(state.annotationAnimations()?"on":"off"),""};
+        String[] names={tr("ui"),tr("labels"),tr("markers"),tr("follow"),tr("theme"),tr("annotation"),tr("animation"),tr("camera_animation"),tr("reset")};
+        String[] values={factor(state.ui()),factor(state.labels()),factor(state.markers()),tr(state.followZoom()?"on":"off"),tr("theme."+V4UiTheme.current().name().toLowerCase(Locale.ROOT)),tr("annotation."+state.annotationMode().name().toLowerCase(Locale.ROOT)),tr(state.annotationAnimations()?"on":"off"),tr(state.cameraAnimations()?"on":"off"),""};
         for(int slot=0;slot<visibleRows(r.h());slot++){
             int i=first+slot;
             int top=r.y()+HEADER+slot*ROW,right=r.x()+r.w();
@@ -49,7 +49,7 @@ final class V4DisplayPanel {
                 g.drawCenteredString(font,"−",right-98,top+4,V5MapChrome.color(MapUiPalette.Role.TEXT));
                 g.drawCenteredString(font,"+",right-11,top+4,V5MapChrome.color(MapUiPalette.Role.TEXT));
                 if(i==0&&effective<state.ui())g.drawString(font,tr("fit",factor(effective)),r.x()+6,top+14,V5MapChrome.color(MapUiPalette.Role.MUTED),false);
-            }else if(i>=3&&i<=6)g.drawCenteredString(font,font.plainSubstrByWidth(i==4&&themeError?tr("theme_failed"):values[i],Math.max(1,65)),right-36,top+6,V5MapChrome.color(i==4&&themeError?MapUiPalette.Role.ERROR:MapUiPalette.Role.ACCENT));
+            }else if(i>=3&&i<=7)g.drawCenteredString(font,font.plainSubstrByWidth(i==4&&themeError?tr("theme_failed"):values[i],Math.max(1,65)),right-36,top+6,V5MapChrome.color(i==4&&themeError?MapUiPalette.Role.ERROR:MapUiPalette.Role.ACCENT));
         }
     }
     boolean contains(double mx,double my,int width,int height){return open&&layout(width,height).contains(mx,my);}
@@ -71,7 +71,8 @@ final class V4DisplayPanel {
         else if(row==4)themeError=!V4UiTheme.cycle();
         else if(row==5){var modes=MapAnnotationMotion.Mode.values();state.annotationMode(modes[(state.annotationMode().ordinal()+1)%modes.length]);}
         else if(row==6)state.annotationAnimations(!state.annotationAnimations());
-        else if(row==7)state.reset();
+        else if(row==7)state.cameraAnimations(!state.cameraAnimations());
+        else if(row==8)state.reset();
         return true;
     }
     boolean scroll(double mx,double my,double vertical,int width,int height){

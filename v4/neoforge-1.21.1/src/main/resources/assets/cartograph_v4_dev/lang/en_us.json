@@ -328,5 +328,6 @@
   "cartograph_v4.display.annotation.flat": "Flat",
   "cartograph_v4.display.annotation.floating": "Floating",
   "cartograph_v4.display.annotation.simple": "Simple",
-  "cartograph_v4.display.animation": "Annotation motion"
+  "cartograph_v4.display.animation": "Annotation motion",
+  "cartograph_v4.display.camera_animation": "Camera motion"
 }

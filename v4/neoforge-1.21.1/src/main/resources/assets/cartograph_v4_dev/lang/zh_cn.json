@@ -328,5 +328,6 @@
   "cartograph_v4.display.annotation.flat": "贴地",
   "cartograph_v4.display.annotation.floating": "悬浮",
   "cartograph_v4.display.annotation.simple": "简洁",
-  "cartograph_v4.display.animation": "标注动画"
+  "cartograph_v4.display.animation": "标注动画",
+  "cartograph_v4.display.camera_animation": "相机动画"
 }
