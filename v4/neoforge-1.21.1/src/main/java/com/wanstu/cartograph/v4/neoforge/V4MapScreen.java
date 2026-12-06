@@ -34,6 +34,9 @@ final class V4MapScreen extends Screen {
     private MapCamera camera,lastCamera;
     private MapProjection projection;
     private MapViewport.Plan plan;
+    private MapQualityBenchmark qualityBenchmark;
+    private MapCamera benchmarkCamera;
+    private int benchmarkWidth,benchmarkHeight,benchmarkExact=-1,benchmarkFallback=-1;
     private final MapProjection.MinimumScaleCache zoomLimit=new MapProjection.MinimumScaleCache();
     private int lastWidth,lastHeight;
     private MapRayPicker.Hit picked,hoverHit;
@@ -113,15 +116,36 @@ final class V4MapScreen extends Screen {
         renderMap(graphics,mouseX,mouseY,partialTick);
     }
     @Override public void removed(){gesture.cancel();orbit.cancel();cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
+    MapQualityBenchmark startQualityBenchmark(MapRenderQuality quality){
+        updatePlan();
+        cameraTransition.cancel();
+        qualityBenchmark=new MapQualityBenchmark(quality,plan.lod(),System.nanoTime());
+        benchmarkCamera=camera;benchmarkWidth=width;benchmarkHeight=height;
+        benchmarkExact=benchmarkFallback=-1;
+        return qualityBenchmark;
+    }
+    void endQualityBenchmark(){
+        if(qualityBenchmark!=null)qualityBenchmark.abort("cancelled");
+        qualityBenchmark=null;benchmarkCamera=null;
+    }
     private void renderMap(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         long frameStarted=frameTiming==null?0:System.nanoTime();
         if(cameraTransition.active()){
             if(session.display.cameraAnimations())applyCamera(cameraTransition.sample(System.nanoTime()));
             else setCamera(cameraTransition.destination(camera));
         }
-        updatePlan();long mapStarted=System.nanoTime();session.prepare(plan.keys());
+        updatePlan();
+        var benchmark=qualityBenchmark;
+        if(benchmark!=null&&benchmark.running()){
+            benchmark.checkTime(System.nanoTime());
+            if(!camera.equals(benchmarkCamera)||width!=benchmarkWidth||height!=benchmarkHeight||plan.lod()!=benchmark.lod())benchmark.abort("changed");
+        }
+        boolean testing=benchmark!=null&&benchmark.running();
+        long mapStarted=System.nanoTime();session.prepare(plan.keys());
         long prepared=frameTiming==null?0:System.nanoTime();
-        session.resolution.draw(graphics,session.display.quality().percent(plan.lod()),()->session.draw(graphics,plan.keys(),camera,projection,width,height,hud()));
+        if(testing&&benchmark.measuring())org.lwjgl.opengl.GL11.glFinish();
+        long benchmarkStarted=testing?System.nanoTime():0;
+        session.resolution.draw(graphics,testing?benchmark.percent():session.display.quality().percent(plan.lod()),()->session.draw(graphics,plan.keys(),camera,projection,width,height,hud()));
         long drawn=System.nanoTime();
         session.recordWork(drawn-mapStarted);
         annotationLift=annotationMotion.update(session.display.annotationMode(),camera.elevationDegrees(),session.display.annotationAnimations(),selectingRegion,System.nanoTime());
@@ -134,6 +158,15 @@ final class V4MapScreen extends Screen {
         long symbolsDone=frameTiming==null?0:System.nanoTime();
         drawMapLabels(graphics);
         session.drawContourLabels(graphics,camera,projection,width,height,hud(),labelLayout);
+        if(testing){
+            graphics.flush();
+            if(benchmark.measuring())org.lwjgl.opengl.GL11.glFinish();
+            long now=System.nanoTime();
+            int exact=session.exactPages(),fallback=session.fallbackPages();
+            boolean ready=exact+fallback>0&&exact==benchmarkExact&&fallback==benchmarkFallback;
+            benchmarkExact=exact;benchmarkFallback=fallback;
+            benchmark.frame(now-benchmarkStarted,ready,session.resolution.applied(),now);
+        }
         long labelsDone=frameTiming==null?0:System.nanoTime();
         var ui=ui();int mx=(int)Math.floor(ui.logical(mouseX)),my=(int)Math.floor(ui.logical(mouseY));
         graphics.flush();graphics.pose().pushPose();

@@ -370,5 +370,20 @@
   "cartograph_v4.editor.quality_precision_128": "128 格精度 · 分辨率 (%)",
   "cartograph_v4.editor.quality_precision_256": "256 格精度 · 分辨率 (%)",
   "cartograph_v4.editor.quality_precision_512": "512 格精度 · 分辨率 (%)",
-  "cartograph_v4.editor.quality_precision_1024": "1024 格精度 · 分辨率 (%)"
+  "cartograph_v4.editor.quality_precision_1024": "1024 格精度 · 分辨率 (%)",
+  "cartograph_v4.quality.benchmark": "自动性能检测",
+  "cartograph_v4.quality.benchmark_results": "检测结果",
+  "cartograph_v4.quality.benchmark_first": "请先执行性能检测",
+  "cartograph_v4.quality.benchmark_timeout": "检测超时：地图尚未稳定或渲染过慢",
+  "cartograph_v4.quality.benchmark_fallback": "渲染分辨率未生效，无法可靠比较",
+  "cartograph_v4.quality.benchmark_changed": "地图视角或窗口变化，请重新检测",
+  "cartograph_v4.quality.benchmark_cancelled": "已取消检测",
+  "cartograph_v4.quality.benchmark_progress": "检测 %s%% · %s 格精度 · Esc 取消",
+  "cartograph_v4.quality.benchmark_done": "检测完成，点击检测结果",
+  "cartograph_v4.quality.benchmark_scope": "当前 %s 格精度 · 中位数 / P90（ms）",
+  "cartograph_v4.quality.benchmark_row": "%s %s%% · %s / %s",
+  "cartograph_v4.quality.benchmark_recommend": "推荐：%s（P90 ≤ 12ms）",
+  "cartograph_v4.quality.benchmark_slow": "建议：%s（未达到 12ms 目标）",
+  "cartograph_v4.quality.benchmark_choose": "采用推荐",
+  "cartograph_v4.quality.benchmark_draft": "仅修改草稿；保存后生效"
 }

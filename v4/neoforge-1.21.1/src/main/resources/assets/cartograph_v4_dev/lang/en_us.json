@@ -370,5 +370,20 @@
   "cartograph_v4.editor.quality_precision_128": "128-block precision (%)",
   "cartograph_v4.editor.quality_precision_256": "256-block precision (%)",
   "cartograph_v4.editor.quality_precision_512": "512-block precision (%)",
-  "cartograph_v4.editor.quality_precision_1024": "1024-block precision (%)"
+  "cartograph_v4.editor.quality_precision_1024": "1024-block precision (%)",
+  "cartograph_v4.quality.benchmark": "Auto performance test",
+  "cartograph_v4.quality.benchmark_results": "Test results",
+  "cartograph_v4.quality.benchmark_first": "Run performance test first",
+  "cartograph_v4.quality.benchmark_timeout": "Timed out: terrain unstable or too slow",
+  "cartograph_v4.quality.benchmark_fallback": "Resolution fallback; comparison unavailable",
+  "cartograph_v4.quality.benchmark_changed": "View or window changed; retry",
+  "cartograph_v4.quality.benchmark_cancelled": "Test cancelled",
+  "cartograph_v4.quality.benchmark_progress": "Testing %s%% · %s-block precision · Esc cancels",
+  "cartograph_v4.quality.benchmark_done": "Test complete; open results",
+  "cartograph_v4.quality.benchmark_scope": "Current %s-block precision · median / P90 (ms)",
+  "cartograph_v4.quality.benchmark_row": "%s %s%% · %s / %s",
+  "cartograph_v4.quality.benchmark_recommend": "Recommended: %s (P90 ≤ 12 ms)",
+  "cartograph_v4.quality.benchmark_slow": "Suggested: %s (12 ms target not met)",
+  "cartograph_v4.quality.benchmark_choose": "Use recommendation",
+  "cartograph_v4.quality.benchmark_draft": "Draft only; save to apply"
 }

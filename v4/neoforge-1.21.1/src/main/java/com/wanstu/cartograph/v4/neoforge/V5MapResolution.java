@@ -14,18 +14,19 @@ import org.slf4j.LoggerFactory;
  * geographic plan, and CPU hit tests remain untouched. HUD stays native. */
 final class V5MapResolution implements AutoCloseable {
     private TextureTarget target;
-    private boolean failed;
+    private boolean failed,applied;
     private int renderedWidth,renderedHeight;
     void draw(GuiGraphics g,int percent,Runnable terrain){
         Minecraft mc=Minecraft.getInstance();
         RenderTarget main=mc.getMainRenderTarget();
         g.flush();
+        applied=percent==100;
         renderedWidth=main.viewWidth;renderedHeight=main.viewHeight;
         // Don't redirect foreign framebuffers (e.g. another mod's compositor).
         if(GlStateManager.getBoundFramebuffer()!=main.frameBufferId){terrain.run();return;}
         if(percent==100||failed){close();main.bindWrite(true);terrain.run();return;}
         var size=MapRenderQuality.target(main.viewWidth,main.viewHeight,percent,RenderSystem.maxSupportedTextureSize());
-        if(size.width()==main.viewWidth&&size.height()==main.viewHeight){close();main.bindWrite(true);terrain.run();return;}
+        if(size.width()==main.viewWidth&&size.height()==main.viewHeight){applied=true;close();main.bindWrite(true);terrain.run();return;}
         try{
             if(target==null||target.width!=size.width()||target.height!=size.height()){
                 close();
@@ -47,12 +48,13 @@ final class V5MapResolution implements AutoCloseable {
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,main.frameBufferId);
             GlStateManager._glBlitFrameBuffer(0,0,target.viewWidth,target.viewHeight,0,0,main.viewWidth,main.viewHeight,
                 GL30.GL_COLOR_BUFFER_BIT,GL30.GL_LINEAR);
-            renderedWidth=target.viewWidth;renderedHeight=target.viewHeight;
+            applied=true;renderedWidth=target.viewWidth;renderedHeight=target.viewHeight;
         }finally{
             main.bindWrite(true);
             RenderSystem.depthMask(true);RenderSystem.clear(GL30.GL_DEPTH_BUFFER_BIT,Minecraft.ON_OSX);
         }
     }
+    boolean applied(){return applied;}
     String status(){return renderedWidth+" × "+renderedHeight+(failed?" (native fallback)":"");}
     @Override public void close(){
         if(target==null)return;
