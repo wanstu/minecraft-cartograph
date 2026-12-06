@@ -118,6 +118,7 @@ public final class CartographV4Client {
             boolean visible=mc.screen instanceof V4MapScreen||mc.screen instanceof V4MapBookScreen;
             if(mapVisible&&!visible){session.pages.suspend();CartographV4Dev.clearMapViewport();}
             mapVisible=visible;
+            if(!(mc.screen instanceof V4MapScreen)&&!(mc.screen instanceof V4ScaledScreen))session.resolution.close();
             // Pending durable annotation receipts must still be acknowledged
             // when the map or editor is closed.
             if(session.markers.busy())session.markers.tick();

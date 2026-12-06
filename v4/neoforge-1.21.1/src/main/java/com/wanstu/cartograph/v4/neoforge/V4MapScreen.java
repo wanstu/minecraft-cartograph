@@ -69,7 +69,7 @@ final class V4MapScreen extends Screen {
     private V4RegionEditor redrawReturn;
     V4MapScreen(V4MapSession session,double x,double z){
         super(Component.literal("Cartograph V4"));this.session=session;
-        cursorProbe=new MapCursorProbe(session.io.presentationChanges(session.dimension),key->session.io.cursorPage(session.dimension,key));layerPanel=new V4LayerPanel(session.layers,()->session.markers.snapshot);displayPanel=new V4DisplayPanel(session.display);
+        cursorProbe=new MapCursorProbe(session.io.presentationChanges(session.dimension),key->session.io.cursorPage(session.dimension,key));layerPanel=new V4LayerPanel(session.layers,()->session.markers.snapshot);displayPanel=new V4DisplayPanel(session.display,()->minecraft.setScreen(new V5QualityScreen(this,session)));
         var player=net.minecraft.client.Minecraft.getInstance().player;
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
@@ -121,7 +121,7 @@ final class V4MapScreen extends Screen {
         }
         updatePlan();long mapStarted=System.nanoTime();session.prepare(plan.keys());
         long prepared=frameTiming==null?0:System.nanoTime();
-        session.draw(graphics,plan.keys(),camera,projection,width,height,hud());
+        session.resolution.draw(graphics,session.display.quality().percent(plan.lod()),()->session.draw(graphics,plan.keys(),camera,projection,width,height,hud()));
         long drawn=System.nanoTime();
         session.recordWork(drawn-mapStarted);
         annotationLift=annotationMotion.update(session.display.annotationMode(),camera.elevationDegrees(),session.display.annotationAnimations(),selectingRegion,System.nanoTime());

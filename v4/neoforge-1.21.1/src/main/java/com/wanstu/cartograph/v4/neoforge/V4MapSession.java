@@ -20,6 +20,7 @@ final class V4MapSession implements AutoCloseable {
     final StructureView structureView;
     final MapLayers layers=new MapLayers();
     final MapDisplaySettings display=new MapDisplaySettings();
+    final V5MapResolution resolution=new V5MapResolution();
     final V4IconAtlas icons=new V4IconAtlas();
     final MapPresentationClient pages;
     MapRaster.Style style=MapRaster.Style.SATELLITE_MODERN;
@@ -64,7 +65,7 @@ final class V4MapSession implements AutoCloseable {
     private final MapWorkBudget workBudget=new MapWorkBudget();
     private boolean previousPrefetch;
     void recordWork(long nanos){workBudget.sample(nanos);}
-    String pressureStatus(){return "Budget "+workBudget.pressure()+" | planes "+planes.size()+" | slots "+slots.size();}
+    String pressureStatus(){return "Budget "+workBudget.pressure()+" | planes "+planes.size()+" | slots "+slots.size()+" | "+resolution.status();}
     private List<Key> previousVisible;
     private List<Key> requested=List.of(),uploadOrder=List.of();
     private long uploads,publicationRevision;
@@ -666,7 +667,7 @@ final class V4MapSession implements AutoCloseable {
     int quads(){return quads;}
     long uploads(){return uploads;}
     @Override public void close(){
-        icons.close();clearSeams();
+        resolution.close();icons.close();clearSeams();
         if(contours!=null){contours.close();contours=null;}
         contourDependencies=List.of();contourInputs=List.of();
         if(shores!=null){shores.close();shores=null;}
