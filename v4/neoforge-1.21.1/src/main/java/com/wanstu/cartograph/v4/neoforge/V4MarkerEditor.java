@@ -22,7 +22,7 @@ final class V4MarkerEditor extends V4AnnotationPanel {
     private long receipt;
     private String error;
     V4MarkerEditor(V4MapScreen parent,V4MapSession session,Marker original,int x,int y,int z,boolean approximate){
-        super(parent,label(original==null?"new_marker":"edit_marker"),5);this.session=session;this.original=original;
+        super(parent,label(original==null?"new_marker":"edit_marker"),original==null?5:6);this.session=session;this.original=original;
         id=original==null?UUID.randomUUID():original.id();
         initialX=x;initialY=y;initialZ=z;this.approximate=approximate;
         category=original==null?Category.GENERAL:original.category();
@@ -52,6 +52,7 @@ final class V4MarkerEditor extends V4AnnotationPanel {
         button(3,0,2,iconLabel(),b->minecraft.setScreen(new V5MarkerIconPicker(this,session,icon,color,name.getValue(),value->icon=value)));
         button(3,1,2,colorLabel(),b->minecraft.setScreen(new V5ColorPicker(this,()->session.display,color,value->color=value)));
         button(4,0,1,categoryLabel(),this::selectCategory);
+        if(original!=null)button(5,0,1,Component.translatable("cartograph_v4.teleport.title"),b->((V4MapScreen)parent).openTeleport(this,original.x(),original.y(),original.z(),com.wanstu.cartograph.v4.MapTeleport.Mode.EXACT));
         int count=original==null?2:3;
         button(-1,0,count,label("save"),b->save());
         button(-1,1,count,label("cancel"),b->onClose());

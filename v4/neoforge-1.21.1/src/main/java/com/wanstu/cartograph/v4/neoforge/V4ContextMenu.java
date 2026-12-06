@@ -20,9 +20,9 @@ final class V4ContextMenu {
     private boolean captured;
     boolean isOpen(){return target!=null;}
     void close(){target=null;actions=List.of();}
-    void open(int x,int y,Target target,boolean markersReady,boolean regionsReady,boolean regionEditable){
+    void open(int x,int y,Target target,boolean markersReady,boolean regionsReady,boolean regionEditable,boolean teleport){
         close();this.x=x;this.y=y;first=0;
-        actions=MapContextLayout.actions(target.marker()!=null,target.hit()!=null,markersReady,regionsReady,target.region()!=null,regionEditable);
+        actions=MapContextLayout.actions(target.marker()!=null,target.hit()!=null,markersReady,regionsReady,target.region()!=null,regionEditable,teleport);
         if(!actions.isEmpty())this.target=target;
     }
     private MapContextLayout.Menu layout(int width,int height){

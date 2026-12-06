@@ -329,5 +329,22 @@
   "cartograph_v4.display.annotation.floating": "悬浮",
   "cartograph_v4.display.annotation.simple": "简洁",
   "cartograph_v4.display.animation": "标注动画",
-  "cartograph_v4.display.camera_animation": "相机动画"
+  "cartograph_v4.display.camera_animation": "相机动画",
+  "cartograph_v4.context.teleport": "传送到此处",
+  "cartograph_v4.hud.teleport": "坐标传送",
+  "cartograph_v4.teleport.title": "确认传送",
+  "cartograph_v4.teleport.surface": "地表安全落点（自动 Y）",
+  "cartograph_v4.teleport.exact": "指定 XYZ 安全落点",
+  "cartograph_v4.teleport.confirm": "确认传送",
+  "cartograph_v4.teleport.hint": "仅当前维度、已加载区块",
+  "cartograph_v4.teleport.pending": "服务端正在校验",
+  "cartograph_v4.teleport.invalid": "请输入有效的整数坐标",
+  "cartograph_v4.teleport.success": "传送成功",
+  "cartograph_v4.teleport.unavailable": "当前服务端不可用",
+  "cartograph_v4.teleport.forbidden": "没有传送权限",
+  "cartograph_v4.teleport.dimension_changed": "维度已改变",
+  "cartograph_v4.teleport.out_of_bounds": "目标超出世界范围",
+  "cartograph_v4.teleport.not_loaded": "目标附近区块尚未加载",
+  "cartograph_v4.teleport.unsafe": "未找到安全落点",
+  "cartograph_v4.teleport.failed": "传送失败"
 }

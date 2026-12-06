@@ -4,7 +4,7 @@ import java.util.*;
 
 /** One immutable layout for drawing, hit tests and overlay exclusion in GUI pixels. */
 public final class MapHudLayout {
-    public enum Action { LAYERS, VIEW, MARKERS, REGIONS, SETTINGS, DIAGNOSTICS, ZOOM_IN, ZOOM_OUT, CENTER, NORTH, CLOSE }
+    public enum Action { LAYERS, VIEW, MARKERS, REGIONS, SETTINGS, DIAGNOSTICS, ZOOM_IN, ZOOM_OUT, CENTER, NORTH, CLOSE, TELEPORT }
     public record Rect(int x,int y,int w,int h){
         public boolean contains(double px,double py){return px>=x&&py>=y&&px<x+w&&py<y+h;}
         public boolean intersects(Rect other){return x<other.x+other.w&&x+w>other.x&&y<other.y+other.h&&y+h>other.y;}
@@ -90,9 +90,9 @@ public final class MapHudLayout {
         // Menu occupies only its actual rows; use two columns when vertical space is limited.
         int free=Math.max(0,status.y-header.y-header.h-2*margin);
         Action[] actions={Action.LAYERS,Action.MARKERS,Action.REGIONS,Action.SETTINGS,
-            Action.DIAGNOSTICS,Action.NORTH,Action.ZOOM_IN,Action.ZOOM_OUT};
+            Action.TELEPORT,Action.DIAGNOSTICS,Action.NORTH,Action.ZOOM_IN,Action.ZOOM_OUT};
         if(menuOpen&&free>=24&&inner>=48){
-            int cols=free>=8*16?1:2;
+            int cols=free>=actions.length*16?1:2;
             int rows=(actions.length+cols-1)/cols;
             int rowH=Math.min(23,free/rows);
             int menuW=Math.min(inner,cols==1?154:252);

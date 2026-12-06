@@ -48,7 +48,7 @@ public final class MapHudLayoutTest {
         gesture.press(true,0);gesture.cancel();check(!gesture.canPan(0),"popup/resize cancels");
         for(int w:new int[]{240,320,426,640,854,1280,1920})for(int h:new int[]{180,240,360,480,720,1080})for(boolean open:new boolean[]{false,true}){
             var l=MapHudLayout.floating(new MapDisplaySettings.Ui(1,w,h),true,open);
-            check(l.controls().size()==(open?11:3),"V5 menu exposes all actions on supported sizes");
+            check(l.controls().size()==(open?12:3),"V5 menu exposes all actions on supported sizes");
             check(!l.header().intersects(l.status()),"V5 chrome disjoint");
             for(var c:l.controls()){
                 var r=c.bounds();

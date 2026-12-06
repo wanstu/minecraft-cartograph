@@ -209,6 +209,7 @@ final class V4MapScreen extends Screen {
             case VIEW->{layerPanel.close();displayPanel.close();viewPanel.toggle(hud());}
             case SETTINGS->{layerPanel.close();viewPanel.close();displayPanel.toggle(hud());}
             case MARKERS->{if(!selectingRegion)minecraft.setScreen(new V4MarkerManager(this,session));}
+            case TELEPORT->{if(!selectingRegion&&minecraft.player!=null)openTeleport(this,(int)Math.floor(camera.x()),(int)Math.floor(minecraft.player.getY()),(int)Math.floor(camera.z()),MapTeleport.Mode.SURFACE);}
             case REGIONS->{if(!selectingRegion)minecraft.setScreen(new V4RegionManager(this,session.regions));}
             case DIAGNOSTICS->diagnostics=!diagnostics;
             case ZOOM_IN->zoomCenter(1.25);
@@ -714,8 +715,14 @@ final class V4MapScreen extends Screen {
             else if(picked!=null)region=NamedRegion.select(regionSnapshot.active(),picked.world().x(),picked.world().z());
         }
         gesture.cancel();orbit.cancel();
-        contextMenu.open((int)ux,(int)uy,new V4ContextMenu.Target(marker,picked,at[0],at[1],region),session.markers.snapshot!=null&&!session.markers.busy(),regionReady,regionSnapshot!=null&&!session.regions.busy());
+        contextMenu.open((int)ux,(int)uy,new V4ContextMenu.Target(marker,picked,at[0],at[1],region),session.markers.snapshot!=null&&!session.markers.busy(),regionReady,regionSnapshot!=null&&!session.regions.busy(),canRequestTeleport());
         return true;
+    }
+    private boolean canRequestTeleport(){
+        return minecraft!=null&&minecraft.player!=null&&minecraft.getSingleplayerServer()!=null&&!minecraft.player.isSpectator();
+    }
+    void openTeleport(net.minecraft.client.gui.screens.Screen parent,int x,int y,int z,MapTeleport.Mode mode){
+        if(canRequestTeleport())minecraft.setScreen(new V5TeleportScreen(parent,this,session.dimension,x,y,z,mode));
     }
     private void applyContext(V4ContextMenu.Invocation invocation){
         var target=invocation.target();var marker=target.marker();var hit=target.hit();
@@ -735,6 +742,7 @@ final class V4MapScreen extends Screen {
         var w=marker==null?hit.world():new MapCamera.World(marker.x(),marker.y(),marker.z());
         int x=(int)Math.floor(w.x()),y=(int)Math.floor(w.y()),z=(int)Math.floor(w.z());
         switch(invocation.action()){
+            case TELEPORT->openTeleport(this,x,y,z,marker==null?MapTeleport.Mode.SURFACE:MapTeleport.Mode.EXACT);
             case ADD,EDIT->{
                 if(session.markers.snapshot!=null&&!session.markers.busy()&&(marker==null||session.markers.snapshot.active().contains(marker)))
                     minecraft.setScreen(new V4MarkerEditor(this,session,marker,x,y,z,marker==null&&(hit.lod()!=0||hit.side())));
