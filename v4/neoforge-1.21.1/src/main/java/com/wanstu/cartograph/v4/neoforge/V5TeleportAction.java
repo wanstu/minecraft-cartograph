@@ -6,47 +6,104 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import net.minecraft.nbt.CompoundTag;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
 
-/** Integrated-server action. Does not load or generate chunks, even for an operator. */
+/** Server-authoritative teleport. Saved FULL chunks may be loaded; absent chunks are never generated. */
 final class V5TeleportAction {
+    private static final Set<UUID> PENDING=ConcurrentHashMap.newKeySet();
     private V5TeleportAction(){}
+    private record Need(Chunk chunk,LevelChunk initiallyLoaded,CompletableFuture<Optional<CompoundTag>> disk){}
     static boolean allowed(ServerPlayer player){
         return player!=null&&player.isAlive()&&!player.isSpectator()&&
             (player.server.isSingleplayerOwner(player.getGameProfile())||player.hasPermissions(2));
     }
-    static CompletableFuture<Result> request(MinecraftServer server,UUID player,Request request){
-        var future=new CompletableFuture<Result>();
-        if(server==null){future.complete(Result.UNAVAILABLE);return future;}
+    static void request(ServerPlayer sender,Request request,Consumer<Result> reply){
+        MinecraftServer server=sender.server;
         server.execute(()->{
+            UUID id=sender.getUUID();
+            ServerPlayer player=server.getPlayerList().getPlayer(id);
+            if(player==null){reply.accept(Result.UNAVAILABLE);return;}
+            if(!PENDING.add(id)){reply.accept(Result.FAILED);return;}
             try{
-                var p=server.getPlayerList().getPlayer(player);
-                if(p==null||CartographV4Dev.localPresentation(server)==null){future.complete(Result.UNAVAILABLE);return;}
-                ServerLevel level=p.serverLevel();
-                var result=MapTeleport.validate(request,level.dimension().location().toString(),allowed(p),level.getMinBuildHeight(),level.getMaxBuildHeight());
-                if(result!=Result.SUCCESS){future.complete(result);return;}
-                int x=request.x(),z=request.z();
-                if(!level.getWorldBorder().isWithinBounds(new BlockPos(x,level.getMinBuildHeight(),z))){future.complete(Result.OUT_OF_BOUNDS);return;}
-                // No chunk tickets or getChunk calls. Check the complete collision
-                // footprint plus a one-block margin before inspecting any block.
-                for(int cx=Math.floorDiv(x-1,16);cx<=Math.floorDiv(x+1,16);cx++)
-                    for(int cz=Math.floorDiv(z-1,16);cz<=Math.floorDiv(z+1,16);cz++)
-                        if(level.getChunkSource().getChunkNow(cx,cz)==null){future.complete(Result.NOT_LOADED);return;}
-                var chunk=level.getChunkSource().getChunkNow(Math.floorDiv(x,16),Math.floorDiv(z,16));
-                int surface=chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x&15,z&15)+1;
-                Integer y=MapTeleport.landing(request,surface,level.getMinBuildHeight(),level.getMaxBuildHeight(),v->safe(level,p,x,v,z));
-                if(y==null){future.complete(Result.UNSAFE);return;}
-                p.teleportTo(level,x+.5,y,z+.5,p.getYRot(),p.getXRot());p.fallDistance=0;
-                future.complete(Result.SUCCESS);
-            }catch(RuntimeException e){
-                org.slf4j.LoggerFactory.getLogger("cartograph.v5.teleport").warn("Teleport failed",e);future.complete(Result.FAILED);
+                Result invalid=validate(player,request);
+                if(invalid!=Result.SUCCESS){finish(id,reply,invalid);return;}
+                ServerLevel level=player.serverLevel();
+                var needs=new ArrayList<Need>(4);
+                for(Chunk c:MapTeleport.footprint(request.x(),request.z())){
+                    LevelChunk loaded=level.getChunkSource().getChunkNow(c.x(),c.z());
+                    var disk=loaded==null?level.getChunkSource().chunkMap.read(new ChunkPos(c.x(),c.z())):null;
+                    needs.add(new Need(c,loaded,disk));
+                }
+                CompletableFuture<?>[] reads=needs.stream().filter(n->n.disk()!=null).map(Need::disk).toArray(CompletableFuture[]::new);
+                CompletableFuture.allOf(reads).whenComplete((ignored,error)->{
+                    try{server.execute(()->complete(server,id,request,needs,error,reply));}
+                    catch(RuntimeException stopped){PENDING.remove(id);}
+                });
+            }catch(RuntimeException error){
+                org.slf4j.LoggerFactory.getLogger("cartograph.v5.teleport").warn("Teleport request setup failed",error);
+                finish(id,reply,Result.FAILED);
             }
         });
-        return future;
+    }
+    private static Result validate(ServerPlayer player,Request request){
+        ServerLevel level=player.serverLevel();
+        var result=MapTeleport.validate(request,level.dimension().location().toString(),allowed(player),level.getMinBuildHeight(),level.getMaxBuildHeight());
+        if(result!=Result.SUCCESS)return result;
+        return level.getWorldBorder().isWithinBounds(new BlockPos(request.x(),level.getMinBuildHeight(),request.z()))?Result.SUCCESS:Result.OUT_OF_BOUNDS;
+    }
+    private static void complete(MinecraftServer server,UUID id,Request request,List<Need> needs,Throwable error,Consumer<Result> reply){
+        try{
+            ServerPlayer player=server.getPlayerList().getPlayer(id);
+            if(player==null){finish(id,reply,Result.UNAVAILABLE);return;}
+            Result invalid=validate(player,request);
+            if(invalid!=Result.SUCCESS){finish(id,reply,invalid);return;}
+            if(error!=null){finish(id,reply,Result.FAILED);return;}
+            ServerLevel level=player.serverLevel();
+            // Verify every unloaded chunk is already persisted at FULL status before
+            // asking vanilla's chunk manager to load it. No missing/partial chunk is generated.
+            for(Need n:needs){
+                if(level.getChunkSource().getChunkNow(n.chunk().x(),n.chunk().z())!=null)continue;
+                if(n.initiallyLoaded()!=null){finish(id,reply,Result.NOT_LOADED);return;}
+                CompoundTag saved=n.disk().join().orElse(null);
+                ChunkStatus status=saved==null?null:ChunkStatus.byName(saved.getString("Status"));
+                if(status==null||!status.isOrAfter(ChunkStatus.FULL)){finish(id,reply,Result.NOT_GENERATED);return;}
+            }
+            var loaded=new HashMap<Chunk,LevelChunk>();
+            for(Need n:needs){
+                LevelChunk chunk=level.getChunkSource().getChunkNow(n.chunk().x(),n.chunk().z());
+                if(chunk==null){
+                    var access=level.getChunkSource().getChunk(n.chunk().x(),n.chunk().z(),ChunkStatus.FULL,true);
+                    if(!(access instanceof LevelChunk full)){finish(id,reply,Result.NOT_GENERATED);return;}
+                    chunk=full;
+                }
+                loaded.put(n.chunk(),chunk);
+            }
+            var target=loaded.get(new Chunk(Math.floorDiv(request.x(),16),Math.floorDiv(request.z(),16)));
+            if(target==null){finish(id,reply,Result.NOT_LOADED);return;}
+            int localX=request.x()&15,localZ=request.z()&15;
+            int surface=Math.max(target.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,localX,localZ),
+                target.getHeight(Heightmap.Types.WORLD_SURFACE,localX,localZ))+4;
+            Integer y=MapTeleport.landing(request,surface,level.getMinBuildHeight(),level.getMaxBuildHeight(),v->safe(level,player,request.x(),v,request.z()));
+            if(y==null){finish(id,reply,Result.UNSAFE);return;}
+            player.teleportTo(level,request.x()+.5,y,request.z()+.5,player.getYRot(),player.getXRot());
+            player.fallDistance=0;
+            finish(id,reply,Result.SUCCESS);
+        }catch(RuntimeException e){
+            org.slf4j.LoggerFactory.getLogger("cartograph.v5.teleport").warn("Teleport failed",e);
+            finish(id,reply,Result.FAILED);
+        }
+    }
+    private static void finish(UUID id,Consumer<Result> reply,Result result){
+        try{reply.accept(result);}finally{PENDING.remove(id);}
     }
     private static boolean hazardous(net.minecraft.world.level.block.state.BlockState state){
         return state.is(Blocks.FIRE)||state.is(Blocks.SOUL_FIRE)||state.is(Blocks.MAGMA_BLOCK)||state.is(Blocks.CACTUS)||

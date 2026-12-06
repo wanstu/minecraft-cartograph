@@ -2,6 +2,9 @@ package com.wanstu.cartograph.v4.neoforge;
 
 import com.wanstu.cartograph.v4.*;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -32,6 +35,7 @@ public final class CartographV4Dev {
     public CartographV4Dev(IEventBus modBus,net.neoforged.fml.ModContainer container){
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,V4BookConfig.SPEC);
         MapBookRegistry.register(modBus);
+        modBus.addListener(CartographV4Dev::registerTeleportPayloads);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::starting);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::loaded);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::unloaded);
@@ -41,6 +45,19 @@ public final class CartographV4Dev {
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::tick);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::stopped);
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::profileSavedMapping);
+    }
+    private static void registerTeleportPayloads(RegisterPayloadHandlersEvent event){
+        var registrar=event.registrar("5");
+        registrar.playToServer(V5TeleportProtocol.Request.TYPE,V5TeleportProtocol.Request.CODEC,(packet,context)->
+            context.enqueueWork(()->{
+                if(context.player() instanceof ServerPlayer player){
+                    var request=new com.wanstu.cartograph.v4.MapTeleport.Request(packet.dimension(),packet.x(),packet.y(),packet.z(),packet.mode());
+                    V5TeleportAction.request(player,request,result->
+                        PacketDistributor.sendToPlayer(player,new V5TeleportProtocol.Reply(packet.requestId(),result)));
+                }
+            }));
+        registrar.playToClient(V5TeleportProtocol.Reply.TYPE,V5TeleportProtocol.Reply.CODEC,(packet,context)->
+            context.enqueueWork(()->V5TeleportClient.accept(packet)));
     }
     /** Local client access only; returned service queues all geography work off-thread. */
     private record Viewport(String dimension,int x,int z,ArchiveFocus focus){}

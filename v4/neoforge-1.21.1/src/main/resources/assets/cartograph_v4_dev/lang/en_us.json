@@ -336,7 +336,7 @@
   "cartograph_v4.teleport.surface": "Safe surface (automatic Y)",
   "cartograph_v4.teleport.exact": "Safe exact XYZ",
   "cartograph_v4.teleport.confirm": "Confirm teleport",
-  "cartograph_v4.teleport.hint": "Current dimension, loaded chunks only",
+  "cartograph_v4.teleport.hint": "Current dimension; existing chunks only",
   "cartograph_v4.teleport.pending": "Validating on server",
   "cartograph_v4.teleport.invalid": "Enter valid integer coordinates",
   "cartograph_v4.teleport.success": "Teleported",
@@ -346,5 +346,6 @@
   "cartograph_v4.teleport.out_of_bounds": "Outside world bounds",
   "cartograph_v4.teleport.not_loaded": "Nearby target chunks not loaded",
   "cartograph_v4.teleport.unsafe": "No safe landing",
-  "cartograph_v4.teleport.failed": "Teleport failed"
+  "cartograph_v4.teleport.failed": "Teleport failed",
+  "cartograph_v4.teleport.not_generated": "Target chunk is not generated; no new chunks will be created"
 }

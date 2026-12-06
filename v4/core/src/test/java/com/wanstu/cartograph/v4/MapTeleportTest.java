@@ -19,6 +19,13 @@ public final class MapTeleportTest{
         check(MapContextLayout.actions(true,false,true,false,false,false,true).contains(MapContextLayout.Action.TELEPORT),"marker target");
         check(!MapContextLayout.actions(false,false,true,true,false,false,true).contains(MapContextLayout.Action.TELEPORT),"unobserved point");
         check(!MapContextLayout.actions(true,true,true,true,false,false,false).contains(MapContextLayout.Action.TELEPORT),"unavailable context");
-        System.out.println("PASS: teleport permission/dimension/bounds, bounded safe landing, exact mode and context gating");
+        check(footprint(8,8).size()==1,"interior footprint");
+        check(footprint(15,15).size()==4,"positive corner footprint");
+        check(footprint(-16,-16).size()==4,"negative corner footprint");
+        check(footprint(15,8).size()==2,"positive edge footprint");
+        check(footprint(-1,8).size()==2,"negative edge footprint");
+        check(footprint(15,15).contains(new Chunk(1,1)),"positive chunk key");
+        check(footprint(-16,-16).contains(new Chunk(-2,-2)),"negative chunk key");
+        System.out.println("PASS: teleport permission/dimension/bounds, bounded safe landing, exact mode, chunk footprints and context gating");
     }
 }

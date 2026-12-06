@@ -5,7 +5,7 @@ public final class MapTeleport {
     private MapTeleport(){}
     public static final int WORLD_LIMIT=29_999_984;
     public enum Mode { SURFACE, EXACT }
-    public enum Result { SUCCESS, UNAVAILABLE, FORBIDDEN, DIMENSION_CHANGED, OUT_OF_BOUNDS, NOT_LOADED, UNSAFE, FAILED }
+    public enum Result { SUCCESS, UNAVAILABLE, FORBIDDEN, DIMENSION_CHANGED, OUT_OF_BOUNDS, NOT_LOADED, NOT_GENERATED, UNSAFE, FAILED }
     public record Request(String dimension,int x,int y,int z,Mode mode){
         public Request{java.util.Objects.requireNonNull(dimension);java.util.Objects.requireNonNull(mode);}
     }
@@ -15,6 +15,15 @@ public final class MapTeleport {
         if(Math.abs((long)request.x())>WORLD_LIMIT||Math.abs((long)request.z())>WORLD_LIMIT||
             request.mode()==Mode.EXACT&&(request.y()<minY+1||request.y()>=maxY-1))return Result.OUT_OF_BOUNDS;
         return Result.SUCCESS;
+    }
+    public record Chunk(int x,int z){}
+    /** Only chunks intersecting the player's 1-block safety footprint. */
+    public static java.util.List<Chunk> footprint(int x,int z){
+        var out=new java.util.ArrayList<Chunk>(4);
+        int minX=Math.floorDiv(x-1,16),maxX=Math.floorDiv(x+1,16);
+        int minZ=Math.floorDiv(z-1,16),maxZ=Math.floorDiv(z+1,16);
+        for(int cx=minX;cx<=maxX;cx++)for(int cz=minZ;cz<=maxZ;cz++)out.add(new Chunk(cx,cz));
+        return java.util.List.copyOf(out);
     }
     @FunctionalInterface public interface Safe {boolean test(int y);}
     public static Integer landing(Request request,int surface,int minY,int maxY,Safe safe){

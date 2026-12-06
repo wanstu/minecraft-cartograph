@@ -719,7 +719,7 @@ final class V4MapScreen extends Screen {
         return true;
     }
     private boolean canRequestTeleport(){
-        return minecraft!=null&&minecraft.player!=null&&minecraft.getSingleplayerServer()!=null&&!minecraft.player.isSpectator();
+        return minecraft!=null&&minecraft.player!=null&&minecraft.getConnection()!=null&&!minecraft.player.isSpectator();
     }
     void openTeleport(net.minecraft.client.gui.screens.Screen parent,int x,int y,int z,MapTeleport.Mode mode){
         if(canRequestTeleport())minecraft.setScreen(new V5TeleportScreen(parent,this,session.dimension,x,y,z,mode));
