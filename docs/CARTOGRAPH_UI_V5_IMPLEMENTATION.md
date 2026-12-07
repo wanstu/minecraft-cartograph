@@ -285,3 +285,21 @@ Reviewed `v5-rc2-region-satellite.png`, `v5-rc2-region-hand.png` and `v5-rc2-reg
 The independent production preview loaded its copied single-player world at 16:53:42. Launch it with `D:\games\hmcl\cartograph-v5-rc2-preview\Start-V5-RC2-Preview.cmd` and open the map with `M`. The candidate note and preview instructions record this acceptance result.
 
 Physical mouse gestures, broader steep-terrain visual coverage, and a matched performance comparison with V4.6 RC2 remain open.
+
+## RC2 supplemental acceptance on EADM
+
+On 2026-12-07, a disposable RC2 client received Ctrl and left-mouse input through the Windows window queue. GLFW reported both pressed, and the map HUD and camera changed from 0° yaw and 90° elevation to 6.30° yaw and 83.925° elevation. The camera remained fixed after releasing the buttons and moving the pointer. This validates the Windows-to-client input path with injected events. Physical device feel remains to be checked.
+
+Compared the published V4.6 RC2 JAR (SHA-256 `325C79BF89A1763E255973C740352B47E286329B3D520B97EF24962BE43421C5`) with the archived V5 RC2 multiscene JAR. The cold fixtures had matching SHA-256 for 448 shared files and each used one verified Cartograph JAR. Both runs used the same saved world, the same observer, the RTX 3050 Laptop GPU, a 1024×640 window, render distance 12, simulation distance 8, a 60 FPS cap and VSync disabled. After 30 seconds of warmup, each client recorded three 20-second windows and exited with saved worlds.
+
+| Client frame interval phase | V4.6 mean (ms) | V5 mean (ms) | V4.6 P95 (ms) | V5 P95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| World before opening map | 27.16 | 36.52 | 48.84 | 73.21 |
+| Map open | 32.66 | 41.98 | 82.72 | 97.86 |
+| World after closing map | 28.27 | 26.83 | 74.07 | 55.92 |
+
+The V5 run resumed from its untouched fixture after correcting the summary parser and retaining the completed V4.6 log. A visual probe ran between the two clients. The observed cold run had higher V5 frame intervals with the map open and lower intervals after closing it. The world phase and integrated-server load also varied. A reversed-order repetition and a warm-cache comparison remain open.
+
+The cold terrain probe produced 2D region captures and generated region mesh geometry, but the sampled boundary included an unavailable height and the two tilted captures were blank. The follow-up fixture filters invalid heights, uses a copy of the collected terrain cache and waits for rendered pages before capture. It compiled and the QA JAR entry check passed. Another Minecraft client occupied EADM before the follow-up could launch.
+
+The lab under `D:\games\hmcl\cartograph-v5-rc2-supplemental-20261207` retains the compared fixture manifest, raw logs, `pair-ab\version-pair-result.json`, the two native-input frames and the warmed terrain fixture. The candidate and preview JARs both verified against the archived V5 RC2 SHA-256.
