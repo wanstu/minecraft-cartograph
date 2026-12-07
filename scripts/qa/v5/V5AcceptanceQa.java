@@ -35,6 +35,79 @@ final class V5AcceptanceQa {
     private static volatile boolean bookReady;
     private static int targetX,targetZ,teleportY;
     private static boolean bookUseRequested;
+    // Persisted FULL fixture in the disposable acceptance world, well away from the initial player.
+    private static final int UNLOADED_X=1528,UNLOADED_Z=10312;
+    private static final int MISSING_X=2000008,MISSING_Z=2000008;
+    private static double originX,originY,originZ;
+    private static volatile Boolean diskPreflight,diskAfterReject,landingVerified;
+    private static volatile String teleportFixtureError;
+    private static void openTeleportTest(Minecraft mc,int x,int y,int z,MapTeleport.Mode mode){
+        mc.setScreen(new V5TeleportScreen(map,map,session.dimension,x,y,z,mode));
+    }
+    private static void assertUnmoved(Minecraft mc){
+        check(Math.hypot(mc.player.getX()-originX,mc.player.getZ()-originZ)<.1,"rejected teleport moved player horizontally");
+    }
+    private static boolean rejected(Minecraft mc,MapTeleport.Result expected)throws Exception{
+        check(mc.screen instanceof V5TeleportScreen,"rejected teleport unexpectedly closed screen");
+        var screen=(V5TeleportScreen)mc.screen;
+        if(stageTicks==3)check(press(screen,"cartograph_v4.teleport.confirm"),"teleport confirm missing");
+        MapTeleport.Result result=field(screen,"result",MapTeleport.Result.class);
+        if(result==null)return false;
+        check(result==expected,"expected "+expected+" got "+result+" / "+screen.status());
+        check(!screen.waiting()&&screen.hasError(),"rejection did not render error");
+        assertUnmoved(mc);LOG.info("V5-QA TELEPORT REJECTION PASS result={}",result);return true;
+    }
+    private static void preflightTeleport(Minecraft mc){
+        var server=mc.getSingleplayerServer();var id=mc.player.getUUID();
+        server.execute(()->{
+            try{
+                var player=server.getPlayerList().getPlayer(id);var source=player.serverLevel().getChunkSource();
+                var far=new net.minecraft.world.level.ChunkPos(UNLOADED_X>>4,UNLOADED_Z>>4);
+                var missing=new net.minecraft.world.level.ChunkPos(MISSING_X>>4,MISSING_Z>>4);
+                check(source.getChunkNow(far.x,far.z)==null,"far fixture already loaded");
+                check(source.getChunkNow(missing.x,missing.z)==null,"missing fixture already loaded");
+                var a=source.chunkMap.read(far);var b=source.chunkMap.read(missing);
+                java.util.concurrent.CompletableFuture.allOf(a,b).whenComplete((ignored,error)->{
+                    try{
+                        if(error!=null)throw new IllegalStateException(error);
+                        check(a.join().isPresent()&&"minecraft:full".equals(a.join().get().getString("Status")),"far fixture is not saved FULL");
+                        check(b.join().isEmpty(),"missing fixture has disk data");
+                        diskPreflight=true;
+                    }catch(Throwable ex){teleportFixtureError=ex.toString();diskPreflight=false;}
+                });
+            }catch(Throwable ex){teleportFixtureError=ex.toString();diskPreflight=false;}
+        });
+    }
+    private static void verifyMissingAfterReject(Minecraft mc){
+        var server=mc.getSingleplayerServer();var id=mc.player.getUUID();
+        server.execute(()->{
+            try{
+                var source=server.getPlayerList().getPlayer(id).serverLevel().getChunkSource();
+                var pos=new net.minecraft.world.level.ChunkPos(MISSING_X>>4,MISSING_Z>>4);
+                check(source.getChunkNow(pos.x,pos.z)==null,"rejected target became loaded");
+                source.chunkMap.read(pos).whenComplete((saved,error)->{
+                    try{check(error==null&&saved.isEmpty(),"rejected target gained disk data");diskAfterReject=true;}
+                    catch(Throwable ex){teleportFixtureError=ex.toString();diskAfterReject=false;}
+                });
+            }catch(Throwable ex){teleportFixtureError=ex.toString();diskAfterReject=false;}
+        });
+    }
+    private static void verifyLanding(Minecraft mc){
+        var server=mc.getSingleplayerServer();var id=mc.player.getUUID();
+        server.execute(()->{
+            try{
+                var p=server.getPlayerList().getPlayer(id);var level=p.serverLevel();
+                check(Math.abs(p.getX()-UNLOADED_X-.5)<.1&&Math.abs(p.getZ()-UNLOADED_Z-.5)<.1,"server did not arrive at far fixture");
+                var feet=p.blockPosition();var below=feet.below();var head=feet.above();
+                check(level.getBlockState(below).isFaceSturdy(level,below,net.minecraft.core.Direction.UP),"landing lacks support");
+                check(level.getFluidState(feet).isEmpty()&&level.getFluidState(head).isEmpty()&&level.getFluidState(below).isEmpty(),"landing in fluid");
+                check(level.noCollision(p,p.getBoundingBox()),"landing collides");
+                check(!level.getBlockState(below).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK),"landing on magma");
+                LOG.info("V5-QA TELEPORT SERVER LANDING PASS pos={} y={} moved={}",feet,p.getY(),Math.hypot(p.getX()-originX,p.getZ()-originZ));
+                landingVerified=true;
+            }catch(Throwable ex){teleportFixtureError=ex.toString();landingVerified=false;}
+        });
+    }
     private static final String TAG="V5QA-"+Long.toString(System.currentTimeMillis(),36);
     private static String categoryId;
     private static UUID markerId,regionId;
@@ -106,7 +179,7 @@ final class V5AcceptanceQa {
             if(now-started>TIMEOUT)throw new AssertionError("overall timeout");
             if(mc.player==null||mc.getSingleplayerServer()==null)return;
             stageTicks++;
-            if(stage>=15&&stage<99&&stageTicks>240)throw new AssertionError("annotation stage timeout");
+            if(stage>=15&&stage<99&&stageTicks>(stage>=70?600:240))throw new AssertionError("acceptance stage timeout");
             if(stage==-1){
                 check(mc.gameDirectory.getName().contains("cartograph-v5-ui-qa"),"not isolated V5 QA game directory");
                 mc.options.pauseOnLostFocus=false;
@@ -486,6 +559,60 @@ final class V5AcceptanceQa {
                     if(regionDone()){
                         check(session.regions.success&&session.regions.snapshot.trash().stream().noneMatch(r->r.id().equals(regionId)),"region purged");
                         LOG.info("V5-QA REGION PASS polygon draw/save/vertex edit/search/trash/restore/purge");
+                        originX=mc.player.getX();originY=mc.player.getY();originZ=mc.player.getZ();
+                        check(Math.hypot(UNLOADED_X-originX,UNLOADED_Z-originZ)>512,"far fixture too close; reset isolated world before rerun");
+                        preflightTeleport(mc);begin(70,"verify unloaded FULL and absent disk fixtures");
+                    }
+                }
+                case 70->{
+                    if(diskPreflight!=null){
+                        check(diskPreflight,"teleport fixture: "+teleportFixtureError);
+                        LOG.info("V5-QA TELEPORT PREFLIGHT PASS saved FULL unloaded target={},{} absent target={},{}",UNLOADED_X,UNLOADED_Z,MISSING_X,MISSING_Z);
+                        openTeleportTest(mc,MISSING_X,0,MISSING_Z,MapTeleport.Mode.SURFACE);
+                        begin(71,"reject absent target through real network request");
+                    }
+                }
+                case 71->{
+                    if(rejected(mc,MapTeleport.Result.NOT_GENERATED)){
+                        shot(mc,"v5-teleport-not-generated");verifyMissingAfterReject(mc);
+                        begin(72,"confirm rejected target remains absent");
+                    }
+                }
+                case 72->{
+                    if(diskAfterReject!=null){
+                        check(diskAfterReject,"missing target verification: "+teleportFixtureError);
+                        LOG.info("V5-QA TELEPORT ABSENT PASS no loaded chunk or disk data after rejection");
+                        openTeleportTest(mc,30000000,0,0,MapTeleport.Mode.SURFACE);
+                        begin(73,"reject invalid world coordinates");
+                    }
+                }
+                case 73->{
+                    if(rejected(mc,MapTeleport.Result.OUT_OF_BOUNDS)){
+                        openTeleportTest(mc,mc.player.getBlockX(),mc.level.getMaxBuildHeight()-2,mc.player.getBlockZ(),MapTeleport.Mode.EXACT);
+                        begin(74,"reject unsupported exact landing");
+                    }
+                }
+                case 74->{
+                    if(rejected(mc,MapTeleport.Result.UNSAFE)){
+                        openTeleportTest(mc,UNLOADED_X,0,UNLOADED_Z,MapTeleport.Mode.SURFACE);
+                        begin(75,"teleport to persisted FULL unloaded chunk");
+                    }
+                }
+                case 75->{
+                    if(mc.screen instanceof V5TeleportScreen teleport){
+                        if(stageTicks==3)check(press(teleport,"cartograph_v4.teleport.confirm"),"far teleport confirm missing");
+                        var result=field(teleport,"result",MapTeleport.Result.class);
+                        check(result==null,"far teleport rejected: "+result+" / "+teleport.status());
+                    }else if(mc.screen==null&&Math.abs(mc.player.getX()-UNLOADED_X-.5)<.1&&Math.abs(mc.player.getZ()-UNLOADED_Z-.5)<.1){
+                        check(Math.hypot(mc.player.getX()-originX,mc.player.getZ()-originZ)>512,"far teleport did not move player");
+                        verifyLanding(mc);begin(76,"verify actual server landing");
+                    }
+                }
+                case 76->{
+                    if(landingVerified!=null){
+                        check(landingVerified,"landing verification: "+teleportFixtureError);
+                        shot(mc,"v5-teleport-far-landing");
+                        LOG.info("V5-QA TELEPORT FAR PASS saved FULL unloaded fixture, moved >512 blocks");
                         mc.setScreen(null);begin(99,"PASS");LOG.info("V5-QA PASS all stages completed");mc.stop();
                     }
                 }
