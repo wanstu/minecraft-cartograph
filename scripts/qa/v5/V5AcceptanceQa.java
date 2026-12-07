@@ -35,6 +35,18 @@ final class V5AcceptanceQa {
     private static volatile boolean bookReady;
     private static int targetX,targetZ,teleportY;
     private static boolean bookUseRequested;
+    private static final String TAG="V5QA-"+Long.toString(System.currentTimeMillis(),36);
+    private static String categoryId;
+    private static UUID markerId,regionId;
+    private static long receipt;
+    private static MarkerStore.Marker marker(){return session.markers.snapshot.active().stream().filter(m->m.id().equals(markerId)).findFirst().orElseThrow();}
+    private static NamedRegion region(){return session.regions.snapshot.active().stream().filter(r->r.id().equals(regionId)).findFirst().orElseThrow();}
+    private static void editText(Object screen,String name,String value)throws Exception{field(screen,name,net.minecraft.client.gui.components.EditBox.class).setValue(value);}
+    private static void buttonPrefix(Screen screen,String prefix){for(var child:screen.children())if(child instanceof Button b&&b.active&&b.visible&&b.getMessage().getString().startsWith(prefix)){b.onPress();return;}throw new AssertionError("button missing: "+prefix);}
+    private static String tr(String key){return Component.translatable(key).getString();}
+    private static void categoryManager(Minecraft mc){mc.setScreen(new V4MarkerManager(map,session));check(press(mc.screen,"cartograph_v4.categories.manage"),"category manager entry");}
+    private static boolean markerDone(){return !session.markers.busy()&&session.markers.completed!=receipt;}
+    private static boolean regionDone(){return !session.regions.busy()&&session.regions.completed!=receipt;}
 
     private V5AcceptanceQa(){}
     private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
@@ -94,6 +106,7 @@ final class V5AcceptanceQa {
             if(now-started>TIMEOUT)throw new AssertionError("overall timeout");
             if(mc.player==null||mc.getSingleplayerServer()==null)return;
             stageTicks++;
+            if(stage>=15&&stage<99&&stageTicks>240)throw new AssertionError("annotation stage timeout");
             if(stage==-1){
                 check(mc.gameDirectory.getName().contains("cartograph-v5-ui-qa"),"not isolated V5 QA game directory");
                 mc.options.pauseOnLostFocus=false;
@@ -236,8 +249,201 @@ final class V5AcceptanceQa {
                     if(stageTicks>=6){
                         shot(mc,"v5-region-manager");
                         LOG.info("V5-QA MANAGERS PASS marker and region managers");
-                        mc.setScreen(null);begin(99,"PASS");
-                        LOG.info("V5-QA PASS all stages completed; screenshots saved in {}",mc.gameDirectory);mc.stop();
+                        categoryManager(mc);begin(15,"create custom category");
+                    }
+                }
+                case 15->{
+                    if(stageTicks>=5&&!session.markers.busy()&&mc.screen instanceof V5MarkerCategoryManager manager){
+                        editText(manager,"name",TAG);receipt=session.markers.completed;
+                        check(press(manager,"cartograph_v4.categories.add"),"category add");begin(16,"await category persistence");
+                    }
+                }
+                case 16->{
+                    if(markerDone()&&stageTicks>=6){
+                        check(session.markers.success,"category save failed");
+                        categoryId=session.markers.snapshot.categories().stream().filter(c->c.name().equals(TAG)).findFirst().orElseThrow().id();
+                        shot(mc,"v5-category-manager");mc.setScreen(new V4MarkerEditor(map,session,null,mc.player.getBlockX(),mc.player.getBlockY(),mc.player.getBlockZ(),false));
+                        begin(17,"create marker through editor");
+                    }
+                }
+                case 17->{
+                    if(stageTicks>=5&&mc.screen instanceof V4MarkerEditor editor){
+                        editText(editor,"name",TAG);editText(editor,"description","QA marker");
+                        markerId=field(editor,"id",UUID.class);
+                        buttonPrefix(editor,Component.translatable("cartograph_v4.editor.icon","").getString().strip());begin(18,"search marker icon");
+                    }
+                }
+                case 18->{
+                    if(stageTicks>=5&&mc.screen instanceof V5MarkerIconPicker picker){
+                        editText(picker,"search",tr("cartograph_v4.editor.icon.train"));
+                        var matches=field(picker,"matches",List.class);check(matches.contains(MarkerStore.Icon.TRAIN),"train search");
+                        var buttons=field(picker,"cells",List.class);((Button)buttons.get(matches.indexOf(MarkerStore.Icon.TRAIN))).onPress();
+                        shot(mc,"v5-marker-icons");check(press(picker,"cartograph_v4.icons.choose"),"icon confirm");begin(19,"choose marker category");
+                    }
+                }
+                case 19->{
+                    if(stageTicks>=5&&mc.screen instanceof V4MarkerEditor editor){
+                        buttonPrefix(editor,Component.translatable("cartograph_v4.editor.category","").getString().strip());begin(20,"search custom category");
+                    }
+                }
+                case 20->{
+                    if(stageTicks>=5&&mc.screen instanceof V5CategoryPicker picker){
+                        for(var c:picker.children())if(c instanceof net.minecraft.client.gui.components.EditBox box){box.setValue(TAG);break;}
+                        buttonPrefix(picker,TAG);begin(21,"save categorized marker");
+                    }
+                }
+                case 21->{
+                    if(stageTicks>=5&&mc.screen instanceof V4MarkerEditor editor){
+                        shot(mc,"v5-marker-editor");receipt=session.markers.completed;
+                        check(press(editor,"cartograph_v4.editor.save"),"save marker");begin(22,"await marker save");
+                    }
+                }
+                case 22->{
+                    if(markerDone()&&mc.screen==map){
+                        check(session.markers.success&&marker().icon()==MarkerStore.Icon.TRAIN&&marker().categoryId().equals(categoryId),"marker icon/category persistence");
+                        categoryManager(mc);begin(23,"rename category");
+                    }
+                }
+                case 23->{
+                    if(stageTicks>=5&&mc.screen instanceof V5MarkerCategoryManager manager){
+                        buttonPrefix(manager,TAG);editText(manager,"name",TAG+"-R");receipt=session.markers.completed;
+                        check(press(manager,"cartograph_v4.categories.rename_save"),"rename category");begin(24,"await renamed category");
+                    }
+                }
+                case 24->{
+                    if(markerDone()&&stageTicks>=5&&mc.screen instanceof V5MarkerCategoryManager manager){
+                        check(session.markers.success&&session.markers.snapshot.category(categoryId).name().equals(TAG+"-R")&&marker().categoryId().equals(categoryId),"category rename stable ID");
+                        // Select the row-specific delete button, not another category's button.
+                        var row=widget(manager,TAG+"-R");check(row!=null,"renamed row");
+                        for(var c:manager.children())if(c instanceof Button b&&b.getY()==row.getY()&&b.getMessage().getString().equals(tr("cartograph_v4.manager.purge"))){b.onPress();break;}
+                        receipt=session.markers.completed;check(press(manager,"cartograph_v4.manager.confirm"),"confirm category migration");begin(25,"await category deletion/migration");
+                    }
+                }
+                case 25->{
+                    if(markerDone()){
+                        check(session.markers.success&&session.markers.snapshot.category(categoryId)==null&&marker().categoryId().equals(MarkerStore.builtinId(MarkerStore.Category.GENERAL)),"category migration");
+                        var m=marker();mc.setScreen(new V4MarkerEditor(map,session,m,m.x(),m.y(),m.z(),false));begin(26,"edit marker");
+                    }
+                }
+                case 26->{
+                    if(stageTicks>=5&&mc.screen instanceof V4MarkerEditor editor){
+                        editText(editor,"name",TAG+"-edited");receipt=session.markers.completed;check(press(editor,"cartograph_v4.editor.save"),"edit marker save");begin(27,"await marker edit");
+                    }
+                }
+                case 27->{
+                    if(markerDone()&&mc.screen==map){
+                        check(session.markers.success&&marker().name().equals(TAG+"-edited"),"marker edit persisted");
+                        var m=marker();mc.setScreen(new V4MarkerEditor(map,session,m,m.x(),m.y(),m.z(),false));begin(28,"delete marker");
+                    }
+                }
+                case 28->{
+                    if(stageTicks>=5&&mc.screen instanceof V4MarkerEditor editor){
+                        check(press(editor,"cartograph_v4.editor.delete"),"delete marker");receipt=session.markers.completed;check(press(editor,"cartograph_v4.editor.confirm"),"confirm marker delete");begin(29,"await marker trash");
+                    }
+                }
+                case 29->{
+                    if(markerDone()&&mc.screen==map){
+                        check(session.markers.success&&session.markers.snapshot.trash().stream().anyMatch(m->m.id().equals(markerId)),"marker trash");
+                        receipt=session.markers.completed;check(session.markers.change(new MarkerStore.Change(MarkerStore.Action.RESTORE,markerId,null)),"restore marker");begin(30,"restore marker through client state");
+                    }
+                }
+                case 30->{
+                    if(markerDone()){
+                        check(session.markers.success&&marker().name().equals(TAG+"-edited"),"restore persisted");
+                        receipt=session.markers.completed;check(session.markers.change(new MarkerStore.Change(MarkerStore.Action.DELETE,markerId,null)),"cleanup marker");begin(31,"cleanup marker");
+                    }
+                }
+                case 31->{
+                    if(markerDone()){
+                        receipt=session.markers.completed;check(session.markers.change(new MarkerStore.Change(MarkerStore.Action.PURGE,markerId,null)),"purge marker");begin(32,"await marker cleanup");
+                    }
+                }
+                case 32->{
+                    if(markerDone()&&!session.regions.busy()&&session.regions.snapshot!=null){
+                        check(session.markers.success&&session.markers.snapshot.trash().stream().noneMatch(m->m.id().equals(markerId)),"marker purged");
+                        LOG.info("V5-QA ANNOTATION PASS category create/rename/delete migration; icon search; marker create/edit/trash/restore/purge");
+                        map.beginRegion();begin(33,"draw polygon using map right clicks");
+                    }
+                }
+                case 33->{
+                    if(stageTicks==5){
+                        double x=map.width*.5,y=map.height*.5;
+                        for(int[] p:new int[][]{{-40,-40},{40,-40},{40,40},{-40,40}})map.mouseClicked(x+p[0],y+p[1],1);
+                    }
+                    if(stageTicks==9){shot(mc,"v5-region-draft");map.keyPressed(GLFW.GLFW_KEY_ENTER,0,0);check(mc.screen instanceof V4RegionEditor,"finish polygon");begin(34,"name and save polygon");
+                    }
+                }
+                case 34->{
+                    if(stageTicks>=5&&mc.screen instanceof V4RegionEditor editor){
+                        editText(editor,"name",TAG);editText(editor,"description","QA polygon");regionId=field(editor,"id",UUID.class);
+                        shot(mc,"v5-region-editor");receipt=session.regions.completed;check(press(editor,"cartograph_v4.editor.save"),"region save");begin(35,"await polygon save");
+                    }
+                }
+                case 35->{
+                    if(regionDone()&&mc.screen==map){
+                        check(session.regions.success&&region().polygon()!=null&&region().polygon().points().size()==4,"polygon persisted");
+                        var r=region();mc.setScreen(new V4RegionEditor(map,session.regions,r,r.minX(),r.minZ(),r.maxX(),r.maxZ()));begin(36,"edit polygon vertices");
+                    }
+                }
+                case 36->{
+                    if(stageTicks>=5&&mc.screen instanceof V4RegionEditor editor){
+                        check(press(editor,"cartograph_v4.editor.edit_vertices"),"edit vertices");begin(37,"drag vertex");
+                    }
+                }
+                case 37->{
+                    if(stageTicks>=5&&mc.screen==map){
+                        var draft=field(map,"regionDraft",RegionDraft.class);var c=field(map,"camera",MapCamera.class);var v=draft.points().getFirst();var pt=c.project(new MapCamera.World(v.x(),c.y(),v.z()));double x=map.width/2.+pt.x(),y=map.height/2.+pt.y();
+                        map.mouseClicked(x,y,0);map.mouseDragged(x-12,y-10,0,-12,-10);map.mouseReleased(x-12,y-10,0);
+                        check(!draft.points().getFirst().equals(v),"vertex moved");map.keyPressed(GLFW.GLFW_KEY_ENTER,0,0);check(mc.screen instanceof V4RegionEditor,"vertex finish");begin(38,"save changed polygon");
+                    }
+                }
+                case 38->{
+                    if(stageTicks>=5&&mc.screen instanceof V4RegionEditor editor){
+                        receipt=session.regions.completed;check(press(editor,"cartograph_v4.editor.save"),"save edited polygon");begin(39,"await edited polygon");
+                    }
+                }
+                case 39->{
+                    if(regionDone()&&mc.screen==map){
+                        check(session.regions.success,"edited polygon persisted");map.keyPressed(GLFW.GLFW_KEY_G,0,0);begin(40,"region search");
+                    }
+                }
+                case 40->{
+                    if(stageTicks>=5&&mc.screen instanceof V4RegionManager manager){
+                        editText(manager,"search",TAG);begin(41,"await filtered region list");
+                    }
+                }
+                case 41->{
+                    if(stageTicks>=5&&mc.screen instanceof V4RegionManager manager){
+                        check(widget(manager,TAG)!=null,"search found polygon");shot(mc,"v5-region-search");buttonPrefix(manager,TAG);begin(42,"delete polygon");
+                    }
+                }
+                case 42->{
+                    if(stageTicks>=5&&mc.screen instanceof V4RegionEditor editor){
+                        check(press(editor,"cartograph_v4.editor.delete"),"delete region");receipt=session.regions.completed;check(press(editor,"cartograph_v4.editor.confirm"),"confirm region delete");begin(43,"await region trash");
+                    }
+                }
+                case 43->{
+                    if(regionDone()&&mc.screen==map){
+                        check(session.regions.success&&session.regions.snapshot.trash().stream().anyMatch(r->r.id().equals(regionId)),"region trash");
+                        receipt=session.regions.completed;check(session.regions.change(new NamedRegionStore.Change(MarkerStore.Action.RESTORE,regionId,null)),"restore region");begin(44,"restore region through client state");
+                    }
+                }
+                case 44->{
+                    if(regionDone()){
+                        check(session.regions.success&&region().polygon()!=null,"region restored");
+                        receipt=session.regions.completed;check(session.regions.change(new NamedRegionStore.Change(MarkerStore.Action.DELETE,regionId,null)),"cleanup region");begin(45,"cleanup region");
+                    }
+                }
+                case 45->{
+                    if(regionDone()){
+                        receipt=session.regions.completed;check(session.regions.change(new NamedRegionStore.Change(MarkerStore.Action.PURGE,regionId,null)),"purge region");begin(46,"await region cleanup");
+                    }
+                }
+                case 46->{
+                    if(regionDone()){
+                        check(session.regions.success&&session.regions.snapshot.trash().stream().noneMatch(r->r.id().equals(regionId)),"region purged");
+                        LOG.info("V5-QA REGION PASS polygon draw/save/vertex edit/search/trash/restore/purge");
+                        mc.setScreen(null);begin(99,"PASS");LOG.info("V5-QA PASS all stages completed");mc.stop();
                     }
                 }
                 default->{}

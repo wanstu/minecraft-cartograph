@@ -32,7 +32,9 @@ The client hook logs `V5-QA PASS` only after:
 4. Map pan and wheel zoom respond.
 5. The explicit teleport confirmation reaches the integrated server and returns successfully.
 6. The atlas opens; its geographic index shows 25 positions, only purchased pages are selectable, and direct navigation to page 3 works.
-7. Marker and region managers open.
+7. Marker and region managers open and render distinct screenshots.
+8. Create a uniquely named custom category; search/select a train glyph and category, save a marker, rename/delete the category with migration, edit/delete the marker, and restore/purge through the real client IO state.
+9. Draw a polygon by map right-clicks, save, drag an existing vertex, save again, search through the region manager, delete, restore/purge through the real client IO state. All fixtures are restricted to the disposable test save. The marker/region editor entry is also constructed directly for some steps; this is not a test of every right-click menu entry.
 
 Screenshots are saved in the isolated game directory as `v5-*.png`. A timeout, missing terrain pages, resolution fallback, failed teleport, or unexpected screen is reported as `V5-QA FAIL` and the disposable client stops.
 
