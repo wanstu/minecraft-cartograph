@@ -128,12 +128,12 @@ final class V5AcceptanceQa {
                         MapHudLayout.Rect r=(MapHudLayout.Rect)layout.invoke(panel,map.width,map.height);
                         ((V4DisplayPanel)panel).click(r.x()+r.w()/2.0,r.y()+22+8*24+12,0,map.width,map.height);
                         check(mc.screen instanceof V5QualityScreen,"display panel quality entry");
-                        shot(mc,"v5-quality-editor");begin(3,"quality editor opened from display panel");
+                        begin(3,"quality editor opened from display panel");
                     }else if(stageTicks>200)throw new AssertionError("offscreen resolution target not applied: "+session.resolution.status());
                 }
                 case 3->{
                     if(mc.screen instanceof V5QualityScreen quality){
-                        if(stageTicks==5)check(press(quality,"cartograph_v4.quality.benchmark"),"benchmark button missing");
+                        if(stageTicks==5){shot(mc,"v5-quality-editor");check(press(quality,"cartograph_v4.quality.benchmark"),"benchmark button missing");}
                         if(stageTicks>5){
                             MapQualityBenchmark b=benchmark(quality);check(b!=null,"benchmark not created");
                             if(b.failure()!=null)throw new AssertionError("benchmark failed: "+b.failure());
@@ -186,14 +186,14 @@ final class V5AcceptanceQa {
                     }
                 }
                 case 8->{
-                    if(mc.screen instanceof V4MapScreen current){map=current;session=session(current);createBook(mc);begin(9,"create disposable three-page atlas");}
+                    if(mc.screen instanceof V4MapScreen current){map=current;session=session(current);mc.setScreen(null);createBook(mc);begin(9,"create disposable three-page atlas after closing world map");}
                     else if(stageTicks>100)throw new AssertionError("map did not reopen after teleport");
                 }
                 case 9->{
-                    if(bookReady&&mc.player.getMainHandItem().is(MapBookRegistry.MAP_BOOK.get())&&!bookUseRequested){
+                    if(bookReady&&mc.screen==null&&mc.player.getMainHandItem().is(MapBookRegistry.MAP_BOOK.get())&&!bookUseRequested){
                         mc.gameMode.useItem(mc.player,InteractionHand.MAIN_HAND);bookUseRequested=true;
                     }
-                    if(mc.screen instanceof V4MapBookScreen reader){
+                    if(mc.screen instanceof V4MapBookScreen reader&&stageTicks>=20){
                         check(field(reader,"count",Integer.class)==3,"book page count");
                         check(field(reader,"page",Integer.class)==0,"initial atlas page");
                         shot(mc,"v5-book-reader");
@@ -221,13 +221,24 @@ final class V5AcceptanceQa {
                 case 12->{
                     if(mc.screen instanceof V4MapScreen current){
                         map=current;map.keyPressed(GLFW.GLFW_KEY_B,0,0);
-                        check(mc.screen instanceof V4MarkerManager,"marker manager entry");shot(mc,"v5-marker-manager");
-                        mc.setScreen(map);map.keyPressed(GLFW.GLFW_KEY_G,0,0);
-                        check(mc.screen instanceof V4RegionManager,"region manager entry");shot(mc,"v5-region-manager");
+                        check(mc.screen instanceof V4MarkerManager,"marker manager entry");begin(13,"render marker manager");
+                    }else if(stageTicks>120)throw new AssertionError("map did not return for manager checks");
+                }
+                case 13->{
+                    check(mc.screen instanceof V4MarkerManager,"marker manager closed unexpectedly");
+                    if(stageTicks>=6){
+                        shot(mc,"v5-marker-manager");mc.setScreen(map);map.keyPressed(GLFW.GLFW_KEY_G,0,0);
+                        check(mc.screen instanceof V4RegionManager,"region manager entry");begin(14,"render region manager");
+                    }
+                }
+                case 14->{
+                    check(mc.screen instanceof V4RegionManager,"region manager closed unexpectedly");
+                    if(stageTicks>=6){
+                        shot(mc,"v5-region-manager");
                         LOG.info("V5-QA MANAGERS PASS marker and region managers");
                         mc.setScreen(null);begin(99,"PASS");
                         LOG.info("V5-QA PASS all stages completed; screenshots saved in {}",mc.gameDirectory);mc.stop();
-                    }else if(stageTicks>120)throw new AssertionError("map did not return for manager checks");
+                    }
                 }
                 default->{}
             }
