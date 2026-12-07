@@ -307,3 +307,19 @@ The screenshots retain a strip of missing terrain through the polygon. The cente
 The final captures are in `cartograph-v5-terrain-qa` and the read-only evidence is in `terrain-gap-archive-check` under the supplemental lab.
 
 The lab under `D:\games\hmcl\cartograph-v5-rc2-supplemental-20261207` retains the compared fixture manifest, raw logs, `pair-ab\version-pair-result.json`, the two native-input frames and the warmed terrain fixture. The candidate and preview JARs both verified against the archived V5 RC2 SHA-256.
+
+## RC2 warm-cache reverse-order recheck
+
+On 2026-12-07, EADM ran the original V5 RC2 candidate before the official V4.6 RC2 JAR. Both disposable copies used the same saved world and identical initial Cartograph cache. The fixture manifest matched 550 shared files, and the Cartograph JAR was the only input with a different hash. Both used the RTX 3050 Laptop GPU, 1024×640 client window, render distance 12, simulation distance 8, 60 FPS limit and disabled VSync. Each completed the six-minute warmup, three paired 20-second samples, and a normal save and exit.
+
+| Client frame interval phase | V4.6 mean (ms) | V5 mean (ms) | V4.6 P95 (ms) | V5 P95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| World before opening the map | 16.83 | 16.78 | 21.01 | 20.76 |
+| Map open | 16.79 | 16.80 | 21.41 | 22.05 |
+| World after closing the map | 16.78 | 16.77 | 21.36 | 20.67 |
+
+The map-open P95 difference was 0.64 ms in this warm reverse-order sample, compared with 15.14 ms in the earlier cold pair. Both runs still had collection work outstanding when the map-open phase began. V4.6 reported 125 archive entries waiting for active chunks and 734 pending save reviews. V5 reported 93 and 808, respectively. Both had zero queued dirty chunks at that sample. The existing quiet-acquisition validator rejected both logs under its Overworld counter gate. The figures characterize the warmed runs with this workload.
+
+Revisited the earlier coverage gap after the V5 performance windows. Both the 90° and 45° captures use the original center `(2555, 10031)` and show the prior strip filled, with the center reporting Y=84. Read-only archive checks on copies confirm three previously missing sampled chunks changed from zero known columns to all 256 known columns in both runs. This verifies recovery in the sampled area during the warmup and measurement. The first moment of recovery within that interval remains unmeasured.
+
+The lab `followup-warm-ba` retains the input manifest, `pair-ba/version-pair-result.json`, the original game logs, `settled-gap-flat.png`, `settled-gap-raised.png`, and the point-by-point results under `gap-after-warm`. The released RC2 candidate and isolated user preview still match the original SHA-256.
