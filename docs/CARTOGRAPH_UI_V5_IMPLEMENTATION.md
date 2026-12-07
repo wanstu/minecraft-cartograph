@@ -264,3 +264,24 @@ Compiled all 149 core test/probe sources against the exact archived multiscene p
 ## RC2 final native QA preflight
 
 Confirmed DADM unavailable and EADM user Minecraft PID 9456 still active; do not terminate or modify it. Prepared the idle disposable QA folder with independently copied native libraries, updated the QA launcher to redirect native paths, reject source-instance paths and offer ValidateOnly before its existing concurrent-client guard. Updated fresh QA preparation to copy natives as well. Staged the exact archived multiscene RC2 JAR plus the compiled current V5AcceptanceQa.class. Compared every non-directory ZIP entry with the 129/129 production artifact: identical except the single added QA class. Backed up previous instrumented JAR. ValidateOnly passed without starting a process. No production code changes and no repeat of completed core tests. Final native QA requires a free game client slot or a separate accessible test machine. User can save and exit normally; no restart, admin action or manual install needed. Automatic QA launch remains guarded, and final PASS has not been observed.
+
+## RC2 final native QA and preview handoff
+
+On 2026-12-07 at 16:50:12 China Standard Time, the isolated EADM client logged `V5-QA PASS all stages completed` with Minecraft 1.21.1, NeoForge 21.1.265, an NVIDIA GeForce RTX 3050 Laptop GPU and a 1280×720 window. The production candidate is `Cartograph-V5-0.5.0-rc2-multiscene-preview.jar`, SHA-256 `35A0A6CDAC03D4DF9EABF2387EA25F1514FEC15E84F240415FA91F034F0DBF2D`. The installed QA JAR has the same 460 production entries plus `V5AcceptanceQa.class`.
+
+All 12 client measurements completed. P90 timings in the table are in milliseconds.
+
+| Preset | Current view | Detailed 2D | Wide 45° | Actual LOD range | Render scale |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High | 6.26 | 4.95 | 6.10 | 0–4 | 100–125% |
+| Balanced | 6.98 | 3.06 | 5.13 | 1–4 | 90–100% |
+| Smooth | 5.16 | 2.83 | 4.25 | 1–4 | 70–75% |
+| Low | 7.53 | 3.10 | 3.95 | 2–5 | 50% |
+
+The results screen recommended High. The benchmark restored the original camera, and cancelling after adopting the recommendation into the draft preserved the original quality settings. The new fixture placement passed marker picking in both 2D and 2.5D with the existing markers present.
+
+Reviewed `v5-rc2-region-satellite.png`, `v5-rc2-region-hand.png` and `v5-rc2-region-raised.png` from this run. The screenshots show the thin satellite boundary, watercolor fill and irregular ink boundary in 2D, and a visible raised label tether at 45°. Region and marker management, the color picker, the atlas, and teleport checks completed in the same automated run. The saved unloaded target moved the player 1091.9 blocks and the rejected absent target remained absent.
+
+The independent production preview loaded its copied single-player world at 16:53:42. Launch it with `D:\games\hmcl\cartograph-v5-rc2-preview\Start-V5-RC2-Preview.cmd` and open the map with `M`. The candidate note and preview instructions record this acceptance result.
+
+Physical mouse gestures, broader steep-terrain visual coverage, and a matched performance comparison with V4.6 RC2 remain open.
