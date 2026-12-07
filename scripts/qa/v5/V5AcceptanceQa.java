@@ -229,9 +229,48 @@ final class V5AcceptanceQa {
                         if(stable>=20){
                             shot(mc,"v5-map-main");
                             session.display.quality(MapRenderQuality.defaults().select(MapRenderQuality.Preset.SMOOTH));
-                            begin(2,"map visible and terrain pages stable");
+                            mc.setScreen(new V4MarkerEditor(map,session,null,mc.player.getBlockX(),mc.player.getBlockY(),mc.player.getBlockZ(),false));
+                            begin(77,"open color picker from real marker editor");
                         }
                     }else if(stageTicks>1200)throw new AssertionError("map screen did not open");
+                }
+                case 77->{
+                    if(stageTicks>=5&&mc.screen instanceof V4MarkerEditor editor){
+                        String color=Component.translatable("cartograph_v4.editor.color","#FFCC55").getString();
+                        for(var child:editor.children())if(child instanceof Button b&&b.visible&&b.getMessage().getString().equals(color)){b.onPress();break;}
+                        check(mc.screen instanceof V5ColorPicker,"marker color button not found");
+                        begin(78,"custom HSV and RGB/HEX color interaction");
+                    }
+                }
+                case 78->{
+                    if(stageTicks>=5&&mc.screen instanceof V5ColorPicker picker){
+                        checkWidgetBounds(picker);
+                        var hex=field(picker,"hex",net.minecraft.client.gui.components.EditBox.class);
+                        var rgb=field(picker,"rgb",net.minecraft.client.gui.components.EditBox[].class);
+                        var confirm=field(picker,"confirm",Button.class);
+                        hex.setValue("#XYZ123");check(!confirm.active,"invalid HEX enabled confirm");
+                        hex.setValue("#123456");
+                        check(confirm.active&&rgb[0].getValue().equals("18")&&rgb[1].getValue().equals("52")&&rgb[2].getValue().equals("86"),"HEX to RGB");
+                        rgb[1].setValue("200");check(hex.getValue().equals("#12C856"),"RGB to HEX");
+                        rgb[0].setValue("256");check(!confirm.active,"invalid RGB enabled confirm");
+                        var hue=field(picker,"hueBar",MapHudLayout.Rect.class);
+                        var sv=field(picker,"sv",MapHudLayout.Rect.class);
+                        picker.clickUi(hue.x()+2,hue.y()+(hue.h()-1)*.33,0);picker.releaseUi(hue.x()+2,hue.y()+(hue.h()-1)*.33,0);
+                        picker.clickUi(sv.x()+sv.w()*.5,sv.y()+sv.h()*.4,0);
+                        picker.dragUi(sv.x()+sv.w()+10,sv.y()-10,0,20,-20);picker.releaseUi(sv.x()+sv.w()+10,sv.y()-10,0);
+                        check(confirm.active&&Integer.parseInt(rgb[1].getValue())>=250,"HSV drag did not update preview/fields");
+                        hex.setValue("#34AB76");begin(79,"capture modal and apply custom color");
+                    }
+                }
+                case 79->{
+                    if(stageTicks>=5&&mc.screen instanceof V5ColorPicker picker){
+                        shot(mc,"v5-rc2-color-picker");
+                        check(press(picker,"cartograph_v4.color.apply"),"color apply unavailable");
+                        check(mc.screen instanceof V4MarkerEditor,"color apply did not return parent");
+                        check(field(mc.screen,"color",Integer.class)==0x34ab76,"color not applied to marker draft");
+                        LOG.info("V5-QA CUSTOM COLOR PASS HEX/RGB, invalid inputs, HSV drag and apply");
+                        mc.setScreen(map);begin(2,"map visible and terrain pages stable");
+                    }
                 }
                 case 2->{
                     if(session.resolution.applied()&&!session.resolution.status().contains("native fallback")){

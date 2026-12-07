@@ -10,7 +10,7 @@ import java.util.Locale;
 final class V4DisplayPanel {
     private final MapDisplaySettings state;
     private final Runnable openQuality;
-    private boolean open,dragging,captured,positioned;
+    private boolean open,dragging,captured;
     private double x=34,y=38;
     private int first;
     private boolean themeError;
@@ -21,7 +21,7 @@ final class V4DisplayPanel {
     void toggle(MapHudLayout hud){
         if(open){close();return;}
         open=true;
-        if(!positioned)for(var c:hud.controls())if(c.action()==MapHudLayout.Action.SETTINGS){x=c.bounds().x()+c.bounds().w()+4;y=c.bounds().y();positioned=true;break;}
+        var anchor=hud.header();x=anchor.x();y=anchor.y()+anchor.h()+4;first=0;
     }
     void close(){open=false;dragging=false;}
     private MapHudLayout.Rect layout(int width,int height){

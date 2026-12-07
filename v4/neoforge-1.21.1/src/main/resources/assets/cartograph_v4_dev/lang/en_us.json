@@ -1,4 +1,6 @@
 {
+  "cartograph_v4.hud.cursor_idle": "Pointer outside map",
+  "cartograph_v4.hud.cursor_unavailable": "Surface data unavailable",
   "cartograph_v4.editor.quality_model_pixels": "Model target cell pixels (1–8; smaller = finer)",
   "cartograph_v4.quality.benchmark_row_models": "%s · %s blocks · %s%% · %s / %s",
   "cartograph_v4.quality.benchmark_scope_models": "Current view: block step / resolution / median / P90 (ms)",
@@ -161,7 +163,7 @@
   "cartograph_v4.hud.cursor_coords": "Cursor X %s  Y %s  Z %s | %s block resolution",
   "cartograph_v4.hud.structures_count": "Structures %s",
   "cartograph_v4.hud.structures_off": "Structures off",
-  "cartograph_v4.hud.cursor_coords_unknown": "Cursor X %s  Y unknown  Z %s",
+  "cartograph_v4.hud.cursor_coords_unknown": "Cursor X %s  Y —  Z %s",
   "cartograph_v4.marker.category.general": "Unclassified",
   "cartograph_v4.marker.category.settlement": "Settlement",
   "cartograph_v4.marker.category.transport": "Transport",

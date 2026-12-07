@@ -74,8 +74,8 @@ public final class MapHudLayout {
         int inner=Math.max(0,width-2*margin);
         int topH=Math.min(34,Math.max(0,(height-2*margin)/4));
         int bottomH=Math.min(42,Math.max(0,(height-2*margin)/4));
-        int closeW=Math.min(66,Math.max(0,inner/3));
-        int brandW=Math.min(154,Math.max(0,inner-closeW-margin));
+        int closeW=Math.min(26,Math.max(0,inner/3));
+        int brandW=Math.min(108,Math.max(0,inner-closeW-margin));
         header=new Rect(margin,margin,brandW,topH);
         int navW=Math.min(88,Math.max(0,inner/3));
         status=new Rect(margin,height-margin-bottomH,Math.min(202,Math.max(0,inner-navW-margin)),bottomH);
@@ -85,7 +85,7 @@ public final class MapHudLayout {
         if(navW>=24&&bottomH>=24){
             int x=width-margin-navW,y=height-margin-bottomH;
             buttons.add(new Control(Action.VIEW,new Rect(x,y,navW,bottomH/2)));
-            buttons.add(new Control(Action.CENTER,new Rect(x,y+bottomH/2,navW,bottomH-bottomH/2)));
+            buttons.add(new Control(Action.CENTER,new Rect(width-margin-Math.min(26,navW),y+bottomH/2,Math.min(26,navW),bottomH-bottomH/2)));
         }
         // Menu occupies only its actual rows; use two columns when vertical space is limited.
         int free=Math.max(0,status.y-header.y-header.h-2*margin);

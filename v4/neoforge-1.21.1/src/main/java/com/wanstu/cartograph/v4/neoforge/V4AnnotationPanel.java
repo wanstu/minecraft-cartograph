@@ -83,14 +83,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     }
     @Override public boolean keyPressed(int key,int scan,int modifiers){if(waiting())return true;return super.keyPressed(key,scan,modifiers);}
     @Override public boolean charTyped(char ch,int modifiers){return waiting()||super.charTyped(ch,modifiers);}
-    @Override protected void backdrop(GuiGraphics g,float partial){
-        if(parent.width==width&&parent.height==height){parent.render(g,-10000,-10000,partial);g.flush();}
-        else g.fill(0,0,width,height,V5MapChrome.color(MapUiPalette.Role.BACKGROUND));
-        // Parent map has its own raised GUI layers. Keep the modal dimmer above them.
-        g.pose().pushPose();
-        try{g.pose().translate(0,0,250);g.fill(0,0,width,height,0x99111920);g.flush();}
-        finally{g.pose().popPose();}
-    }
+    @Override protected void backdrop(GuiGraphics g,float partial){modalBackdrop(g,parent,partial);}
     @Override protected void renderUi(GuiGraphics g,int mx,int my,float partial){
         if(lastWaiting!=waiting())place();
         var r=layout.bounds();

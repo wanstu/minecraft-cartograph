@@ -1,4 +1,6 @@
 {
+  "cartograph_v4.hud.cursor_idle": "光标未指向地图",
+  "cartograph_v4.hud.cursor_unavailable": "此处尚无地表数据",
   "cartograph_v4.editor.quality_model_pixels": "模型精度 · 目标单元像素（1–8，越小越细）",
   "cartograph_v4.quality.benchmark_row_models": "%s · %s格 · %s%% · %s / %s",
   "cartograph_v4.quality.benchmark_scope_models": "当前视角 · 模型格数 / 分辨率 / 中位 / P90(ms)",
@@ -161,7 +163,7 @@
   "cartograph_v4.hud.cursor_coords": "光标 X %s  Y %s  Z %s | 精度 %s 格",
   "cartograph_v4.hud.structures_count": "结构 %s",
   "cartograph_v4.hud.structures_off": "结构已关闭",
-  "cartograph_v4.hud.cursor_coords_unknown": "光标 X %s  Y 未知  Z %s",
+  "cartograph_v4.hud.cursor_coords_unknown": "光标 X %s  Y —  Z %s",
   "cartograph_v4.marker.category.general": "未分类",
   "cartograph_v4.marker.category.settlement": "居民点",
   "cartograph_v4.marker.category.transport": "交通运输",

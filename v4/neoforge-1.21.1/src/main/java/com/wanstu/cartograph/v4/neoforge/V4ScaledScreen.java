@@ -15,6 +15,16 @@ abstract class V4ScaledScreen extends Screen {
     @Override protected final void init(){ui=MapDisplaySettings.Ui.of(settings.get(),width,height);initUi();}
     protected abstract void initUi();
     protected void backdrop(GuiGraphics g,float partial){g.fill(0,0,width,height,V4UiTheme.color(MapUiPalette.Role.BACKGROUND));}
+    /** Parent and child share the color buffer, not depth ordering. Flush before
+     * clearing depth so a parent's text (z=300+) cannot pierce a nested modal. */
+    protected final void modalBackdrop(GuiGraphics g,Screen parent,float partial){
+        if(parent.width==width&&parent.height==height)parent.render(g,-10000,-10000,partial);
+        else g.fill(0,0,width,height,V5MapChrome.color(MapUiPalette.Role.BACKGROUND));
+        g.flush();
+        com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
+        com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT,net.minecraft.client.Minecraft.ON_OSX);
+        g.fill(0,0,width,height,0x99111920);g.flush();
+    }
     // Screen.render also renders its vanilla background (including blur). Our backdrop
     // has already been drawn; a second background would obscure custom editor labels.
     protected void renderUi(GuiGraphics g,int mx,int my,float partial){for(var widget:renderables)widget.render(g,mx,my,partial);}

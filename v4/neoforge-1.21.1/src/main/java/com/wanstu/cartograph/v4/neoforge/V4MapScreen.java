@@ -337,7 +337,7 @@ final class V4MapScreen extends Screen {
                 var w=camera.atHeight(hoverX-width/2.0,hoverY-height/2.0,camera.y());
                 return tr("cursor_coords_unknown",(int)Math.floor(w.x()),(int)Math.floor(w.z()));
             }
-            return tr("cursor_unknown");
+            return hoverX<0?tr("cursor_idle"):tr("cursor_unavailable");
         }
         var hit=hoverHit;var w=hit.world();
         String y=Float.isFinite(hit.surfaceY())?Integer.toString((int)Math.floor(hit.surfaceY())):tr("unknown");
@@ -346,10 +346,10 @@ final class V4MapScreen extends Screen {
     }
     private String hoverBiome(){
         String key=hoverDetail!=null?hoverDetail.biome():hoverHit==null?null:hoverHit.biomeKey();
-        if(key==null||key.isBlank())return tr("biome",tr("unknown"));
+        if(key==null||key.isBlank())return "";
         var id=net.minecraft.resources.ResourceLocation.tryParse(key);
         String label=id==null?key:Component.translatableWithFallback("biome."+id.getNamespace()+"."+id.getPath().replace('/','.'),key).getString();
-        return tr("biome",label);
+        return label;
     }
     private void drawHud(GuiGraphics g,int mx,int my,int width,int height){
         long hudStarted=frameTiming==null?0:System.nanoTime();
@@ -374,14 +374,13 @@ final class V4MapScreen extends Screen {
         });
         var brand=layout.header();var readout=layout.status();
         if(brand.w()>=35&&brand.h()>=20){
-            V5MapChrome.text(g,font,tr("world_map"),brand.x()+26,brand.y()+5,brand.w()-41,chrome.ink());
-            if(brand.h()>=30)V5MapChrome.text(g,font,tr("tools"),brand.x()+26,brand.y()+17,brand.w()-41,chrome.muted());
+            V5MapChrome.text(g,font,tr("world_map"),brand.x()+26,brand.y()+(brand.h()-8)/2,brand.w()-41,chrome.ink());
             V5MapChrome.text(g,font,toolMenuOpen?"▴":"▾",brand.x()+brand.w()-12,brand.y()+brand.h()/2-4,10,chrome.accent());
         }
         if(readout.w()>=30&&readout.h()>=22){
             int x=readout.x()+6,y=readout.y()+5,w=readout.w()-12;
             V5MapChrome.text(g,font,hoverCoordinates(),x,y,w,chrome.ink());
-            if(readout.h()>=31)V5MapChrome.text(g,font,hoverBiome()+" | "+style,x,y+12,w,chrome.muted());
+            if(readout.h()>=31){String biome=hoverBiome();V5MapChrome.text(g,font,biome.isEmpty()?style:biome+" | "+style,x,y+12,w,chrome.muted());}
             if(readout.h()>=40)V5MapChrome.text(g,font,status.isEmpty()?tr("precision",1<<plan.lod()):status,x,y+24,w,chrome.accent());
         }
         if(d.w()>0){
@@ -396,12 +395,22 @@ final class V4MapScreen extends Screen {
         for(var c:layout.controls()){
             var r=c.bounds();int icon=Math.max(6,Math.min(14,r.h()-5));
             String label=c.action()==Action.VIEW?(int)camera.yawDegrees()+"° / "+(int)camera.elevationDegrees()+"°":tr(c.action()==Action.CLOSE?"exit_map":c.action()==Action.CENTER?"locate":c.action().name().toLowerCase(Locale.ROOT));
-            if(r.w()>=34)V5MapChrome.text(g,font,label,r.x()+22,r.y()+(r.h()-8)/2,r.w()-25,chrome.ink());
-            session.icons.draw(c.action()==Action.VIEW?MapIcons.Icon.NORTH:MapIcons.toolbar(c.action()),r.x()+Math.min(12,r.w()/2),r.y()+r.h()/2,icon,chrome.accent());
+            boolean iconOnly=c.action()==Action.CLOSE||c.action()==Action.CENTER;
+            if(!iconOnly&&r.w()>=34)V5MapChrome.text(g,font,label,r.x()+22,r.y()+(r.h()-8)/2,r.w()-25,chrome.ink());
+            session.icons.draw(c.action()==Action.VIEW?MapIcons.Icon.NORTH:MapIcons.toolbar(c.action()),r.x()+(iconOnly?r.w()/2:Math.min(12,r.w()/2)),r.y()+r.h()/2,icon,chrome.accent());
         }
         long hudControlsDone=frameTiming==null?0:System.nanoTime();
         if(brand.w()>=35&&brand.h()>=20)session.icons.draw(MapIcons.Icon.LAYERS,brand.x()+13,brand.y()+brand.h()/2,16,chrome.accent());
         session.icons.flush(g);
+        if(!contextMenu.isOpen()&&!panelAt(mx,my,ui())){
+            Action hovered=layout.actionAt(mx,my);
+            String tip=hovered==Action.CLOSE?tr("exit_map"):hovered==Action.CENTER?tr("locate"):null;
+            if(tip!=null){
+                int tw=Math.min(width-4,font.width(tip)+10),tx=Math.max(2,Math.min(width-tw-2,mx-tw/2)),ty=my+16<height?my+10:my-17;
+                V5MapChrome.surface(g,new MapHudLayout.Rect(tx,ty,tw,15),chrome);
+                V5MapChrome.text(g,font,tip,tx+5,ty+3,tw-10,chrome.ink());
+            }
+        }
         if(frameTiming!=null){
             long done=System.nanoTime();
             hudTextNanos=hudTextDone-hudStarted;hudControlsNanos=hudControlsDone-hudTextDone;
@@ -471,7 +480,7 @@ final class V4MapScreen extends Screen {
             session.icons.draw(MapIcons.structure(description.category()),x,y,size,MapSymbolVisibility.markerColor(0x9cdaef,state));
             if(displayed<=32){
                 String name=Component.translatableWithFallback(description.translationKey(),description.fallback()).getString();
-                if(approximate)name="~ "+name;
+                // Approximate structure centers remain tracked in source metadata, not in place names.
                 pendingLabels.add(new TextLabel(name,x,y+radius+2,hidden?0xffa2afb8:0xffb7e1ee,1));
             }
         }
@@ -637,7 +646,7 @@ final class V4MapScreen extends Screen {
                     if(px<0||px>=width||py<0||py>=height)continue;
                     if(raised&&!session.regionAnchorVisible(camera,ax,ay,az))continue;
                     int lift=MapAnnotationMotion.lift(annotationLift,20);
-                    pendingLabels.add(new TextLabel((approximate?"~ ":"")+r.name(),(int)px,(int)py-4-lift,0xff000000|r.color(),2,(int)px,(int)py,true));
+                    pendingLabels.add(new TextLabel(r.name(),(int)px,(int)py-4-lift,0xff000000|r.color(),2,(int)px,(int)py,true));
                 }
             }
         }
