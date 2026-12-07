@@ -694,9 +694,17 @@ final class V4MapScreen extends Screen {
         if(!MapAnnotationStyle.hand(session.style)){drawEdge(g,x0,z0,x1,z1,color,1);return;}
         double dx=x1-x0,dz=z1-z0,len=Math.hypot(dx,dz);
         if(len<1e-9)return;
-        double bend=MapAnnotationStyle.edgeBend(x0,z0,x1,z1);
-        double mx=(x0+x1)/2-dz/len*bend,mz=(z0+z1)/2+dx/len*bend;
-        drawEdge(g,x0,z0,mx,mz,color,2);drawEdge(g,mx,mz,x1,z1,color,1);
+        var a=projection.project(x0,camera.y(),z0);var b=projection.project(x1,camera.y(),z1);
+        double screenLength=Math.hypot(b.x()-a.x(),b.y()-a.y());
+        int steps=Math.max(2,Math.min(8,(int)Math.ceil(screenLength/24.0)));
+        double px=x0,pz=z0;
+        for(int i=1;i<=steps;i++){
+            double t=i/(double)steps;
+            double bend=MapAnnotationStyle.edgeOffset(x0,z0,x1,z1,t);
+            double nx=x0+dx*t-dz/len*bend,nz=z0+dz*t+dx/len*bend;
+            drawEdge(g,px,pz,nx,nz,color,(i%3)==0?1:2);
+            px=nx;pz=nz;
+        }
     }
     private void drawEdge(GuiGraphics g,double x0,double z0,double x1,double z1,int color){drawEdge(g,x0,z0,x1,z1,color,2);}
     private void drawEdge(GuiGraphics g,double x0,double z0,double x1,double z1,int color,int thickness){

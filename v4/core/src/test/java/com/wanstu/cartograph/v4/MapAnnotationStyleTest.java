@@ -21,9 +21,16 @@ public final class MapAnnotationStyleTest {
         check(MapAnnotationStyle.regionFill(sat,rgb,1,2)==MapAnnotationStyle.regionFill(sat,rgb,100,300),"satellite solid fill");
         check(MapAnnotationStyle.regionFill(hand,rgb,1,2)!=MapAnnotationStyle.regionFill(hand,rgb,100,300),"world-space hand wash");
         check(MapAnnotationStyle.regionFill(hand,rgb,1,2)==MapAnnotationStyle.regionFill(hand,rgb,1,2),"stable hand wash");
-        for(var style:MapRaster.Style.values())check((MapAnnotationStyle.regionFill(style,rgb,1,2)>>>24)<64,"low opacity region fill");
-        check(Math.abs(MapAnnotationStyle.edgeBend(0,0,1000,1000))<=1.2,"bounded world-space edge");
-        check(MapAnnotationStyle.edgeBend(4,2,4,2)==0,"degenerate edge");
+        for(var style:MapRaster.Style.values()){
+            int alpha=MapAnnotationStyle.regionFill(style,rgb,1,2)>>>24;
+            check(alpha==(MapAnnotationStyle.hand(style)?76:27),"style-specific translucent fill");
+        }
+        check(MapAnnotationStyle.edgeOffset(0,0,1000,1000,0)==0&&MapAnnotationStyle.edgeOffset(0,0,1000,1000,1)==0,"ink edge exact endpoints");
+        double edge=MapAnnotationStyle.edgeOffset(0,0,1000,1000,.37);
+        check(Math.abs(edge)<=2.8&&edge==MapAnnotationStyle.edgeOffset(0,0,1000,1000,.37),"bounded deterministic world-space brush");
+        check(MapAnnotationStyle.edgeOffset(4,2,4,2,.5)==0,"degenerate edge");
+
+
         System.out.println("PASS: "+distinct+" distinct hand-drawn masks, deterministic transparency, source-neutral style, world-space wash and bounded ink edge");
     }
 }

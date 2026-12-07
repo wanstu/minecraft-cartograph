@@ -24,18 +24,22 @@ public final class MapAnnotationStyle {
         return MapAnnotationMotion.alpha(ink,hidden?160:255);
     }
     public static int regionEdge(MapRaster.Style s,int rgb){
-        return MapAnnotationMotion.alpha(hand(s)?mix(rgb,0x42311e,.55):mix(rgb,0xffffff,.15),hand(s)?210:180);
+        return MapAnnotationMotion.alpha(hand(s)?mix(rgb,0x382718,.62):mix(rgb,0xffffff,.15),hand(s)?232:180);
     }
     public static int regionFill(MapRaster.Style s,int rgb,double x,double z){
         if(!hand(s))return MapAnnotationMotion.alpha(rgb,27);
-        // Smooth world-position tone; identical vertices produce identical tones across triangles.
-        double tone=.48+.13*Math.sin(x*.047+z*.021)+.09*Math.cos(z*.035-x*.011);
-        return MapAnnotationMotion.alpha(mix(rgb,0xe9d5a4,tone),43);
+        // A visible but translucent watercolor wash. Tone is anchored in world
+        // coordinates, so panning, zooming and triangle rebuilds cannot flicker.
+        double tone=.28+.08*Math.sin(x*.047+z*.021)+.05*Math.cos(z*.035-x*.011);
+        return MapAnnotationMotion.alpha(mix(rgb,0xe9d5a4,tone),76);
     }
-    /** Fixed world-space bend. Endpoints remain exact. No per-frame random numbers. */
-    public static double edgeBend(double x0,double z0,double x1,double z1){
+    /** Smooth hand-ink deviation in world units. Both endpoints remain exact. */
+    public static double edgeOffset(double x0,double z0,double x1,double z1,double t){
         double length=Math.hypot(x1-x0,z1-z0);
-        if(length==0)return 0;
-        return Math.min(1.2,length*.025)*Math.sin((x0+x1)*.071+(z0+z1)*.113);
+        if(length==0||t<=0||t>=1)return 0;
+        double phase=(x0+x1)*.071+(z0+z1)*.113;
+        double envelope=Math.sin(Math.PI*t);
+        double wave=.62*Math.sin(Math.PI*2*t+phase)+.25*Math.sin(Math.PI*4*t+phase*1.73)+.13*Math.sin(Math.PI*6*t+phase*2.11);
+        return Math.min(2.8,length*.04)*envelope*wave;
     }
 }
