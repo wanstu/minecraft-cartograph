@@ -190,3 +190,7 @@ All 128 standard executable core suites have now passed against the ac59ec1 prod
 
 - Staged a physically independent manual preview instance at D:\games\hmcl\cartograph-v5-rc1-preview using the disposable QA fixture, with 38 copied mod JARs (one clean Cartograph preview), 38 region files, independent config/save/cache/native files. No hardlinks created, no official instance/save changes. Production SHA-256 remains C13D3C7A8BA13C2F30B0E8CA05E8E10DB9C9848681006C5804C12C19F0C2AC2A.
 - Start-V5-Preview.cmd invokes the copied start-v5-preview.ps1, using existing local launcher arguments in memory, redirecting gameDir, quickplay world and native paths, checking JAR hash and isolated marker, rejecting a concurrent Minecraft process, and omitting the QA flag. ValidateOnly passed; this does not establish a fresh manual preview startup. Chinese user acceptance instructions and regression evidence are staged alongside the launcher. The preview does not automatically close the client.
+
+### Manual preview clean-JAR startup smoke
+
+On 2026-12-07, the independent manual preview was launched at 10:09:18 local time and reached the copied singleplayer world at 10:11:06, with player login at (1528.5,73,10312.5). PID 10796 responded to the OS; no automated V5-QA stages appeared. Startup used the previously SHA-256-verified clean production JAR. The client was deliberately left running, no other client was stopped. This proves startup and world entry rather than physical-input acceptance. No manual user action is necessary to reach this checkpoint.
