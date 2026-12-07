@@ -564,7 +564,7 @@ final class V4MapSession implements AutoCloseable {
         if(level==null){regionBorders.close();return;}
         int lod=drawnParts.getFirst().target.lod();
         var bounds=projection.bounds(width,height,level.getMinBuildHeight(),level.getMaxBuildHeight());
-        regionBorders.draw(graphics,regions.snapshot,drawnParts,camera,bounds,lod,width,height,depthScale,display.annotationMode()!=MapAnnotationMotion.Mode.SIMPLE,(x,z)->structureHeight(lod,x,z));
+        regionBorders.draw(graphics,regions.snapshot,drawnParts,camera,bounds,lod,width,height,depthScale,display.annotationMode()!=MapAnnotationMotion.Mode.SIMPLE,style,(x,z)->structureHeight(lod,x,z));
     }
     String regionBorderStatus(){return regionBorders.status();}
     SurfaceAnchor.Sample structureHeight(int lod,int x,int z){

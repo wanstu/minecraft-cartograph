@@ -515,6 +515,12 @@ final class V5AcceptanceQa {
                 case 64->{
                     if(stageTicks>=12&&mc.screen==map&&drawnQaMarker()!=null){
                         checkMarkerHit();shot(mc,"v5-marker-flat");check(field(map,"annotationLift",Double.class)<.01,"flat marker lift");
+                        session.style=MapRaster.Style.HAND_ANCIENT;begin(80,"hand marker appearance");
+                    }
+                }
+                case 80->{
+                    if(stageTicks>=15&&mc.screen==map&&drawnQaMarker()!=null){
+                        checkMarkerHit();shot(mc,"v5-rc2-marker-hand");session.style=MapRaster.Style.SATELLITE_MODERN;
                         var m=marker();chooseCamera(map,new MapCamera(m.x(),m.y(),m.z(),2,0,45));
                         begin(65,"raised marker rendering and hit");
                     }
@@ -606,6 +612,24 @@ final class V5AcceptanceQa {
                 case 35->{
                     if(regionDone()&&mc.screen==map){
                         check(session.regions.success&&region().polygon()!=null&&region().polygon().points().size()==4,"polygon persisted");
+                        for(var layer:List.of(MapLayers.Layer.REGION_BORDERS,MapLayers.Layer.REGIONS))if(!session.layers.visible(layer))session.layers.toggle(layer);session.style=MapRaster.Style.SATELLITE_MODERN;map.centerRegion(region());begin(81,"flat satellite region");
+                    }
+                }
+                case 81->{
+                    if(stageTicks>=20&&mc.screen==map){
+                        shot(mc,"v5-rc2-region-satellite");session.style=MapRaster.Style.HAND_ANCIENT;begin(82,"flat hand region");
+                    }
+                }
+                case 82->{
+                    if(stageTicks>=20&&mc.screen==map){
+                        shot(mc,"v5-rc2-region-hand");var c=field(map,"camera",MapCamera.class);
+                        chooseCamera(map,c.withAngles(0,45));begin(83,"raised hand region");
+                    }
+                }
+                case 83->{
+                    if(stageTicks>=25&&mc.screen==map){
+                        shot(mc,"v5-rc2-region-raised");LOG.info("V5-QA REGION STYLE {}",session.regionBorderStatus());
+                        session.style=MapRaster.Style.SATELLITE_MODERN;map.centerRegion(region());
                         var r=region();mc.setScreen(new V4RegionEditor(map,session.regions,r,r.minX(),r.minZ(),r.maxX(),r.maxZ()));begin(36,"edit polygon vertices");
                     }
                 }

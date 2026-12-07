@@ -12,14 +12,15 @@ final class V4RegionBorderLayer implements AutoCloseable{
     private NamedRegionStore.Snapshot snapshot;
     private MapProjection.Bounds bounds;
     private int lod=-1,segments;
+    private MapRaster.Style style;
     private boolean limited,fillLimited,showFill;
     private int fillTriangles;
     private double originX,originZ;
     String status(){return "Region edges "+segments+" | fill "+fillTriangles+(limited||fillLimited?" | limited":"");}
     void draw(GuiGraphics g,NamedRegionStore.Snapshot next,Object parts,MapCamera camera,MapProjection.Bounds view,
-              int targetLod,int width,int height,double depthScale,boolean fill,RegionDrape.Height sample){
-        if(!Objects.equals(snapshot,next)||!Objects.equals(terrain,parts)||!Objects.equals(bounds,view)||lod!=targetLod||showFill!=fill){
-            close();snapshot=next;terrain=parts;bounds=view;lod=targetLod;showFill=fill;originX=camera.x();originZ=camera.z();
+              int targetLod,int width,int height,double depthScale,boolean fill,MapRaster.Style nextStyle,RegionDrape.Height sample){
+        if(!Objects.equals(snapshot,next)||!Objects.equals(terrain,parts)||!Objects.equals(bounds,view)||lod!=targetLod||showFill!=fill||style!=nextStyle){
+            close();snapshot=next;terrain=parts;bounds=view;lod=targetLod;showFill=fill;style=nextStyle;originX=camera.x();originZ=camera.z();
             var regions=next.active().stream().filter(r->r.intersects(view))
                 .sorted(Comparator.comparingLong(NamedRegion::area).reversed().thenComparing(NamedRegion::id)).limit(64).toList();
             var result=RegionDrape.plan(regions,view,lod,RegionDrape.MAX_CELLS,sample);
@@ -30,8 +31,7 @@ final class V4RegionBorderLayer implements AutoCloseable{
                 if(fillTriangles>0){
                     var b=Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
                     for(var t:surface.triangles()){
-                        int c=0x30000000|t.color();
-                        for(var p:List.of(t.a(),t.b(),t.c()))b.addVertex((float)(p.x()-originX),t.y(),(float)(p.z()-originZ)).setColor(c);
+                        for(var p:List.of(t.a(),t.b(),t.c()))b.addVertex((float)(p.x()-originX),t.y(),(float)(p.z()-originZ)).setColor(MapAnnotationStyle.regionFill(style,t.color(),p.x(),p.z()));
                     }
                     fillBuffer=upload(b);
                 }
@@ -40,13 +40,13 @@ final class V4RegionBorderLayer implements AutoCloseable{
                 originX=camera.x();originZ=camera.z();
                 var builder=Tesselator.getInstance().begin(VertexFormat.Mode.DEBUG_LINES,DefaultVertexFormat.POSITION_COLOR);
                 for(var s:result.segments()){
-                    int c=0xe0000000|s.color();
+                    int c=MapAnnotationStyle.regionEdge(style,s.color());
                     float y=s.y();
                     builder.addVertex((float)(s.x0()-originX),y,(float)(s.z0()-originZ)).setColor(c);
                     builder.addVertex((float)(s.x1()-originX),y,(float)(s.z1()-originZ)).setColor(c);
                 }
                 for(var join:result.joins()){
-                    int c=0xe0000000|join.color();
+                    int c=MapAnnotationStyle.regionEdge(style,join.color());
                     builder.addVertex((float)(join.x()-originX),join.y0(),(float)(join.z()-originZ)).setColor(c);
                     builder.addVertex((float)(join.x()-originX),join.y1(),(float)(join.z()-originZ)).setColor(c);
                 }
