@@ -24,6 +24,10 @@ Get-ChildItem (Join-Path $SourceGameDir 'mods') -File -Filter '*.jar' |
         New-Item -ItemType HardLink -Path (Join-Path (Join-Path $QaGameDir 'mods') $_.Name) -Target $_.FullName | Out-Null
         $modCount++
     }
+# Keep native extraction paths independent of the source game.
+if (!(Test-Path (Join-Path $SourceGameDir 'natives'))) { throw 'Source native libraries missing' }
+& robocopy (Join-Path $SourceGameDir 'natives') (Join-Path $QaGameDir 'natives') /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP
+if ($LASTEXITCODE -ge 8) { throw 'Copying isolated QA natives failed' }
 $worldTarget = Join-Path $QaGameDir 'saves\cartograph-v5-acceptance'
 & robocopy $sourceWorld $worldTarget /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP
 if ($LASTEXITCODE -ge 8) { throw "Copying disposable world failed: robocopy $LASTEXITCODE" }
