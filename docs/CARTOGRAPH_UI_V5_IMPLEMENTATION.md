@@ -323,3 +323,21 @@ The map-open P95 difference was 0.64 ms in this warm reverse-order sample, compa
 Revisited the earlier coverage gap after the V5 performance windows. Both the 90° and 45° captures use the original center `(2555, 10031)` and show the prior strip filled, with the center reporting Y=84. Read-only archive checks on copies confirm three previously missing sampled chunks changed from zero known columns to all 256 known columns in both runs. This verifies recovery in the sampled area during the warmup and measurement. The first moment of recovery within that interval remains unmeasured.
 
 The lab `followup-warm-ba` retains the input manifest, `pair-ba/version-pair-result.json`, the original game logs, `settled-gap-flat.png`, `settled-gap-raised.png`, and the point-by-point results under `gap-after-warm`. The released RC2 candidate and isolated user preview still match the original SHA-256.
+
+## RC2 recovered footprint timing
+
+On 2026-12-07, the isolated EADM client cloned the cache and saved world used for the warm-cache reverse-order recheck, before that warm run filled the gap. All seven source chunks in the earlier L-shaped gap independently decoded to 256 surface columns. Their Cartograph LOD 0 archive entries initially had zero known columns. The timing probe used the first playable client tick as time zero and opened the map after 75 ms at the original center. It recorded the first successful terrain pick each tick and read the real archive about every 500 ms.
+
+| Chunk | First visible pick (s) | First archive read of all 256 columns (s) |
+| --- | ---: | ---: |
+| 158, 624 | 17.910 | 18.144 |
+| 159, 624 | 19.005 | 19.202 |
+| 159, 625 | 16.148 | 16.067 |
+| 159, 626 (original center) | 14.222 | 14.139 |
+| 159, 627 | 17.203 | 17.605 |
+| 159, 628 | 19.104 | 19.202 |
+| 160, 628 | 20.522 | 20.794 |
+
+The full footprint was visible at 20.522 s and all seven chunks were observed complete in the archive at 20.794 s, with zero archive read failures. The final screenshot shows the filled footprint. After a normal save and exit with code 0, a separate read-only pass against a copied shard counted 256 known columns in each of the seven chunks. The launch records and screenshot are under the EADM lab directory `coverage-footprint-latency`, and the post-exit check is `closed-footprint-verified/footprint.txt` within that directory.
+
+An earlier three-point timing run drew its last sampled point at 25.192 s and read its three complete chunks at 25.251 s. The final screenshot from that run still showed a black corner. Its copied archive confirmed chunk (160, 628) had zero known columns, which prompted the seven-chunk recheck. These times describe the copied world, map pose, and EADM run. The candidate and the installed isolated preview both retain SHA-256 `35A0A6CDAC03D4DF9EABF2387EA25F1514FEC15E84F240415FA91F034F0DBF2D`.
