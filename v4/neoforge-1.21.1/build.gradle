@@ -2,10 +2,11 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '0.4.0-dev'
+def v5ReleaseCandidate = providers.gradleProperty('cartographV5Rc1').map { it.toBoolean() }.getOrElse(false)
+version = v5ReleaseCandidate ? '0.5.0-rc1' : '0.4.0-dev'
 group = 'com.wanstu.cartograph.v4'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
-base { archivesName = 'Cartograph-V4-Dev' }
+base { archivesName = v5ReleaseCandidate ? 'Cartograph-V5' : 'Cartograph-V4-Dev' }
 neoForge {
     version = providers.gradleProperty('neo_version').getOrElse('21.1.265')
     parchment {
@@ -28,3 +29,17 @@ sourceSets.main.java.srcDir '../core/src/main/java'
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
 tasks.withType(JavaExec).configureEach { standardInput = System.in }
+
+
+// RC packaging changes identification only; retain development build and data namespaces.
+tasks.named('processResources') {
+    inputs.property('cartographV5Rc1', v5ReleaseCandidate)
+    if (v5ReleaseCandidate) {
+        filesMatching('META-INF/neoforge.mods.toml') {
+            filter { line ->
+                line.replace('version="0.4.0-dev"', 'version="0.5.0-rc1"')
+                    .replace('displayName="Cartograph V4 (Development Preview)"', 'displayName="Cartograph V5 (Release Candidate 1)"')
+            }
+        }
+    }
+}
