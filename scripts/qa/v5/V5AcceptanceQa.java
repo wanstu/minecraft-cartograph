@@ -183,6 +183,49 @@ final class V5AcceptanceQa {
                         MapCamera zoomed=field(map,"camera",MapCamera.class);
                         check(zoomed.pixelsPerBlock()!=panned.pixelsPerBlock(),"wheel zoom did not change map scale");
                         LOG.info("V5-QA INPUT PASS pan={} zoom={}",panned,zoomed);
+                        session.display.cameraAnimations(false);
+                        map.keyPressed(GLFW.GLFW_KEY_N,0,0);
+                        session.display.cameraAnimations(true);
+                        session.display.annotationAnimations(true);
+                        session.display.annotationMode(MapAnnotationMotion.Mode.AUTO);
+                        MapCamera flat=field(map,"camera",MapCamera.class);
+                        check(flat.elevationDegrees()==90,"flat camera reset");
+                        // Inject modifier at screen dispatch, not at the OS/GLFW keyboard layer.
+                        map.mouseClicked(x,y,0,true);
+                        map.mouseDragged(x+40,y+80,0,40,80);
+                        MapCamera tilted=field(map,"camera",MapCamera.class);
+                        check(tilted.elevationDegrees()<90&&tilted.yawDegrees()!=flat.yawDegrees(),"Ctrl-left orbit did not change both angles");
+                        map.mouseReleased(x+40,y+80,0);
+                        map.mouseDragged(x+50,y+90,0,10,10);
+                        check(tilted.equals(field(map,"camera",MapCamera.class)),"orbit persisted after release");
+                        map.mouseClicked(x,y,2,true);map.mouseDragged(x+20,y+20,2,20,20);map.mouseReleased(x+20,y+20,2);
+                        check(tilted.equals(field(map,"camera",MapCamera.class)),"middle button moved camera");
+                        map.mouseClicked(x,y,0,true);
+                        check(field(map,"orbit",MapOrbitGesture.class).active(),"orbit capture missing");
+                        boolean focused=mc.isWindowActive();
+                        try{mc.setWindowActive(false);map.tick();}finally{mc.setWindowActive(focused);}
+                        check(!field(map,"orbit",MapOrbitGesture.class).active(),"orbit persisted after focus loss");
+                        map.mouseDragged(x+20,y+20,0,20,20);
+                        check(tilted.equals(field(map,"camera",MapCamera.class)),"stale drag moved camera after focus loss");
+                        LOG.info("V5-QA ORBIT PASS screen-dispatch yaw={} elevation={} release/middle/focus-reset",tilted.yawDegrees(),tilted.elevationDegrees());
+                        begin(60,"wait for tilted map and annotation motion");
+                    }
+                }
+                case 60->{
+                    if(stageTicks>=15&&mc.screen==map){
+                        check(field(map,"annotationLift",Double.class)>.5,"automatic 2.5D annotation lift missing");
+                        shot(mc,"v5-map-tilted");
+                        map.keyPressed(GLFW.GLFW_KEY_N,0,0);
+                        check(field(map,"cameraTransition",MapCameraTransition.class).active(),"camera transition did not start");
+                        begin(61,"return to flat map with animation");
+                    }
+                }
+                case 61->{
+                    if(stageTicks>=20&&mc.screen==map){
+                        check(field(map,"camera",MapCamera.class).elevationDegrees()==90,"flat animation did not reach target");
+                        check(!field(map,"cameraTransition",MapCameraTransition.class).active(),"camera transition did not finish");
+                        check(field(map,"annotationLift",Double.class)<.01,"annotation did not return to flat");
+                        LOG.info("V5-QA CAMERA TRANSITION PASS");
                         var player=mc.player;targetX=player.getBlockX();targetZ=player.getBlockZ();teleportY=player.getBlockY();
                         mc.setScreen(new V5TeleportScreen(map,map,session.dimension,targetX,teleportY,targetZ,MapTeleport.Mode.SURFACE));
                         begin(7,"open explicit teleport confirmation");

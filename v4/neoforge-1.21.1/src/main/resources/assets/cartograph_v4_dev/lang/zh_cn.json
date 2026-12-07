@@ -127,7 +127,7 @@
   "cartograph_v4.display.fit": "适配窗口：%s",
   "cartograph_v4.manager.purge": "永久删除",
   "cartograph_v4.manager.center": "定位",
-  "cartograph_v4.manager.region_hint": "新建：在地图上选择两个角点",
+  "cartograph_v4.manager.region_hint": "新建：在地图上右键逐点绘制区域",
   "cartograph_v4.manager.previous": "上一页",
   "cartograph_v4.manager.restore": "恢复",
   "cartograph_v4.manager.marker_error": "标点操作失败，请查看游戏日志。",

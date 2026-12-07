@@ -127,7 +127,7 @@
   "cartograph_v4.display.fit": "Fits window: %s",
   "cartograph_v4.manager.purge": "Purge",
   "cartograph_v4.manager.center": "Center",
-  "cartograph_v4.manager.region_hint": "New: choose two corners on map",
+  "cartograph_v4.manager.region_hint": "New: right-click map to draw polygon vertices",
   "cartograph_v4.manager.previous": "Previous",
   "cartograph_v4.manager.restore": "Restore",
   "cartograph_v4.manager.marker_error": "Marker operation failed. See game log.",

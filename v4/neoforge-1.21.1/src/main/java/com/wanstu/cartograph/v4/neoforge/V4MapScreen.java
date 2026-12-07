@@ -77,8 +77,16 @@ final class V4MapScreen extends Screen {
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
     }
-    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;gesture.cancel();orbit.cancel();layerPanel.release();viewPanel.release();displayPanel.release();cameraTransition.cancel();contextMenu.close();contextMenu.release();toolMenuOpen=false;hud=null;}
+    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;cancelPointerGestures();cameraTransition.cancel();contextMenu.close();toolMenuOpen=false;hud=null;}
     @Override public boolean isPauseScreen(){return false;}
+    private void cancelPointerGestures(){
+        gesture.cancel();orbit.cancel();contextMenu.release();viewPanel.release();layerPanel.release();displayPanel.release();
+        dragRegionVertex=-1;dragRegionPreview=null;setDragging(false);
+    }
+    @Override public void tick(){
+        super.tick();
+        if(!minecraft.isWindowActive())cancelPointerGestures();
+    }
     private MapHudLayout hud(){
         var ui=ui();
         if(hud==null||hudWidth!=width||hudHeight!=height||hudDiagnostics!=diagnostics||hudScale!=ui.scale()){hud=MapHudLayout.floating(ui,diagnostics,toolMenuOpen);hudWidth=width;hudHeight=height;hudDiagnostics=diagnostics;hudScale=ui.scale();}
@@ -115,7 +123,7 @@ final class V4MapScreen extends Screen {
         }
         renderMap(graphics,mouseX,mouseY,partialTick);
     }
-    @Override public void removed(){gesture.cancel();orbit.cancel();cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
+    @Override public void removed(){cancelPointerGestures();cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
     MapQualityBenchmark startQualityBenchmark(MapRenderQuality quality){
         updatePlan();
         cameraTransition.cancel();
@@ -682,6 +690,9 @@ final class V4MapScreen extends Screen {
         }finally{g.pose().popPose();}
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
+        return mouseClicked(mx,my,button,hasControlDown());
+    }
+    boolean mouseClicked(double mx,double my,int button,boolean controlDown){
         // Middle button is unbound, including while another gesture is held.
         if(button!=0&&button!=1)return super.mouseClicked(mx,my,button);
         if(dragRegionVertex>=0)return true;
@@ -710,11 +721,11 @@ final class V4MapScreen extends Screen {
         if(toolMenuOpen){setToolMenu(false);return true;}
         if(button==0){
             cameraTransition.cancel();
-            if(selectingRegion&&!hasControlDown()){
+            if(selectingRegion&&!controlDown){
                 selectedRegionVertex=regionVertexAt(mx,my);
                 if(selectedRegionVertex>=0){dragRegionVertex=selectedRegionVertex;dragRegionPreview=regionDraft.points().get(selectedRegionVertex);return true;}
             }
-            if(hasControlDown()){if(!selectingRegion)orbit.press(true,button,centerPivot());}
+            if(controlDown){if(!selectingRegion)orbit.press(true,button,centerPivot());}
             else gesture.press(true,button);
             return true;
         }
