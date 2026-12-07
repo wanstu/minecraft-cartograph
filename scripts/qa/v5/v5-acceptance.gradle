@@ -1,0 +1,10 @@
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    p.tasks.register("compileV5AcceptanceQa", JavaCompile) {
+        dependsOn p.tasks.named("classes")
+        source p.file("../../scripts/qa/v5/V5AcceptanceQa.java")
+        classpath = p.sourceSets.main.compileClasspath + p.sourceSets.main.output
+        destinationDirectory = p.layout.buildDirectory.dir("v5-qa-classes")
+        options.encoding = "UTF-8"
+    }
+}
