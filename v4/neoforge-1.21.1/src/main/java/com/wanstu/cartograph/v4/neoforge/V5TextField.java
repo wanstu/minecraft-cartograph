@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
 final class V5TextField extends EditBox {
     V5TextField(Font font,int x,int y,int width,int height,Component message){
         super(font,x+4,y+Math.max(0,(height-8)/2),Math.max(1,width-8),8,message);
-        setBordered(false);
+        setBordered(false);setTextShadow(false);
     }
     private Rect bounds(){return new Rect(getX()-4,getY()-6,getWidth()+8,getHeight()+12);}
     @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){

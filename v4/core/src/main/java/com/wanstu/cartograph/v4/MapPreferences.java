@@ -10,7 +10,7 @@ import java.util.zip.CRC32C;
 /** Small versioned client-only preferences. No world identifiers or coordinates on disk. */
 public record MapPreferences(MapRaster.Style style,int layers,int categories,double ui,double labels,double markers,
     boolean followZoom,int markerCategories,boolean customMarkerCategoriesDefaultVisible,List<String> customMarkerCategoryOverrides,MapAnnotationMotion.Mode annotationMode,boolean annotationAnimations,boolean cameraAnimations,MapRenderQuality quality){
-    private static final int MAGIC=0x43563450,VERSION=7,LEGACY_LENGTH=49,V2_LENGTH=53,MAX_LENGTH=65536;
+    private static final int MAGIC=0x43563450,VERSION=8,LEGACY_LENGTH=49,V2_LENGTH=53,MAX_LENGTH=65536;
     public MapPreferences(MapRaster.Style style,int layers,int categories,double ui,double labels,double markers,boolean followZoom){
         this(style,layers,categories,ui,labels,markers,followZoom,MarkerStore.ALL_CATEGORIES,true,List.of());
     }
@@ -78,7 +78,10 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
                 int preset=in.readUnsignedByte();var values=new ArrayList<Integer>(44);
                 if(preset>=MapRenderQuality.Preset.values().length)throw new IOException("Invalid quality preset");
                 for(int i=0;i<44;i++)values.add(in.readUnsignedByte());
-                try{quality=new MapRenderQuality(MapRenderQuality.Preset.values()[preset],values);}
+                try{
+                    quality=new MapRenderQuality(MapRenderQuality.Preset.values()[preset],values);
+                    if(version>=8)for(var p:MapRenderQuality.Preset.values())quality=quality.withModelPixels(p,in.readUnsignedByte());
+                }
                 catch(IllegalArgumentException ex){throw new IOException("Invalid render quality",ex);}
             }
             int stored=in.readInt();
@@ -96,7 +99,7 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
             markerCategories==MarkerStore.ALL_CATEGORIES&&(layers&(1<<MapLayers.Layer.REGION_BORDERS.ordinal()))==0?1:2;
         if(annotationMode!=MapAnnotationMotion.Mode.AUTO||!annotationAnimations)version=5;
         if(!cameraAnimations)version=6;
-        if(!quality.equals(MapRenderQuality.defaults()))version=7;
+        if(!quality.equals(MapRenderQuality.defaults()))version=quality.modelPixels().equals(MapRenderQuality.defaults().modelPixels())?7:8;
         var bytes=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(bytes)){
             out.writeInt(MAGIC);out.writeInt(version);out.writeInt(style.ordinal());out.writeInt(layers);out.writeInt(categories);
@@ -106,6 +109,7 @@ public record MapPreferences(MapRaster.Style style,int layers,int categories,dou
             if(version>=5){out.writeByte(annotationMode.ordinal());out.writeByte(annotationAnimations?1:0);}
             if(version>=6)out.writeByte(cameraAnimations?1:0);
             if(version>=7){out.writeByte(quality.selected().ordinal());for(int value:quality.values())out.writeByte(value);}
+            if(version>=8)for(int pixels:quality.modelPixels())out.writeByte(pixels);
             out.flush();byte[] data=bytes.toByteArray();CRC32C crc=new CRC32C();crc.update(data,0,data.length);out.writeInt((int)crc.getValue());
         }
         if(bytes.size()>MAX_LENGTH)throw new IOException("Preferences too large");

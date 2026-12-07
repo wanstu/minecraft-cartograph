@@ -28,6 +28,13 @@ public final class MapQualityBenchmarkTest {
         check(b.recommended().orElseThrow().preset()==Preset.SMOOTH,"highest measured custom resolution under budget");
         b=run(q,0,new long[]{13_000_000,14_000_000,15_000_000,16_000_000});
         check(b.recommended().orElseThrow().preset()==Preset.HIGH,"fastest fallback if none meets budget");
+        var models=new MapQualityBenchmark(q,new int[]{1,2,3,4},0);
+        for(var preset:Preset.values()){
+            check(models.lod()==preset.ordinal()+1&&models.percent()==q.percent(preset,models.lod()),"actual model stage LOD");
+            for(int i=0;i<MapQualityBenchmark.WARMUP+MapQualityBenchmark.SAMPLES;i++)models.frame(8_000_000,true,true,1);
+        }
+        check(models.recommended().orElseThrow().preset()==Preset.HIGH,"actual model LOD priority");
+
         b=new MapQualityBenchmark(q,3,0);
         for(int i=0;i<8;i++)b.frame(1,true,true,i);
         check(b.measuring(),"warmed");

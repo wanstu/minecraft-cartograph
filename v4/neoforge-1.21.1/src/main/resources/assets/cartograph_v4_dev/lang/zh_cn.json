@@ -1,4 +1,9 @@
 {
+  "cartograph_v4.editor.quality_model_pixels": "模型精度 · 目标单元像素（1–8，越小越细）",
+  "cartograph_v4.quality.benchmark_row_models": "%s · %s格 · %s%% · %s / %s",
+  "cartograph_v4.quality.benchmark_scope_models": "当前视角 · 模型格数 / 分辨率 / 中位 / P90(ms)",
+  "cartograph_v4.quality.invalid_model": "%s：模型目标单元像素须为 1–8",
+  "cartograph_v4.quality.reset_model": "重置为 %s 像素",
   "cartograph_v4.map.cave_unavailable": "此维度需要洞穴地图模式，暂未开放。",
   "cartograph_v4.structure.minecraft.village_plains": "平原村庄",
   "cartograph_v4.structure.minecraft.village_desert": "沙漠村庄",
@@ -358,7 +363,7 @@
   "cartograph_v4.quality.reset_all": "重置全部预设",
   "cartograph_v4.quality.apply": "保存并应用",
   "cartograph_v4.quality.invalid": "%s · %s 格精度：请输入 25–200 的整数",
-  "cartograph_v4.quality.hint": "分辨率 25–200%，不改变地图精度；滚动查看全部设置",
+  "cartograph_v4.quality.hint": "模型目标越小越细；分辨率独立；受安全页数限制",
   "cartograph_v4.display.quality": "画质与分辨率",
   "cartograph_v4.editor.quality_precision_1": "1 格精度 · 分辨率 (%)",
   "cartograph_v4.editor.quality_precision_2": "2 格精度 · 分辨率 (%)",

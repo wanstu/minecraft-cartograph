@@ -33,12 +33,12 @@ final class V5QualityResults extends V4ScaledScreen {
         V5MapChrome.surface(g,new MapHudLayout.Rect(left,top,panel,172),c);
         var r=benchmark.recommended();
         V5MapChrome.text(g,font,title.getString(),left+6,top+7,panel-12,c.ink());
-        V5MapChrome.text(g,font,tr("benchmark_scope",1<<benchmark.lod()).getString(),left+6,top+20,panel-12,c.muted());
+        V5MapChrome.text(g,font,tr("benchmark_scope_models").getString(),left+6,top+20,panel-12,c.muted());
         int y=top+35;
         for(var m:benchmark.results()){
             boolean selected=r.isPresent()&&r.get().preset()==m.preset();
             if(selected)V5MapChrome.inset(g,new MapHudLayout.Rect(left+4,y-2,panel-8,17),c.soft());
-            V5MapChrome.text(g,font,tr("benchmark_row",preset(m.preset()),m.percent(),ms(m.median()),ms(m.p90())).getString(),
+            V5MapChrome.text(g,font,tr("benchmark_row_models",preset(m.preset()),1<<m.lod(),m.percent(),ms(m.median()),ms(m.p90())).getString(),
                 left+8,y,panel-16,selected?c.accent():c.ink());y+=19;
         }
         if(r.isPresent()){

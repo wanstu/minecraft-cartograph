@@ -35,6 +35,7 @@ final class V4MapScreen extends Screen {
     private MapProjection projection;
     private MapViewport.Plan plan;
     private MapQualityBenchmark qualityBenchmark;
+    private int plannedModelPixels=-1;
     private MapCamera benchmarkCamera;
     private int benchmarkWidth,benchmarkHeight,benchmarkExact=-1,benchmarkFallback=-1;
     private final MapProjection.MinimumScaleCache zoomLimit=new MapProjection.MinimumScaleCache();
@@ -107,10 +108,12 @@ final class V4MapScreen extends Screen {
     private void updatePlan(){
         double scale=Math.max(minScale(),Math.min(16,camera.pixelsPerBlock()));
         if(scale!=camera.pixelsPerBlock())applyCamera(new MapCamera(camera.x(),camera.y(),camera.z(),scale,camera.yawDegrees(),camera.elevationDegrees()));
-        if(plan==null||!camera.equals(lastCamera)||width!=lastWidth||height!=lastHeight){
+        int modelPixels=qualityBenchmark!=null&&qualityBenchmark.running()?qualityBenchmark.modelPixels():session.display.quality().modelPixelsSelected();
+        if(plan==null||!camera.equals(lastCamera)||width!=lastWidth||height!=lastHeight||plannedModelPixels!=modelPixels){
+            plannedModelPixels=modelPixels;
             projection=new MapProjection(camera);
             double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
-            plan=projection.plan(width,height,minY,maxY,camera.elevationDegrees()==90?384:64).reuse(plan);
+            plan=projection.plan(width,height,minY,maxY,camera.elevationDegrees()==90?384:64,modelPixels).reuse(plan);
             CartographV4Dev.mapViewport(session.dimension,ArchiveFocus.fromView(camera.x(),camera.z(),plan.keys()));
             lastCamera=camera;lastWidth=width;lastHeight=height;
         }
@@ -127,7 +130,11 @@ final class V4MapScreen extends Screen {
     MapQualityBenchmark startQualityBenchmark(MapRenderQuality quality){
         updatePlan();
         cameraTransition.cancel();
-        qualityBenchmark=new MapQualityBenchmark(quality,plan.lod(),System.nanoTime());
+        double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
+        int budget=camera.elevationDegrees()==90?384:64;
+        int[] lods=java.util.Arrays.stream(MapRenderQuality.Preset.values())
+            .mapToInt(p->projection.plan(width,height,minY,maxY,budget,quality.modelPixels(p)).lod()).toArray();
+        qualityBenchmark=new MapQualityBenchmark(quality,lods,System.nanoTime());
         benchmarkCamera=camera;benchmarkWidth=width;benchmarkHeight=height;
         benchmarkExact=benchmarkFallback=-1;
         return qualityBenchmark;
@@ -149,10 +156,10 @@ final class V4MapScreen extends Screen {
             if(!camera.equals(benchmarkCamera)||width!=benchmarkWidth||height!=benchmarkHeight||plan.lod()!=benchmark.lod())benchmark.abort("changed");
         }
         boolean testing=benchmark!=null&&benchmark.running();
-        long mapStarted=System.nanoTime();session.prepare(plan.keys());
-        long prepared=frameTiming==null?0:System.nanoTime();
         if(testing&&benchmark.measuring())org.lwjgl.opengl.GL11.glFinish();
         long benchmarkStarted=testing?System.nanoTime():0;
+        long mapStarted=System.nanoTime();session.prepare(plan.keys());
+        long prepared=frameTiming==null?0:System.nanoTime();
         session.resolution.draw(graphics,testing?benchmark.percent():session.display.quality().percent(plan.lod()),()->session.draw(graphics,plan.keys(),camera,projection,width,height,hud()));
         long drawn=System.nanoTime();
         session.recordWork(drawn-mapStarted);

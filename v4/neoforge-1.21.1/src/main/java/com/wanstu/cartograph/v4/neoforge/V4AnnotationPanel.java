@@ -35,7 +35,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         int space=Math.max(1,Math.min(316,ui.width())-8);
         int initialWidth=Math.max(1,(col+1)*space/cols-col*space/cols-3);
         var f=new EditBox(font,0,0,initialWidth,14,label(key));
-        f.setMaxLength(max);f.setValue(value);f.moveCursorToStart(false);
+        f.setTextShadow(false);f.setMaxLength(max);f.setValue(value);f.moveCursorToStart(false);
         items.add(new Item(addRenderableWidget(f),row,col,cols,key));return f;
     }
     final Button button(int row,int col,int cols,Component name,Button.OnPress press){
@@ -110,7 +110,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         if(layout.footer()>=38){
             String msg=status();
             if(layout.rows()<rowCount&&!waiting())msg=msg.isEmpty()?label("scroll").getString():msg+" · "+label("scroll").getString();
-            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?V5MapChrome.color(MapUiPalette.Role.ERROR):V5MapChrome.color(MapUiPalette.Role.MUTED));
+            g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?V5MapChrome.color(MapUiPalette.Role.ERROR):V5MapChrome.color(MapUiPalette.Role.MUTED),false);
         }
     }
 }

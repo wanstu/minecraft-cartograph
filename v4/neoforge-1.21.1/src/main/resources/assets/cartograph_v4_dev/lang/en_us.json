@@ -1,4 +1,9 @@
 {
+  "cartograph_v4.editor.quality_model_pixels": "Model target cell pixels (1–8; smaller = finer)",
+  "cartograph_v4.quality.benchmark_row_models": "%s · %s blocks · %s%% · %s / %s",
+  "cartograph_v4.quality.benchmark_scope_models": "Current view: block step / resolution / median / P90 (ms)",
+  "cartograph_v4.quality.invalid_model": "%s: model cell target must be 1–8 pixels",
+  "cartograph_v4.quality.reset_model": "Reset to %s px",
   "cartograph_v4.map.cave_unavailable": "Maps for this dimension require cave mode (not available yet).",
   "cartograph_v4.structure.minecraft.village_plains": "Plains village",
   "cartograph_v4.structure.minecraft.village_desert": "Desert village",
@@ -358,7 +363,7 @@
   "cartograph_v4.quality.reset_all": "Reset all",
   "cartograph_v4.quality.apply": "Save and apply",
   "cartograph_v4.quality.invalid": "%s · %s-block precision: enter an integer 25–200",
-  "cartograph_v4.quality.hint": "25–200% render resolution; geographic precision unchanged",
+  "cartograph_v4.quality.hint": "Smaller model target is finer; independent resolution; safe page limit applies",
   "cartograph_v4.display.quality": "Quality / resolution",
   "cartograph_v4.editor.quality_precision_1": "1-block precision (%)",
   "cartograph_v4.editor.quality_precision_2": "2-block precision (%)",

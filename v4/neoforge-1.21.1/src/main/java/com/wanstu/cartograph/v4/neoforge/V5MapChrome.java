@@ -64,6 +64,9 @@ final class V5MapChrome {
         if(w>2&&h>2)g.fill(x+1,y+1,x+w-1,y+h-1,c);
         if(h>2*radius)g.fill(x,y+radius,x+w,y+h-radius,c);
     }
+    static void centeredText(GuiGraphics g,Font font,String text,int x,int y,int color){
+        g.drawString(font,text,x-font.width(text)/2,y,color,false);
+    }
     static void text(GuiGraphics g,Font font,String text,int x,int y,int width,int color){
         if(width>0&&!text.isEmpty())g.drawString(font,font.plainSubstrByWidth(text,width),x,y,color,false);
     }

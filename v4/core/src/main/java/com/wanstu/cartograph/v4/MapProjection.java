@@ -59,9 +59,14 @@ public final class MapProjection {
     }
     /** Fixed draw budget for the prototype relief path. No chunk loads, even for height padding. */
     public MapViewport.Plan plan(int width,int height,double minY,double maxY,int maxPages){
+        return plan(width,height,minY,maxY,maxPages,3);
+    }
+    /** Smaller target cells yield finer meshes where the existing page safety budget permits. */
+    public MapViewport.Plan plan(int width,int height,double minY,double maxY,int maxPages,int modelPixels){
+        if(modelPixels<MapRenderQuality.MIN_MODEL_PIXELS||modelPixels>MapRenderQuality.MAX_MODEL_PIXELS)throw new IllegalArgumentException("Model precision");
         var bounds=bounds(width,height,minY,maxY);
         double effectiveScale=scale*sp;
-        int lod=Math.max(0,Math.min(10,(int)Math.ceil(Math.log(3/effectiveScale)/Math.log(2))));
+        int lod=Math.max(0,Math.min(10,(int)Math.ceil(Math.log(modelPixels/effectiveScale)/Math.log(2))));
         long x0,x1,z0,z1;
         while(true){
             double size=32.0*(1<<lod);
