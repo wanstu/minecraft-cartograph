@@ -433,20 +433,8 @@ final class V4MapScreen extends Screen {
             drawnMarkers.add(new DrawnMarker(m,x,y,radius));
             var state=session.symbolAnchorState(camera,m.x()+.5,m.y()+1,m.z()+.5);
             boolean hidden=state==MapSymbolVisibility.State.OCCLUDED;
-            int color=MapSymbolVisibility.markerColor(m.color(),state);
-            if(lift>0){
-                int alpha=MapAnnotationMotion.lift(annotationLift,hidden?100:190);
-                drawAnnotationTether(g,x,anchorY,x,y+radius,MapAnnotationMotion.alpha(m.color(),alpha));
-                int shadow=MapAnnotationMotion.lift(annotationLift,100);
-                g.fill(x-radius+2,anchorY-1,x+radius-1,anchorY+2,MapAnnotationMotion.alpha(0x101820,shadow));
-                g.fill(x-radius+1,y-radius+3,x+radius+2,y+radius+2,MapAnnotationMotion.alpha(0x101820,shadow));
-                g.fill(x-radius,y-radius,x+radius,y+radius,MapAnnotationMotion.alpha(0x1b2228,alpha));
-                g.renderOutline(x-radius,y-radius,radius*2,radius*2,MapAnnotationMotion.alpha(m.color(),alpha));
-            }
-            if(session.display.annotationMode()!=MapAnnotationMotion.Mode.SIMPLE)
-                session.icons.draw(MapIcons.marker(m.icon()),x+1,y+1,size,0xc010181d);
-            session.icons.draw(MapIcons.marker(m.icon()),x,y,size,color);
-            if(drawnMarkers.size()<=48)pendingLabels.add(new TextLabel(m.name(),x,y+radius+2,hidden?0xffb0b6be:0xfff2f5f7,0,x,anchorY,true));
+            drawAnnotationIcon(g,MapIcons.marker(m.icon()),x,y,anchorY,size,radius,m.color(),hidden);
+            if(drawnMarkers.size()<=48)pendingLabels.add(new TextLabel(m.name(),x,y+radius+2,MapAnnotationStyle.labelInk(session.style,m.color(),false,hidden),0,x,anchorY,true));
         }
     }
     private void drawStructures(GuiGraphics g){
@@ -469,21 +457,31 @@ final class V4MapScreen extends Screen {
             }
             var projected=projection.project(start.x()+.5,yAnchor,start.z()+.5);
             int x=(int)Math.round(width/2.0+projected.x());
-            int y=(int)Math.round(height/2.0+projected.y());
+            int anchorY=(int)Math.round(height/2.0+projected.y()),y=anchorY-MapAnnotationMotion.lift(annotationLift,radius+12);
             if(displayed>=96)break;
             if(!labelLayout.reserve(x,y,radius,radius))continue;
             displayed++;
             var description=StructureCatalog.describe(start.type());
             var state=session.symbolAnchorState(camera,start.x()+.5,yAnchor,start.z()+.5);
             boolean hidden=state==MapSymbolVisibility.State.OCCLUDED;
-            g.fill(x-radius+1,y-radius+1,x+radius,y+radius,hidden?0x9020262d:0xc520262d);
-            session.icons.draw(MapIcons.structure(description.category()),x,y,size,MapSymbolVisibility.markerColor(0x9cdaef,state));
+            drawAnnotationIcon(g,MapIcons.structure(description.category()),x,y,anchorY,size,radius,0x9cdaef,hidden);
             if(displayed<=32){
                 String name=Component.translatableWithFallback(description.translationKey(),description.fallback()).getString();
                 // Approximate structure centers remain tracked in source metadata, not in place names.
-                pendingLabels.add(new TextLabel(name,x,y+radius+2,hidden?0xffa2afb8:0xffb7e1ee,1));
+                pendingLabels.add(new TextLabel(name,x,y+radius+2,MapAnnotationStyle.labelInk(session.style,0x9cdaef,false,hidden),1,x,anchorY,true));
             }
         }
+    }
+    /** Same icon and lift policy for observed structures and authored markers. */
+    private void drawAnnotationIcon(GuiGraphics g,MapIcons.Icon icon,int x,int y,int anchorY,int size,int radius,int rgb,boolean hidden){
+        if(anchorY>y){
+            int ink=MapAnnotationStyle.iconInk(session.style,rgb,hidden);
+            drawAnnotationTether(g,x,anchorY,x,y+radius,MapAnnotationMotion.alpha(ink,MapAnnotationMotion.lift(annotationLift,hidden?85:170)));
+            int alpha=MapAnnotationMotion.lift(annotationLift,100);
+            g.fill(x-1,anchorY-1,x+2,anchorY+2,MapAnnotationMotion.alpha(ink,alpha));
+        }
+        session.icons.annotation(icon,x,y,size,MapAnnotationStyle.iconInk(session.style,rgb,hidden),
+            MapAnnotationStyle.halo(session.style,hidden),MapAnnotationStyle.hand(session.style));
     }
     private record VisibleLabel(TextLabel label,String name,int halfW,int halfH,int centerY){}
     private final List<VisibleLabel> visibleLabels=new ArrayList<>(144);
@@ -516,27 +514,23 @@ final class V4MapScreen extends Screen {
             if(placed!=null)visibleLabels.add(placed);
         }
         if(visibleLabels.isEmpty())return;
-        // Reserved label bounds are disjoint, so backgrounds and glyphs can
-        // be submitted in two batches without changing their layering.
-        g.drawManaged(()->{
-            for(var v:visibleLabels){
-                int x=v.label.x(),y=v.centerY;
-                if(v.label.spatial()){
-                    int alpha=MapAnnotationMotion.lift(annotationLift,190);
-                    if(alpha>0){
-                        if(v.label.priority()==2)drawAnnotationTether(g,v.label.anchorX(),v.label.anchorY(),x,y,MapAnnotationMotion.alpha(v.label.color(),alpha));
-                        g.fill(x-v.halfW+2,y-v.halfH+2,x+v.halfW+3,y+v.halfH+3,MapAnnotationMotion.alpha(0x101820,alpha/2));
-                        g.fill(x-v.halfW,y-v.halfH,x+v.halfW+1,y+v.halfH+1,MapAnnotationMotion.alpha(MapThemeInk.labelBackground(session.style),alpha));
-                    }
-                }else g.fill(x-v.halfW,y-v.halfH,x+v.halfW+1,y+v.halfH+1,MapThemeInk.labelBackground(session.style));
-            }
-        });
+        boolean hand=MapAnnotationStyle.hand(session.style);
         g.drawManaged(()->{
             for(var v:visibleLabels){
                 var label=v.label;
+                if(label.priority()==2&&label.spatial()&&annotationLift>0)
+                    drawAnnotationTether(g,label.anchorX(),label.anchorY(),label.x(),v.centerY,MapAnnotationMotion.alpha(label.color(),MapAnnotationMotion.lift(annotationLift,170)));
+                var text=hand?Component.literal(v.name).withStyle(net.minecraft.ChatFormatting.ITALIC):Component.literal(v.name);
+                int halo=MapAnnotationStyle.halo(session.style,(label.color()>>>24)<200);
                 g.pose().pushPose();
-                try{g.pose().translate(label.x(),label.y()+1,0);g.pose().scale((float)scale,(float)scale,1);g.drawCenteredString(font,v.name,0,0,label.color());}
-                finally{g.pose().popPose();}
+                try{
+                    g.pose().translate(label.x(),label.y()+1,0);g.pose().scale((float)scale,(float)scale,1);
+                    int x=-font.width(text)/2;
+                    // Thin contour, not a box or a displaced shadow.
+                    for(int[] d:new int[][]{{-1,0},{1,0},{0,-1},{0,1}})
+                        g.drawString(font,text,x+d[0],d[1],halo,false);
+                    g.drawString(font,text,x,0,label.color(),false);
+                }finally{g.pose().popPose();}
             }
         });
     }
@@ -608,7 +602,7 @@ final class V4MapScreen extends Screen {
             }catch(IllegalArgumentException ignored){/* invalid drafts retain editable outline */}
         }
         if(snapshot!=null||draft!=null)regionFill.draw(g,snapshot,camera,projection,width,height,
-            selectingRegion&&redrawOriginal!=null?redrawOriginal.id():null,draft,redrawColor==null?0xffcc55:redrawColor,annotationLift);
+            selectingRegion&&redrawOriginal!=null?redrawOriginal.id():null,draft,redrawColor==null?0xffcc55:redrawColor,annotationLift,session.style);
     }
     private void drawRegions(GuiGraphics g,int mx,int my){
         boolean raised=camera.elevationDegrees()!=90;
@@ -646,7 +640,7 @@ final class V4MapScreen extends Screen {
                     if(px<0||px>=width||py<0||py>=height)continue;
                     if(raised&&!session.regionAnchorVisible(camera,ax,ay,az))continue;
                     int lift=MapAnnotationMotion.lift(annotationLift,20);
-                    pendingLabels.add(new TextLabel(r.name(),(int)px,(int)py-4-lift,0xff000000|r.color(),2,(int)px,(int)py,true));
+                    pendingLabels.add(new TextLabel(r.name(),(int)px,(int)py-4-lift,MapAnnotationStyle.labelInk(session.style,r.color(),true,false),2,(int)px,(int)py,true));
                 }
             }
         }
@@ -679,20 +673,33 @@ final class V4MapScreen extends Screen {
         finally{g.pose().popPose();}
     }
     private void drawRectangleBorder(GuiGraphics g,NamedRegion r){
-        double x0=r.minX(),z0=r.minZ(),x1=r.maxX()+1.0,z1=r.maxZ()+1.0;int c=0xd0000000|r.color();
-        drawEdge(g,x0,z0,x1,z0,c);drawEdge(g,x1,z0,x1,z1,c);
-        drawEdge(g,x1,z1,x0,z1,c);drawEdge(g,x0,z1,x0,z0,c);
+        double x0=r.minX(),z0=r.minZ(),x1=r.maxX()+1.0,z1=r.maxZ()+1.0;int c=MapAnnotationStyle.regionEdge(session.style,r.color());
+        drawRegionEdge(g,x0,z0,x1,z0,c);drawRegionEdge(g,x1,z0,x1,z1,c);
+        drawRegionEdge(g,x1,z1,x0,z1,c);drawRegionEdge(g,x0,z1,x0,z0,c);
     }
     private void drawOutline(GuiGraphics g,List<RegionPolygon.Point> points,boolean closed,int color,boolean vertices){
-        for(int i=1;i<points.size();i++)drawEdge(g,points.get(i-1).x(),points.get(i-1).z(),points.get(i).x(),points.get(i).z(),0xe0000000|color);
-        if(closed&&points.size()>=3)drawEdge(g,points.getLast().x(),points.getLast().z(),points.getFirst().x(),points.getFirst().z(),0xe0000000|color);
+        for(int i=1;i<points.size();i++)drawStyledRegionEdge(g,points.get(i-1),points.get(i),color,vertices);
+        if(closed&&points.size()>=3)drawStyledRegionEdge(g,points.getLast(),points.getFirst(),color,vertices);
         if(vertices)for(var p:points){
             var a=projection.project(p.x(),camera.y(),p.z());
             int x=(int)Math.round(width/2.0+a.x()),y=(int)Math.round(height/2.0+a.y());
             if(x>=-4&&x<=width+4&&y>=-4&&y<=height+4)g.fill(x-3,y-3,x+4,y+4,0xff000000|color);
         }
     }
-    private void drawEdge(GuiGraphics g,double x0,double z0,double x1,double z1,int color){
+    private void drawStyledRegionEdge(GuiGraphics g,RegionPolygon.Point a,RegionPolygon.Point b,int color,boolean editing){
+        if(editing)drawEdge(g,a.x(),a.z(),b.x(),b.z(),0xe0000000|color);
+        else drawRegionEdge(g,a.x(),a.z(),b.x(),b.z(),MapAnnotationStyle.regionEdge(session.style,color));
+    }
+    private void drawRegionEdge(GuiGraphics g,double x0,double z0,double x1,double z1,int color){
+        if(!MapAnnotationStyle.hand(session.style)){drawEdge(g,x0,z0,x1,z1,color,1);return;}
+        double dx=x1-x0,dz=z1-z0,len=Math.hypot(dx,dz);
+        if(len<1e-9)return;
+        double bend=MapAnnotationStyle.edgeBend(x0,z0,x1,z1);
+        double mx=(x0+x1)/2-dz/len*bend,mz=(z0+z1)/2+dx/len*bend;
+        drawEdge(g,x0,z0,mx,mz,color,2);drawEdge(g,mx,mz,x1,z1,color,1);
+    }
+    private void drawEdge(GuiGraphics g,double x0,double z0,double x1,double z1,int color){drawEdge(g,x0,z0,x1,z1,color,2);}
+    private void drawEdge(GuiGraphics g,double x0,double z0,double x1,double z1,int color,int thickness){
         var a=projection.project(x0,camera.y(),z0);var b=projection.project(x1,camera.y(),z1);
         // Clip in screen space before submitting geometry, even at world-border extents.
         var segment=RegionLineClip.clip(width/2.0+a.x(),height/2.0+a.y(),width/2.0+b.x(),height/2.0+b.y(),width,height);
@@ -702,7 +709,7 @@ final class V4MapScreen extends Screen {
         try{
             g.pose().translate(segment.x0(),segment.y0(),0);
             g.pose().mulPose(com.mojang.math.Axis.ZP.rotation((float)Math.atan2(dy,dx)));
-            g.fill(0,-1,Math.max(1,(int)Math.ceil(Math.hypot(dx,dy))),1,color);
+            g.fill(0,-thickness/2,Math.max(1,(int)Math.ceil(Math.hypot(dx,dy))),thickness-thickness/2,color);
         }finally{g.pose().popPose();}
     }
     @Override public boolean mouseClicked(double mx,double my,int button){

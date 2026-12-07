@@ -104,14 +104,21 @@ public final class MapIcons {
         return out;
     }
     /** A fixed 4x4 subpixel coverage calculation with a single stroke weight. */
-    public static byte[] raster(Icon icon){
+    public static byte[] raster(Icon icon){return raster(icon,false);}
+    public static byte[] raster(Icon icon,boolean hand){
         if(icon==Icon.PLAYER_BORDER||icon==Icon.PLAYER_FILL)return playerMask(icon==Icon.PLAYER_BORDER);
         List<double[]> segments=new ArrayList<>();
         for(String path:PATHS[icon.ordinal()-(icon.ordinal()>Icon.PLAYER_FILL.ordinal()?2:0)].split(";")){
             String[] points=path.split(" ");
             for(int i=1;i<points.length;i++){
                 String[] a=points[i-1].split(","),b=points[i].split(",");
-                segments.add(new double[]{Double.parseDouble(a[0]),Double.parseDouble(a[1]),Double.parseDouble(b[0]),Double.parseDouble(b[1])});
+                double ax=Double.parseDouble(a[0]),ay=Double.parseDouble(a[1]),bx=Double.parseDouble(b[0]),by=Double.parseDouble(b[1]);
+                if(hand){
+                    double len=Math.hypot(bx-ax,by-ay);
+                    double wobble=.32*Math.sin(ax*1.73+ay*.91+bx*.43+by*1.23);
+                    double mx=(ax+bx)/2-(by-ay)/Math.max(1,len)*wobble,my=(ay+by)/2+(bx-ax)/Math.max(1,len)*wobble;
+                    segments.add(new double[]{ax,ay,mx,my});segments.add(new double[]{mx,my,bx,by});
+                }else segments.add(new double[]{ax,ay,bx,by});
             }
         }
         byte[] pixels=new byte[SIZE*SIZE];
@@ -123,7 +130,8 @@ public final class MapIcons {
                     double dx=s[2]-s[0],dy=s[3]-s[1],len=dx*dx+dy*dy;
                     double t=len==0?0:Math.max(0,Math.min(1,((px-s[0])*dx+(py-s[1])*dy)/len));
                     double ex=px-s[0]-t*dx,ey=py-s[1]-t*dy;
-                    if(ex*ex+ey*ey<=.75*.75){count++;break;}
+                    double weight=hand?.69+.17*Math.sin(px*1.6+py*.9):.75;
+                    if(ex*ex+ey*ey<=weight*weight){count++;break;}
                 }
             }
             pixels[y*SIZE+x]=(byte)((count*255+8)/16);
