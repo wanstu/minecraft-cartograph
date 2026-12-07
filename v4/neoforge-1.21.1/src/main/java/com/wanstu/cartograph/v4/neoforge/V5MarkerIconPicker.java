@@ -35,7 +35,7 @@ final class V5MarkerIconPicker extends V4ScaledScreen {
     @Override protected void initUi(){
         panelWidth=Math.max(1,Math.min(316,ui.width()-8));left=(ui.width()-panelWidth)/2;
         int inner=Math.max(1,panelWidth-12),x=left+6;
-        search=addRenderableWidget(new EditBox(font,x,27,inner,20,tr("search")));
+        search=addRenderableWidget(new V5TextField(font,x,27,inner,20,tr("search")));
         search.setMaxLength(80);search.setHint(tr("search"));search.setValue(query);
         groupButton=addRenderableWidget(V4UiButton.at(groupLabel(),b->{
             group=group==null?Group.values()[0]:group.ordinal()+1<Group.values().length?Group.values()[group.ordinal()+1]:null;

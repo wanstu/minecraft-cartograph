@@ -36,7 +36,7 @@ final class V5AcceptanceQa {
     private static int targetX,targetZ,teleportY;
     private static boolean bookUseRequested;
     // Persisted FULL fixture in the disposable acceptance world, well away from the initial player.
-    private static final int UNLOADED_X=1528,UNLOADED_Z=10312;
+    private static int unloadedX=1528,unloadedZ=10312;
     private static final int MISSING_X=2000008,MISSING_Z=2000008;
     private static double originX,originY,originZ;
     private static volatile Boolean diskPreflight,diskAfterReject,landingVerified;
@@ -62,7 +62,7 @@ final class V5AcceptanceQa {
         server.execute(()->{
             try{
                 var player=server.getPlayerList().getPlayer(id);var source=player.serverLevel().getChunkSource();
-                var far=new net.minecraft.world.level.ChunkPos(UNLOADED_X>>4,UNLOADED_Z>>4);
+                var far=new net.minecraft.world.level.ChunkPos(unloadedX>>4,unloadedZ>>4);
                 var missing=new net.minecraft.world.level.ChunkPos(MISSING_X>>4,MISSING_Z>>4);
                 check(source.getChunkNow(far.x,far.z)==null,"far fixture already loaded");
                 check(source.getChunkNow(missing.x,missing.z)==null,"missing fixture already loaded");
@@ -97,7 +97,7 @@ final class V5AcceptanceQa {
         server.execute(()->{
             try{
                 var p=server.getPlayerList().getPlayer(id);var level=p.serverLevel();
-                check(Math.abs(p.getX()-UNLOADED_X-.5)<.1&&Math.abs(p.getZ()-UNLOADED_Z-.5)<.1,"server did not arrive at far fixture");
+                check(Math.abs(p.getX()-unloadedX-.5)<.1&&Math.abs(p.getZ()-unloadedZ-.5)<.1,"server did not arrive at far fixture");
                 var feet=p.blockPosition();var below=feet.below();var head=feet.above();
                 check(level.getBlockState(below).isFaceSturdy(level,below,net.minecraft.core.Direction.UP),"landing lacks support");
                 check(level.getFluidState(feet).isEmpty()&&level.getFluidState(head).isEmpty()&&level.getFluidState(below).isEmpty(),"landing in fluid");
@@ -362,8 +362,14 @@ final class V5AcceptanceQa {
                 }
                 case 14->{
                     check(mc.screen instanceof V4RegionManager,"region manager closed unexpectedly");
-                    if(stageTicks>=6){
-                        shot(mc,"v5-region-manager");
+                    if(stageTicks>=6&&stageTicks%3==0){
+                        shot(mc,"v5-region-manager-"+V4UiTheme.current().name().toLowerCase(Locale.ROOT));
+                        var manager=(V4RegionManager)mc.screen;
+                        var search=field(manager,"search",net.minecraft.client.gui.components.EditBox.class);
+                        check(search instanceof V5TextField,"region search uses vanilla chrome");
+                        check(manager.clickUi(search.getX()-2,search.getY()-2,0)&&search.isFocused(),"themed field edge click did not focus");
+                        check(V4UiTheme.cycle(),"theme cycle failed");
+                        if(stageTicks<12)return;
                         LOG.info("V5-QA MANAGERS PASS marker and region managers");
                         categoryManager(mc);begin(15,"create custom category");
                     }
@@ -560,14 +566,15 @@ final class V5AcceptanceQa {
                         check(session.regions.success&&session.regions.snapshot.trash().stream().noneMatch(r->r.id().equals(regionId)),"region purged");
                         LOG.info("V5-QA REGION PASS polygon draw/save/vertex edit/search/trash/restore/purge");
                         originX=mc.player.getX();originY=mc.player.getY();originZ=mc.player.getZ();
-                        check(Math.hypot(UNLOADED_X-originX,UNLOADED_Z-originZ)>512,"far fixture too close; reset isolated world before rerun");
+                        if(Math.hypot(unloadedX-originX,unloadedZ-originZ)<=512){unloadedX=2587;unloadedZ=10046;}
+                        check(Math.hypot(unloadedX-originX,unloadedZ-originZ)>512,"far fixture too close");
                         preflightTeleport(mc);begin(70,"verify unloaded FULL and absent disk fixtures");
                     }
                 }
                 case 70->{
                     if(diskPreflight!=null){
                         check(diskPreflight,"teleport fixture: "+teleportFixtureError);
-                        LOG.info("V5-QA TELEPORT PREFLIGHT PASS saved FULL unloaded target={},{} absent target={},{}",UNLOADED_X,UNLOADED_Z,MISSING_X,MISSING_Z);
+                        LOG.info("V5-QA TELEPORT PREFLIGHT PASS saved FULL unloaded target={},{} absent target={},{}",unloadedX,unloadedZ,MISSING_X,MISSING_Z);
                         openTeleportTest(mc,MISSING_X,0,MISSING_Z,MapTeleport.Mode.SURFACE);
                         begin(71,"reject absent target through real network request");
                     }
@@ -594,7 +601,7 @@ final class V5AcceptanceQa {
                 }
                 case 74->{
                     if(rejected(mc,MapTeleport.Result.UNSAFE)){
-                        openTeleportTest(mc,UNLOADED_X,0,UNLOADED_Z,MapTeleport.Mode.SURFACE);
+                        openTeleportTest(mc,unloadedX,0,unloadedZ,MapTeleport.Mode.SURFACE);
                         begin(75,"teleport to persisted FULL unloaded chunk");
                     }
                 }
@@ -603,7 +610,7 @@ final class V5AcceptanceQa {
                         if(stageTicks==3)check(press(teleport,"cartograph_v4.teleport.confirm"),"far teleport confirm missing");
                         var result=field(teleport,"result",MapTeleport.Result.class);
                         check(result==null,"far teleport rejected: "+result+" / "+teleport.status());
-                    }else if(mc.screen==null&&Math.abs(mc.player.getX()-UNLOADED_X-.5)<.1&&Math.abs(mc.player.getZ()-UNLOADED_Z-.5)<.1){
+                    }else if(mc.screen==null&&Math.abs(mc.player.getX()-unloadedX-.5)<.1&&Math.abs(mc.player.getZ()-unloadedZ-.5)<.1){
                         check(Math.hypot(mc.player.getX()-originX,mc.player.getZ()-originZ)>512,"far teleport did not move player");
                         verifyLanding(mc);begin(76,"verify actual server landing");
                     }

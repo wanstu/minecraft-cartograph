@@ -54,7 +54,7 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
         int panel=Math.max(1,Math.min(316,ui.width()-8)),left=(ui.width()-panel)/2,inner=Math.max(1,panel-16);
         rows=Math.max(1,Math.min(8,(ui.height()-139)/22));
         pagination=MapManagerPage.of(page,rows,categories().size());page=pagination.page();
-        name=addRenderableWidget(new EditBox(font,left+8,25,Math.max(1,inner-80),20,Component.translatable("cartograph_v4.categories.name")));
+        name=addRenderableWidget(new V5TextField(font,left+8,25,Math.max(1,inner-80),20,Component.translatable("cartograph_v4.categories.name")));
         name.setMaxLength(32);name.setHint(Component.translatable("cartograph_v4.categories.name"));name.setValue(draftName);name.setResponder(value->draftName=value);
         addRenderableWidget(V4UiButton.at(Component.literal(String.format("#%06X",color)),b->minecraft.setScreen(new V5ColorPicker(this,()->session.display,color,value->color=value)),left+panel-68,25,60,20));
         int half=(inner-4)/2;

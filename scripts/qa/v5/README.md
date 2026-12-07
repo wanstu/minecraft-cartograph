@@ -46,3 +46,8 @@ Screenshots are saved in the isolated game directory as `v5-*.png`. A timeout, m
 - Compare GPU performance against a matched full-pack baseline; the in-client preset benchmark measures the current map draw pass, not whole-game FPS.
 
 Never point this runner at a player's normal game directory or a non-disposable save.
+
+
+## Teleport and theme follow-up
+
+The complete QA run also checks persisted FULL unloaded chunk preflight, actual far player movement, absent chunk rejection and unchanged disk/load state after rejection, invalid coordinates and unsafe exact landing rejection. Two fixed destinations in the disposable fixture alternate based on the current starting position; each run must still pass server-side preflight. The theme follow-up captures the region manager under all three palettes and checks focus from the themed field edge. The successful teleport check does not prove absence of surrounding vanilla chunk generation.

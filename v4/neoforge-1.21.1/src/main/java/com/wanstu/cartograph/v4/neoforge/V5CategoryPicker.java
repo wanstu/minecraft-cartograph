@@ -45,7 +45,7 @@ final class V5CategoryPicker extends V4ScaledScreen {
     @Override protected void initUi(){
         panel=Math.min(316,Math.max(1,ui.width()-8));left=(ui.width()-panel)/2;
         int x=left+8,w=Math.max(1,panel-16),footer=ui.height()-27;
-        var search=addRenderableWidget(new EditBox(font,x,25,w,20,Component.translatable("cartograph_v4.categories.search")));
+        var search=addRenderableWidget(new V5TextField(font,x,25,w,20,Component.translatable("cartograph_v4.categories.search")));
         search.setMaxLength(80);search.setValue(query);search.setHint(Component.translatable("cartograph_v4.categories.search"));
         rows=Math.max(1,Math.min(9,(footer-53)/22));buttons.clear();
         for(int i=0;i<rows;i++){final int slot=i;buttons.add(addRenderableWidget(V4UiButton.at(Component.empty(),b->{

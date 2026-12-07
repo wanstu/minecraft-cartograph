@@ -32,7 +32,7 @@ final class V4RegionManager extends V4ScaledScreen{
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.new"),b->{if(!state.busy()&&state.snapshot!=null){parent.beginRegion();minecraft.setScreen(parent);}},left+bw+2,10,bw,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.reload"),b->state.reload(),left+2*(bw+2),10,bw,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.back"),b->onClose(),left+3*(bw+2),10,bw,20));
-        search=addRenderableWidget(new EditBox(font,left,34,Math.max(1,3*bw+4),20,Component.translatable("cartograph_v4.manager.region_search")));
+        search=addRenderableWidget(new V5TextField(font,left,34,Math.max(1,3*bw+4),20,Component.translatable("cartograph_v4.manager.region_search")));
         search.setMaxLength(120);search.setValue(query);search.setHint(Component.translatable("cartograph_v4.manager.region_search"));
         search.setResponder(value->{query=value;searchCursor=search.getCursorPosition();page=0;purge=null;searchDirty=true;});
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.region_sort."+sort.name().toLowerCase(Locale.ROOT)),b->{sort=RegionListQuery.Sort.values()[(sort.ordinal()+1)%RegionListQuery.Sort.values().length];page=0;purge=null;rebuildWidgets();},left+3*(bw+2),34,bw,20));
