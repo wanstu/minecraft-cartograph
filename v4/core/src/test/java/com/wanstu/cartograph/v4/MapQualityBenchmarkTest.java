@@ -42,6 +42,20 @@ public final class MapQualityBenchmarkTest {
         b.frame(1,true,false,10);check(!b.running()&&"fallback".equals(b.failure())&&b.recommended().isEmpty(),"resolution fallback rejects result");
         b=new MapQualityBenchmark(q,3,0);b.checkTime(MapQualityBenchmark.TIMEOUT_NANOS+1);
         check(!b.running()&&"timeout".equals(b.failure()),"bounded duration");
+        // Low background FPS and slow page arrival can exceed the old 30s global limit.
+        // Each preset still needs every warmup and stable sample; no timeout can fabricate a result.
+        b=new MapQualityBenchmark(q,3,0);
+        long clock=0;
+        for(var preset:Preset.values()){
+            for(int i=0;i<16;i++)b.frame(10_000_000,false,true,clock+=500_000_000L);
+            for(int i=0;i<MapQualityBenchmark.WARMUP+MapQualityBenchmark.SAMPLES;i++)b.frame(10_000_000,true,true,clock+=500_000_000L);
+            check(b.results().size()==preset.ordinal()+1,"slow stable preset measured");
+        }
+        check(clock>30_000_000_000L&&b.failure()==null&&b.recommended().isPresent(),"slow startup and background frame rate");
+        b=new MapQualityBenchmark(q,3,0);
+        for(int i=0;i<MapQualityBenchmark.WARMUP+MapQualityBenchmark.SAMPLES;i++)b.frame(1,true,true,1_000_000_000L+i);
+        b.checkTime(1_000_000_000L+MapQualityBenchmark.TIMEOUT_NANOS+100);
+        check("timeout".equals(b.failure())&&b.results().size()==1&&b.recommended().isEmpty(),"stalled later preset never recommends partial results");
         b=new MapQualityBenchmark(q,3,0);b.abort("cancelled");check(!b.running()&&b.recommended().isEmpty(),"cancelled no recommendation");
         b=new MapQualityBenchmark(q,3,0);
         for(int i=0;i<8;i++)b.frame(1,true,true,i);

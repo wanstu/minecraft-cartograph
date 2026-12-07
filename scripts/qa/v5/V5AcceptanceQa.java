@@ -140,6 +140,18 @@ final class V5AcceptanceQa {
     private static String categoryId;
     private static UUID markerId,regionId;
     private static long receipt;
+    // A failed prior QA run can leave an authored marker at the old fixture.
+    // Do not delete any existing annotations or disable real label avoidance.
+    private static int[] freeMarkerPosition(Minecraft mc){
+        int x=mc.player.getBlockX()+32,y=mc.player.getBlockY(),z=mc.player.getBlockZ()+16;
+        for(int i=0;i<64;i++){
+            final int xx=x+(i%8)*32,zz=z+(i/8)*32;
+            if(session.markers.snapshot.active().stream().noneMatch(m->Math.hypot(m.x()-xx,m.z()-zz)<24))
+                return new int[]{xx,y,zz};
+        }
+        throw new AssertionError("No separated QA marker fixture available");
+    }
+
     private static MarkerStore.Marker marker(){return session.markers.snapshot.active().stream().filter(m->m.id().equals(markerId)).findFirst().orElseThrow();}
     private static NamedRegion region(){return session.regions.snapshot.active().stream().filter(r->r.id().equals(regionId)).findFirst().orElseThrow();}
     private static void editText(Object screen,String name,String value)throws Exception{field(screen,name,net.minecraft.client.gui.components.EditBox.class).setValue(value);}
@@ -289,7 +301,7 @@ final class V5AcceptanceQa {
                         if(stageTicks==5){shot(mc,"v5-quality-editor");check(press(quality,"cartograph_v4.quality.benchmark"),"benchmark button missing");}
                         if(stageTicks>5){
                             MapQualityBenchmark b=benchmark(quality);check(b!=null,"benchmark not created");
-                            if(b.failure()!=null)throw new AssertionError("benchmark failed: "+b.failure());
+                            if(b.failure()!=null)throw new AssertionError("benchmark failed: "+b.failure()+" preset="+b.preset()+" progress="+b.progress()+" completed="+b.results().size()+" exact="+session.exactPages()+" fallback="+session.fallbackPages());
                             if(!b.running()){
                                 check(b.results().size()==4,"expected four preset measurements");
                                 LOG.info("V5-QA BENCHMARK PASS lod={} results={}",b.lod(),b.results());
@@ -469,7 +481,7 @@ final class V5AcceptanceQa {
                     if(markerDone()&&stageTicks>=6){
                         check(session.markers.success,"category save failed");
                         categoryId=session.markers.snapshot.categories().stream().filter(c->c.name().equals(TAG)).findFirst().orElseThrow().id();
-                        shot(mc,"v5-category-manager");mc.setScreen(new V4MarkerEditor(map,session,null,mc.player.getBlockX()+32,mc.player.getBlockY(),mc.player.getBlockZ()+16,false));
+                        shot(mc,"v5-category-manager");var pos=freeMarkerPosition(mc);mc.setScreen(new V4MarkerEditor(map,session,null,pos[0],pos[1],pos[2],false));
                         begin(17,"create marker through editor");
                     }
                 }
@@ -509,10 +521,12 @@ final class V5AcceptanceQa {
                     if(markerDone()&&mc.screen==map){
                         check(session.markers.success&&marker().icon()==MarkerStore.Icon.TRAIN&&marker().categoryId().equals(categoryId),"marker icon/category persistence");
                         var m=marker();chooseCamera(map,new MapCamera(m.x(),m.y(),m.z(),2,0,90));
+                        check(session.layers.markerVisible(m),"QA marker hidden by category/layer filter");
                         begin(64,"flat marker rendering and hit");
                     }
                 }
                 case 64->{
+                    if(stageTicks==120&&drawnQaMarker()==null)LOG.warn("V5-QA marker wait: active={} drawn={} visible={} camera={}",session.markers.snapshot.active().size(),field(map,"drawnMarkers",List.class).size(),session.layers.markerVisible(marker()),field(map,"camera",MapCamera.class));
                     if(stageTicks>=12&&mc.screen==map&&drawnQaMarker()!=null){
                         checkMarkerHit();shot(mc,"v5-marker-flat");check(field(map,"annotationLift",Double.class)<.01,"flat marker lift");
                         session.style=MapRaster.Style.HAND_ANCIENT;begin(80,"hand marker appearance");

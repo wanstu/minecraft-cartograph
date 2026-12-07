@@ -3,10 +3,13 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.148'
 }
 def v5ReleaseCandidate = providers.gradleProperty('cartographV5Rc1').map { it.toBoolean() }.getOrElse(false)
-version = v5ReleaseCandidate ? '0.5.0-rc1' : '0.4.0-dev'
+def v5Rc2 = providers.gradleProperty('cartographV5Rc2').map { it.toBoolean() }.getOrElse(false)
+if (v5ReleaseCandidate && v5Rc2) throw new GradleException('Select only one Cartograph release candidate')
+def v5Candidate = v5ReleaseCandidate || v5Rc2
+version = v5Rc2 ? '0.5.0-rc2' : (v5ReleaseCandidate ? '0.5.0-rc1' : '0.4.0-dev')
 group = 'com.wanstu.cartograph.v4'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
-base { archivesName = v5ReleaseCandidate ? 'Cartograph-V5' : 'Cartograph-V4-Dev' }
+base { archivesName = v5Candidate ? 'Cartograph-V5' : 'Cartograph-V4-Dev' }
 neoForge {
     version = providers.gradleProperty('neo_version').getOrElse('21.1.265')
     parchment {
@@ -34,11 +37,12 @@ tasks.withType(JavaExec).configureEach { standardInput = System.in }
 // RC packaging changes identification only; retain development build and data namespaces.
 tasks.named('processResources') {
     inputs.property('cartographV5Rc1', v5ReleaseCandidate)
-    if (v5ReleaseCandidate) {
+    inputs.property('cartographV5Rc2', v5Rc2)
+    if (v5Candidate) {
         filesMatching('META-INF/neoforge.mods.toml') {
             filter { line ->
-                line.replace('version="0.4.0-dev"', 'version="0.5.0-rc1"')
-                    .replace('displayName="Cartograph V4 (Development Preview)"', 'displayName="Cartograph V5 (Release Candidate 1)"')
+                line.replace('version="0.4.0-dev"', (v5Rc2 ? 'version="0.5.0-rc2"' : 'version="0.5.0-rc1"'))
+                    .replace('displayName="Cartograph V4 (Development Preview)"', (v5Rc2 ? 'displayName="Cartograph V5 (Release Candidate 2)"' : 'displayName="Cartograph V5 (Release Candidate 1)"'))
             }
         }
     }
