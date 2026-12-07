@@ -62,6 +62,17 @@ public final class MapQualityBenchmarkTest {
         for(int i=0;i<20;i++)b.frame(i<17?5_000_000:20_000_000,true,true,10+i);
         check(b.results().getFirst().median()==5_000_000&&b.results().getFirst().p90()==20_000_000,"tail latency not hidden by median");
         check(q.selected()==Preset.BALANCED&&q.percent(Preset.SMOOTH,0)==140,"draft immutable");
+        var multi=new MapQualityBenchmark(q,new int[][]{{0,1,2,3},{1,2,3,4},{2,3,4,5}},0);
+        for(int scene=0;scene<3;scene++)for(var preset:Preset.values()){
+            check(multi.scene()==scene&&multi.preset()==preset&&multi.lod()==scene+preset.ordinal(),"scene order and LOD");
+            long elapsed=scene==2&&preset==Preset.HIGH?18_000_000L:8_000_000L;
+            for(int i=0;i<MapQualityBenchmark.WARMUP+MapQualityBenchmark.SAMPLES;i++)multi.frame(elapsed,true,true,1);
+            if(multi.running())check(multi.recommended().isEmpty(),"no partial recommendation");
+        }
+        check(multi.results().size()==12&&multi.progress()==100&&multi.summaries().size()==4,"all scenes completed");
+        check(multi.summaries().getFirst().p90()==18_000_000L&&multi.summaries().getFirst().worstScene()==2,"worst scene retained");
+        check(multi.recommended().orElseThrow().preset()==Preset.BALANCED,"reject high preset with slow scene");
+
         System.out.println("PASS: four custom presets, warmup exclusion, median/P90, highest quality and fastest fallback, unstable/fallback/timeout/cancel");
     }
 }

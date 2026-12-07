@@ -1,4 +1,6 @@
 {
+  "cartograph_v4.quality.benchmark_progress_scenes": "检测 %s%% · 场景 %s/%s · %s 格 · Esc 取消",
+  "cartograph_v4.quality.benchmark_scope_scenes": "%s 场景 · 模型格数 / 分辨率 / 最慢中位及 P90(ms)",
   "cartograph_v4.hud.cursor_idle": "光标未指向地图",
   "cartograph_v4.hud.cursor_unavailable": "此处尚无地表数据",
   "cartograph_v4.editor.quality_model_pixels": "模型精度 · 目标单元像素（1–8，越小越细）",

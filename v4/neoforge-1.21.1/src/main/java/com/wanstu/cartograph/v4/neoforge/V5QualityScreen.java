@@ -87,7 +87,7 @@ final class V5QualityScreen extends V4AnnotationPanel {
     @Override boolean hasError(){return error!=null||benchmark!=null&&benchmark.failure()!=null;}
     @Override String status(){if(error!=null)return error;
         if(benchmark==null)return tr("hint").getString();
-        if(benchmark.running())return tr("benchmark_progress",benchmark.progress(),1<<benchmark.lod()).getString();
+        if(benchmark.running())return tr("benchmark_progress_scenes",benchmark.progress(),benchmark.scene()+1,benchmark.sceneCount(),1<<benchmark.lod()).getString();
         if(benchmark.failure()!=null)return tr("benchmark_"+benchmark.failure()).getString();
         return tr("benchmark_done").getString();}
 }

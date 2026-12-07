@@ -36,7 +36,9 @@ final class V4MapScreen extends Screen {
     private MapViewport.Plan plan;
     private MapQualityBenchmark qualityBenchmark;
     private int plannedModelPixels=-1;
-    private MapCamera benchmarkCamera;
+    private MapCamera benchmarkCamera,benchmarkOriginal;
+    private List<MapCamera> benchmarkViews=List.of();
+    private int benchmarkStage=-1;
     private int benchmarkWidth,benchmarkHeight,benchmarkExact=-1,benchmarkFallback=-1;
     private final MapProjection.MinimumScaleCache zoomLimit=new MapProjection.MinimumScaleCache();
     private int lastWidth,lastHeight;
@@ -127,21 +129,53 @@ final class V4MapScreen extends Screen {
         renderMap(graphics,mouseX,mouseY,partialTick);
     }
     @Override public void removed(){cancelPointerGestures();cursorProbe.clear();hoverDetail=null;if(frameTiming!=null)frameTiming.reset();super.removed();}
+    private MapCamera benchmarkView(MapCamera base,double scale,double yaw,double elevation,double minY,double maxY){
+        var view=new MapCamera(base.x(),base.y(),base.z(),scale,yaw,elevation);
+        double minimum=Math.max(3.0/1024,new MapProjection(view).minimumScale(width,height,minY,maxY,elevation==90?384:64));
+        return new MapCamera(view.x(),view.y(),view.z(),Math.max(minimum,Math.min(16,scale)),yaw,elevation);
+    }
     MapQualityBenchmark startQualityBenchmark(MapRenderQuality quality){
-        updatePlan();
-        cameraTransition.cancel();
+        endQualityBenchmark();updatePlan();cameraTransition.cancel();
         double minY=minecraft.level==null?-64:minecraft.level.getMinBuildHeight(),maxY=minecraft.level==null?320:minecraft.level.getMaxBuildHeight();
-        int budget=camera.elevationDegrees()==90?384:64;
-        int[] lods=java.util.Arrays.stream(MapRenderQuality.Preset.values())
-            .mapToInt(p->projection.plan(width,height,minY,maxY,budget,quality.modelPixels(p)).lod()).toArray();
+        benchmarkOriginal=camera;
+        double near=Math.min(16,Math.max(2,camera.pixelsPerBlock()*2));
+        if(camera.elevationDegrees()==90&&near==camera.pixelsPerBlock())near=8;
+        double far=Math.max(3.0/1024,Math.min(.5,camera.pixelsPerBlock()*.5));
+        benchmarkViews=List.of(camera,benchmarkView(camera,near,camera.yawDegrees(),90,minY,maxY),
+            benchmarkView(camera,far,camera.yawDegrees()+30,45,minY,maxY));
+        int[][] lods=new int[benchmarkViews.size()][];
+        for(int i=0;i<lods.length;i++){
+            var view=benchmarkViews.get(i);var p=new MapProjection(view);
+            int budget=view.elevationDegrees()==90?384:64;
+            lods[i]=Arrays.stream(MapRenderQuality.Preset.values())
+                .mapToInt(preset->p.plan(width,height,minY,maxY,budget,quality.modelPixels(preset)).lod()).toArray();
+        }
         qualityBenchmark=new MapQualityBenchmark(quality,lods,System.nanoTime());
-        benchmarkCamera=camera;benchmarkWidth=width;benchmarkHeight=height;
-        benchmarkExact=benchmarkFallback=-1;
+        benchmarkWidth=width;benchmarkHeight=height;
+        benchmarkStage=-1;benchmarkExact=benchmarkFallback=-1;
         return qualityBenchmark;
+    }
+    private void restoreBenchmarkCamera(){
+        if(benchmarkOriginal!=null){setCamera(benchmarkOriginal);benchmarkOriginal=null;}
+        benchmarkCamera=null;benchmarkViews=List.of();benchmarkStage=-1;
     }
     void endQualityBenchmark(){
         if(qualityBenchmark!=null)qualityBenchmark.abort("cancelled");
-        qualityBenchmark=null;benchmarkCamera=null;
+        restoreBenchmarkCamera();qualityBenchmark=null;
+    }
+    private void prepareBenchmarkView(){
+        if(qualityBenchmark==null||!qualityBenchmark.running()){restoreBenchmarkCamera();return;}
+        var b=qualityBenchmark;
+        b.checkTime(System.nanoTime());
+        if(width!=benchmarkWidth||height!=benchmarkHeight)b.abort("changed");
+        if(benchmarkCamera!=null&&!camera.equals(benchmarkCamera))b.abort("changed");
+        if(!b.running()){restoreBenchmarkCamera();return;}
+        if(benchmarkStage!=b.stage()){
+            benchmarkStage=b.stage();benchmarkExact=benchmarkFallback=-1;
+            benchmarkCamera=benchmarkViews.get(b.scene());
+            // Temporary view: do not persist the benchmark camera as a user preference.
+            camera=benchmarkCamera;
+        }
     }
     private void renderMap(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         long frameStarted=frameTiming==null?0:System.nanoTime();
@@ -149,6 +183,7 @@ final class V4MapScreen extends Screen {
             if(session.display.cameraAnimations())applyCamera(cameraTransition.sample(System.nanoTime()));
             else setCamera(cameraTransition.destination(camera));
         }
+        prepareBenchmarkView();
         updatePlan();
         var benchmark=qualityBenchmark;
         if(benchmark!=null&&benchmark.running()){

@@ -26,7 +26,7 @@ import java.util.*;
 @EventBusSubscriber(modid="cartograph_v4_dev",value=Dist.CLIENT)
 final class V5AcceptanceQa {
     private static final Logger LOG=LoggerFactory.getLogger("cartograph.v5.qa");
-    private static final long TIMEOUT=300_000_000_000L;
+    private static final long TIMEOUT=480_000_000_000L;
     private static long started;
     private static int stage=-1,stageTicks,stable;
     private static V4MapScreen map;
@@ -303,7 +303,7 @@ final class V5AcceptanceQa {
                             MapQualityBenchmark b=benchmark(quality);check(b!=null,"benchmark not created");
                             if(b.failure()!=null)throw new AssertionError("benchmark failed: "+b.failure()+" preset="+b.preset()+" progress="+b.progress()+" completed="+b.results().size()+" exact="+session.exactPages()+" fallback="+session.fallbackPages());
                             if(!b.running()){
-                                check(b.results().size()==4,"expected four preset measurements");
+                                check(b.sceneCount()==3&&b.results().size()==12&&b.summaries().size()==4,"expected 3 scenes x 4 preset measurements");
                                 LOG.info("V5-QA BENCHMARK PASS lod={} results={}",b.lod(),b.results());
                                 check(press(quality,"cartograph_v4.quality.benchmark_results"),"benchmark results button missing");
                                 begin(4,"show measured quality results");

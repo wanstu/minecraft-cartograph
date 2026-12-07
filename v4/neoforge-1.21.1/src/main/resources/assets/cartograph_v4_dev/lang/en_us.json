@@ -1,4 +1,6 @@
 {
+  "cartograph_v4.quality.benchmark_progress_scenes": "Testing %s%% · view %s/%s · %s blocks · Esc",
+  "cartograph_v4.quality.benchmark_scope_scenes": "%s views · block step / resolution / worst median & P90(ms)",
   "cartograph_v4.hud.cursor_idle": "Pointer outside map",
   "cartograph_v4.hud.cursor_unavailable": "Surface data unavailable",
   "cartograph_v4.editor.quality_model_pixels": "Model target cell pixels (1–8; smaller = finer)",

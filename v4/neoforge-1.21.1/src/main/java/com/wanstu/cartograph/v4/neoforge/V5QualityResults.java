@@ -18,6 +18,7 @@ final class V5QualityResults extends V4ScaledScreen {
     private static Component tr(String k,Object... args){return Component.translatable("cartograph_v4.quality."+k,args);}
     private static String preset(MapRenderQuality.Preset p){return tr(p.name().toLowerCase(Locale.ROOT)).getString();}
     private static String ms(long nanos){return String.format(Locale.ROOT,"%.1f",nanos/1_000_000.);}
+    private static String range(int a,int b){return a==b?Integer.toString(a):a+"–"+b;}
     @Override protected void initUi(){
         panel=Math.min(310,Math.max(1,ui.width()-8));left=(ui.width()-panel)/2;top=Math.max(2,(ui.height()-172)/2);
         int x=left+6,w=panel-12,y=top+146,half=(w-4)/2;
@@ -33,12 +34,12 @@ final class V5QualityResults extends V4ScaledScreen {
         V5MapChrome.surface(g,new MapHudLayout.Rect(left,top,panel,172),c);
         var r=benchmark.recommended();
         V5MapChrome.text(g,font,title.getString(),left+6,top+7,panel-12,c.ink());
-        V5MapChrome.text(g,font,tr("benchmark_scope_models").getString(),left+6,top+20,panel-12,c.muted());
+        V5MapChrome.text(g,font,tr("benchmark_scope_scenes",benchmark.sceneCount()).getString(),left+6,top+20,panel-12,c.muted());
         int y=top+35;
-        for(var m:benchmark.results()){
+        for(var m:benchmark.summaries()){
             boolean selected=r.isPresent()&&r.get().preset()==m.preset();
             if(selected)V5MapChrome.inset(g,new MapHudLayout.Rect(left+4,y-2,panel-8,17),c.soft());
-            V5MapChrome.text(g,font,tr("benchmark_row_models",preset(m.preset()),1<<m.lod(),m.percent(),ms(m.median()),ms(m.p90())).getString(),
+            V5MapChrome.text(g,font,tr("benchmark_row_models",preset(m.preset()),range(1<<m.minLod(),1<<m.maxLod()),range(m.minPercent(),m.maxPercent()),ms(m.median()),ms(m.p90())).getString(),
                 left+8,y,panel-16,selected?c.accent():c.ink());y+=19;
         }
         if(r.isPresent()){
