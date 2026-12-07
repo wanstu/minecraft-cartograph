@@ -35,6 +35,34 @@ final class V5AcceptanceQa {
     private static volatile boolean bookReady;
     private static int targetX,targetZ,teleportY;
     private static boolean bookUseRequested;
+    private static int originalGuiScale;
+    private static double originalMapUi;
+    private static void checkWidgetBounds(V4ScaledScreen screen){
+        var ui=screen.ui;
+        for(var child:screen.children())if(child instanceof AbstractWidget w&&w.visible){
+            check(w.getX()>=0&&w.getY()>=0&&w.getX()+w.getWidth()<=ui.width()&&w.getY()+w.getHeight()<=ui.height(),
+                "widget outside "+ui.width()+"x"+ui.height()+": "+w.getMessage().getString());
+        }
+    }
+    private static void chooseCamera(V4MapScreen map,MapCamera camera)throws Exception{
+        Method m=V4MapScreen.class.getDeclaredMethod("setCamera",MapCamera.class);m.setAccessible(true);m.invoke(map,camera);
+    }
+    private static Object drawnQaMarker()throws Exception{
+        for(Object d:field(map,"drawnMarkers",List.class)){
+            MarkerStore.Marker m=field(d,"marker",MarkerStore.Marker.class);
+            if(m.id().equals(markerId))return d;
+        }
+        return null;
+    }
+    private static void checkMarkerHit()throws Exception{
+        Object d=drawnQaMarker();check(d!=null,"QA marker not drawn");
+        int x=field(d,"x",Integer.class),y=field(d,"y",Integer.class);
+        var menu=field(map,"contextMenu",V4ContextMenu.class);menu.close();
+        check(map.mouseClicked(x,y,1),"marker right click not consumed");
+        var target=field(menu,"target",V4ContextMenu.Target.class);
+        check(target!=null&&target.marker()!=null&&target.marker().id().equals(markerId),"drawn marker hit failed");
+        menu.close();
+    }
     // Persisted FULL fixture in the disposable acceptance world, well away from the initial player.
     private static int unloadedX=1528,unloadedZ=10312;
     private static final int MISSING_X=2000008,MISSING_Z=2000008;
@@ -371,6 +399,24 @@ final class V5AcceptanceQa {
                         check(V4UiTheme.cycle(),"theme cycle failed");
                         if(stageTicks<12)return;
                         LOG.info("V5-QA MANAGERS PASS marker and region managers");
+                        originalGuiScale=mc.options.guiScale().get();originalMapUi=session.display.ui();
+                        mc.options.guiScale().set(4);session.display.ui(20);mc.resizeDisplay();
+                        begin(62,"narrow logical layout at high GUI scale");
+                    }
+                }
+                case 62->{
+                    if(stageTicks>=8&&mc.screen instanceof V4RegionManager manager){
+                        checkWidgetBounds(manager);
+                        LOG.info("V5-QA NARROW REGION PASS logical={}x{} scale={}",manager.ui.width(),manager.ui.height(),manager.ui.scale());
+                        shot(mc,"v5-region-manager-narrow");
+                        mc.setScreen(new V4MarkerManager(map,session));begin(63,"narrow marker manager");
+                    }
+                }
+                case 63->{
+                    if(stageTicks>=8&&mc.screen instanceof V4MarkerManager manager){
+                        checkWidgetBounds(manager);shot(mc,"v5-marker-manager-narrow");
+                        LOG.info("V5-QA NARROW MARKER PASS logical={}x{}",manager.ui.width(),manager.ui.height());
+                        mc.options.guiScale().set(originalGuiScale);session.display.ui(originalMapUi);mc.resizeDisplay();
                         categoryManager(mc);begin(15,"create custom category");
                     }
                 }
@@ -384,7 +430,7 @@ final class V5AcceptanceQa {
                     if(markerDone()&&stageTicks>=6){
                         check(session.markers.success,"category save failed");
                         categoryId=session.markers.snapshot.categories().stream().filter(c->c.name().equals(TAG)).findFirst().orElseThrow().id();
-                        shot(mc,"v5-category-manager");mc.setScreen(new V4MarkerEditor(map,session,null,mc.player.getBlockX(),mc.player.getBlockY(),mc.player.getBlockZ(),false));
+                        shot(mc,"v5-category-manager");mc.setScreen(new V4MarkerEditor(map,session,null,mc.player.getBlockX()+32,mc.player.getBlockY(),mc.player.getBlockZ()+16,false));
                         begin(17,"create marker through editor");
                     }
                 }
@@ -423,6 +469,23 @@ final class V5AcceptanceQa {
                 case 22->{
                     if(markerDone()&&mc.screen==map){
                         check(session.markers.success&&marker().icon()==MarkerStore.Icon.TRAIN&&marker().categoryId().equals(categoryId),"marker icon/category persistence");
+                        var m=marker();chooseCamera(map,new MapCamera(m.x(),m.y(),m.z(),2,0,90));
+                        begin(64,"flat marker rendering and hit");
+                    }
+                }
+                case 64->{
+                    if(stageTicks>=12&&mc.screen==map&&drawnQaMarker()!=null){
+                        checkMarkerHit();shot(mc,"v5-marker-flat");check(field(map,"annotationLift",Double.class)<.01,"flat marker lift");
+                        var m=marker();chooseCamera(map,new MapCamera(m.x(),m.y(),m.z(),2,0,45));
+                        begin(65,"raised marker rendering and hit");
+                    }
+                }
+                case 65->{
+                    if(stageTicks>=20&&mc.screen==map&&drawnQaMarker()!=null){
+                        check(field(map,"annotationLift",Double.class)>.9,"raised marker lift");
+                        checkMarkerHit();shot(mc,"v5-marker-raised");
+                        LOG.info("V5-QA MARKER HIT PASS flat and raised native context target");
+                        var m=marker();chooseCamera(map,new MapCamera(m.x(),m.y(),m.z(),2,0,90));
                         categoryManager(mc);begin(23,"rename category");
                     }
                 }
