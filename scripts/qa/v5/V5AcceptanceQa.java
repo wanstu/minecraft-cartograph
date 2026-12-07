@@ -30,6 +30,8 @@ final class V5AcceptanceQa {
     private static long started;
     private static int stage=-1,stageTicks,stable;
     private static V4MapScreen map;
+    private static MapCamera benchmarkOrigin;
+    private static MapRenderQuality benchmarkOriginalQuality;
     private static V4MapSession session;
     private static volatile ItemStack originalHand;
     private static volatile boolean bookReady;
@@ -298,13 +300,13 @@ final class V5AcceptanceQa {
                 }
                 case 3->{
                     if(mc.screen instanceof V5QualityScreen quality){
-                        if(stageTicks==5){shot(mc,"v5-quality-editor");check(press(quality,"cartograph_v4.quality.benchmark"),"benchmark button missing");}
+                        if(stageTicks==5){benchmarkOrigin=field(map,"camera",MapCamera.class);benchmarkOriginalQuality=session.display.quality();shot(mc,"v5-quality-editor");check(press(quality,"cartograph_v4.quality.benchmark"),"benchmark button missing");}
                         if(stageTicks>5){
                             MapQualityBenchmark b=benchmark(quality);check(b!=null,"benchmark not created");
                             if(b.failure()!=null)throw new AssertionError("benchmark failed: "+b.failure()+" preset="+b.preset()+" progress="+b.progress()+" completed="+b.results().size()+" exact="+session.exactPages()+" fallback="+session.fallbackPages());
                             if(!b.running()){
                                 check(b.sceneCount()==3&&b.results().size()==12&&b.summaries().size()==4,"expected 3 scenes x 4 preset measurements");
-                                LOG.info("V5-QA BENCHMARK PASS lod={} results={}",b.lod(),b.results());
+                                LOG.info("V5-QA BENCHMARK PASS views={} results={} summary={}",b.sceneCount(),b.results(),b.summaries());
                                 check(press(quality,"cartograph_v4.quality.benchmark_results"),"benchmark results button missing");
                                 begin(4,"show measured quality results");
                             }
@@ -326,6 +328,10 @@ final class V5AcceptanceQa {
                 }
                 case 6->{
                     if(mc.screen==map){
+                        check(benchmarkOrigin.equals(field(map,"camera",MapCamera.class))&&benchmarkOrigin.equals(session.camera),"benchmark did not restore original view");
+                        check(benchmarkOriginalQuality.equals(session.display.quality()),"discarded benchmark draft changed preferences");
+                        LOG.info("V5-QA BENCHMARK RESTORE PASS camera and quality");
+
                         MapCamera before=field(map,"camera",MapCamera.class);
                         double x=map.width*.52,y=map.height*.52;
                         map.mouseClicked(x,y,0);map.mouseDragged(x+34,y+18,0,34,18);map.mouseReleased(x+34,y+18,0);
