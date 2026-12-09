@@ -29,9 +29,12 @@ public final class ArchiveFocusBoundsTest {
                 while(!c.exhausted())for(var p:c.next(128))check(all.add(p),"unique near coordinate");
                 check(all.size()==focus.area(),"all near-view coordinates exactly once");
             }
-            var broad=new ArchiveFocus(0,0,-100000,-100000,100000,100000);
+            var broad=new ArchiveFocus(32,0,-100000,-100000,100000,100000);
             try(var c=new ArchiveFocus.Cursor(broad,region)){
                 var all=new HashSet<Position>();
+                var first=c.next(1);
+                check(first.equals(List.of(new Position(32,0))),"broad view anchor region first despite distant file creation order");
+                all.addAll(first);
                 for(int i=0;i<20&&!c.exhausted();i++)for(var p:c.next(128))check(all.add(p),"unique saved slot");
                 check(c.exhausted()&&all.size()==96,"large view visits only existing saved slots, not millions of empty chunks");
                 check(all.contains(new Position(-32,0))&&all.contains(new Position(47,1)),"far edges visited");

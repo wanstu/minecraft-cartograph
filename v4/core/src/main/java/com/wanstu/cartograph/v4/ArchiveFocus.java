@@ -47,6 +47,8 @@ public record ArchiveFocus(int x,int z,int minX,int minZ,int maxX,int maxZ) {
         private Iterator<Position> positions;
         private java.nio.file.DirectoryStream<java.nio.file.Path> directory;
         private Iterator<java.nio.file.Path> files;
+        private final ArrayDeque<java.nio.file.Path> priorityRegions=new ArrayDeque<>();
+        private final Set<java.nio.file.Path> prioritized=new HashSet<>();
         private boolean exhausted;
         Cursor(ArchiveFocus focus,java.nio.file.Path regions)throws java.io.IOException{
             this.focus=focus;
@@ -57,6 +59,19 @@ public record ArchiveFocus(int x,int z,int minX,int minZ,int maxX,int maxZ) {
             }else{
                 directory=java.nio.file.Files.newDirectoryStream(regions,"r.*.*.mca");
                 files=directory.iterator();
+                // Directory enumeration order is not geographic. Visit the anchor
+                // region and its immediate neighbors before scanning distant files.
+                int rx=Math.floorDiv(focus.x,32),rz=Math.floorDiv(focus.z,32);
+                for(int radius=0;radius<=1;radius++){
+                    for(int dz=-radius;dz<=radius;dz++)for(int dx=-radius;dx<=radius;dx++){
+                        if(Math.max(Math.abs(dx),Math.abs(dz))!=radius)continue;
+                        if(!focus.intersectsRegion(rx+dx,rz+dz))continue;
+                        var p=regions.resolve("r."+(rx+dx)+"."+(rz+dz)+".mca");
+                        if(java.nio.file.Files.isRegularFile(p)){
+                            priorityRegions.add(p);prioritized.add(p);
+                        }
+                    }
+                }
             }
         }
         private List<Position> ordered(int x0,int z0,int x1,int z1){
@@ -78,11 +93,13 @@ public record ArchiveFocus(int x,int z,int minX,int minZ,int maxX,int maxZ) {
                     if(positions!=null&&positions.hasNext()){
                         result.add(positions.next());continue;
                     }
-                    if(files==null||!files.hasNext()){
+                    if(priorityRegions.isEmpty()&&(files==null||!files.hasNext())){
                         exhausted=true;close();break;
                     }
                     if(scanned++>=REGION_SCAN_LIMIT)break;
-                    var p=files.next();
+                    boolean priority=!priorityRegions.isEmpty();
+                    var p=priority?priorityRegions.removeFirst():files.next();
+                    if(!priority&&prioritized.contains(p))continue;
                     String[] a=p.getFileName().toString().split("\\.");
                     if(a.length!=4)continue;
                     int rx,rz;
