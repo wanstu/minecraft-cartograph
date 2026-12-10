@@ -411,4 +411,8 @@
   "cartograph_v4.manager.region_rectangle": "Rectangle",
   "cartograph_v4.manager.region_polygon": "Polygon",
   "cartograph_v4.manager.region_row": "%s · %s blocks²"
+,
+  "cartograph_v4.quality.advanced_show": "Show advanced resolution settings",
+  "cartograph_v4.quality.advanced_hide": "Hide advanced resolution settings",
+  "cartograph_v4.quality.reset_compact": "Default %s%%"
 }

@@ -411,4 +411,8 @@
   "cartograph_v4.manager.region_rectangle": "矩形",
   "cartograph_v4.manager.region_polygon": "多边形",
   "cartograph_v4.manager.region_row": "%s · %s 格²"
+,
+  "cartograph_v4.quality.advanced_show": "展开高级分辨率设置",
+  "cartograph_v4.quality.advanced_hide": "收起高级分辨率设置",
+  "cartograph_v4.quality.reset_compact": "默认 %s%%"
 }

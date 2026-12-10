@@ -29,9 +29,10 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     abstract String status();
     abstract boolean hasError();
     abstract void buildFields();
+    protected int contentRows(){return rowCount;}
     @Override protected final void initUi(){
         dragging=false;items.clear();buildFields();
-        if(Double.isNaN(px)){px=(ui.width()-Math.min(316,ui.width()))/2.;py=(ui.height()-Math.min(ui.height(),23+rowCount*32+40))/2.;}
+        if(Double.isNaN(px)){px=(ui.width()-Math.min(316,ui.width()))/2.;py=(ui.height()-Math.min(ui.height(),23+contentRows()*32+40))/2.;}
         place();
     }
     final EditBox field(int row,int col,int cols,String key,int max,String value){
@@ -47,7 +48,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     }
     private void place(){
         lastWaiting=waiting();
-        layout=MapContextLayout.editor(ui.width(),ui.height(),(int)Math.round(px),(int)Math.round(py),rowCount,first);
+        layout=MapContextLayout.editor(ui.width(),ui.height(),(int)Math.round(px),(int)Math.round(py),contentRows(),first);
         var r=layout.bounds();px=Math.max(0,Math.min(px,ui.width()-r.w()));py=Math.max(0,Math.min(py,ui.height()-r.h()));first=layout.first();
         for(var item:items){
             boolean visible=r.w()>=32&&(item.row()<0?layout.footer()>=22:item.row()>=first&&item.row()<first+layout.rows());
@@ -105,7 +106,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         super.renderUi(g,mx,my,partial);
         if(layout.footer()>=38){
             String msg=status();
-            if(layout.rows()<rowCount&&!waiting())msg=msg.isEmpty()?label("scroll").getString():msg+" · "+label("scroll").getString();
+            if(layout.rows()<contentRows()&&!waiting())msg=msg.isEmpty()?label("scroll").getString():msg+" · "+label("scroll").getString();
             g.drawString(font,font.plainSubstrByWidth(msg,Math.max(1,r.w()-8)),r.x()+4,r.y()+r.h()-13,hasError()?V5MapChrome.color(MapUiPalette.Role.ERROR):V5MapChrome.color(MapUiPalette.Role.MUTED),false);
         }
     }

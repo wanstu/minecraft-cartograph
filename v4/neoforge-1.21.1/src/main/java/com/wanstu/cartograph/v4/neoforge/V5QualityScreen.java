@@ -12,11 +12,12 @@ final class V5QualityScreen extends V4AnnotationPanel {
     private final String[][] draft=new String[Preset.values().length][MapRenderQuality.LEVELS];
     private final String[] modelDraft=new String[Preset.values().length];
     private Preset selected;
+    private boolean advanced;
     private String error;
     private final V4MapScreen map;
     private MapQualityBenchmark benchmark;
     V5QualityScreen(V4MapScreen parent,V4MapSession session){
-        super(parent,tr("title"),15);this.session=session;this.map=parent;
+        super(parent,tr("title"),com.wanstu.cartograph.v4.MapQualityEditorLayout.rows(true));this.session=session;this.map=parent;
         var quality=session.display.quality();selected=quality.selected();
         for(var p:Preset.values()){
             modelDraft[p.ordinal()]=Integer.toString(quality.modelPixels(p));
@@ -24,6 +25,7 @@ final class V5QualityScreen extends V4AnnotationPanel {
         }
     }
     private static Component tr(String key,Object... args){return Component.translatable("cartograph_v4.quality."+key,args);}
+    @Override protected int contentRows(){return com.wanstu.cartograph.v4.MapQualityEditorLayout.rows(advanced);}
     @Override void buildFields(){
         button(0,0,2,tr("benchmark"),b->startBenchmark());
         button(0,1,2,tr("benchmark_results"),b->showResults());
@@ -35,14 +37,16 @@ final class V5QualityScreen extends V4AnnotationPanel {
         model.setResponder(v->{modelDraft[index]=v;error=null;clearBenchmark();});
         button(2,1,2,tr("reset_model",MapRenderQuality.defaultModelPixels(selected)),
             b->model.setValue(Integer.toString(MapRenderQuality.defaultModelPixels(selected))));
-        for(int l=0;l<MapRenderQuality.LEVELS;l++){
+        button(3,0,1,tr(advanced?"advanced_hide":"advanced_show"),b->{advanced=!advanced;rebuildWidgets();});
+        if(advanced)for(int l=0;l<MapRenderQuality.LEVELS;l++){
             final int lod=l;
-            var input=field(l+3,0,2,"quality_precision_"+(1<<l),3,draft[index][l]);
+            var cell=com.wanstu.cartograph.v4.MapQualityEditorLayout.cell(l);
+            var input=field(cell.row(),cell.column(),4,"quality_precision_"+(1<<l),3,draft[index][l]);
             input.setResponder(v->{draft[index][lod]=v;error=null;clearBenchmark();});
-            button(l+3,1,2,tr("reset_value",MapRenderQuality.defaults(selected,l)),b->input.setValue(Integer.toString(MapRenderQuality.defaults(selected,lod))));
+            button(cell.row(),cell.column()+1,4,tr("reset_compact",MapRenderQuality.defaults(selected,l)),b->input.setValue(Integer.toString(MapRenderQuality.defaults(selected,lod))));
         }
-        button(14,0,2,tr("reset_preset"),b->{modelDraft[index]=Integer.toString(MapRenderQuality.defaultModelPixels(selected));for(int l=0;l<MapRenderQuality.LEVELS;l++)draft[index][l]=Integer.toString(MapRenderQuality.defaults(selected,l));error=null;clearBenchmark();rebuildWidgets();});
-        button(14,1,2,tr("reset_all"),b->{for(var p:Preset.values())modelDraft[p.ordinal()]=Integer.toString(MapRenderQuality.defaultModelPixels(p));for(var p:Preset.values())for(int l=0;l<MapRenderQuality.LEVELS;l++)draft[p.ordinal()][l]=Integer.toString(MapRenderQuality.defaults(p,l));error=null;clearBenchmark();rebuildWidgets();});
+        button(com.wanstu.cartograph.v4.MapQualityEditorLayout.resetRow(advanced),0,2,tr("reset_preset"),b->{modelDraft[index]=Integer.toString(MapRenderQuality.defaultModelPixels(selected));for(int l=0;l<MapRenderQuality.LEVELS;l++)draft[index][l]=Integer.toString(MapRenderQuality.defaults(selected,l));error=null;clearBenchmark();rebuildWidgets();});
+        button(com.wanstu.cartograph.v4.MapQualityEditorLayout.resetRow(advanced),1,2,tr("reset_all"),b->{for(var p:Preset.values())modelDraft[p.ordinal()]=Integer.toString(MapRenderQuality.defaultModelPixels(p));for(var p:Preset.values())for(int l=0;l<MapRenderQuality.LEVELS;l++)draft[p.ordinal()][l]=Integer.toString(MapRenderQuality.defaults(p,l));error=null;clearBenchmark();rebuildWidgets();});
         button(-1,0,2,tr("apply"),b->apply());
         button(-1,1,2,label("cancel"),b->onClose());
     }
