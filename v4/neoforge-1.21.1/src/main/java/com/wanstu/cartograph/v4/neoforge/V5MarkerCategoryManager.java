@@ -50,9 +50,11 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
         submit(CategoryChange.delete(category.id(),targetId));
         if(waiting){submittedDeletion=category.id();deleteConfirmation=null;}
     }
+    @Override protected MapDisplaySettings.Ui layoutUi(MapDisplaySettings settings){return managerUi(settings);}
     @Override protected void initUi(){
         int panel=Math.max(1,Math.min(316,ui.width()-8)),left=(ui.width()-panel)/2,inner=Math.max(1,panel-16);
-        rows=Math.max(1,Math.min(8,(ui.height()-139)/22));
+        var layout=MapManagerLayout.of(MapManagerLayout.Kind.CATEGORIES,ui.height());
+        rows=layout.rows();
         pagination=MapManagerPage.of(page,rows,categories().size());page=pagination.page();
         name=addRenderableWidget(new V5TextField(font,left+8,25,Math.max(1,inner-80),20,Component.translatable("cartograph_v4.categories.name")));
         name.setMaxLength(32);name.setHint(Component.translatable("cartograph_v4.categories.name"));name.setValue(draftName);name.setResponder(value->draftName=value);
@@ -63,11 +65,9 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.migrate_to",targetLabel()),b->{
             minecraft.setScreen(new V5CategoryPicker(this,session,targetId,false,deleteConfirmation,value->targetId=value));
         },left+8,73,inner,20));
-        int top=97;
         for(int i=pagination.from();i<pagination.to();i++){
-            CustomCategory c=categories().get(i);int y=top+(i-page*rows)*22;
-            addRenderableWidget(V4UiButton.at(Component.literal(c.name()),b->edit(c),left+8,y,Math.max(1,inner-126),20));
-            addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.edit"),b->edit(c),left+inner-114,y,52,20));
+            CustomCategory c=categories().get(i);int y=layout.rowY(i-pagination.from());
+            addRenderableWidget(V4UiButton.at(Component.literal(c.name()),b->edit(c),left+24,y,Math.max(1,inner-86),20));
             addRenderableWidget(V4UiButton.at(Component.translatable(c.id().equals(deleteConfirmation)?"cartograph_v4.manager.confirm":"cartograph_v4.manager.purge"),b->delete(c),left+inner-58,y,58,20));
         }
         int footer=ui.height()-26,third=Math.max(1,(inner-8)/3);
@@ -101,10 +101,10 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
         int y=97;
         for(int i=pagination.from();i<Math.min(pagination.to(),categories().size());i++){
             var c=categories().get(i);int rowY=y+(i-page*rows)*22;
-            g.fill(left+9,rowY+7,left+19,rowY+17,0xff000000|c.color());
-            g.renderOutline(left+9,rowY+7,10,10,V5MapChrome.color(MapUiPalette.Role.BORDER));
+            g.fill(left+9,rowY+5,left+19,rowY+15,0xff000000|c.color());
+            g.renderOutline(left+9,rowY+5,10,10,V5MapChrome.color(MapUiPalette.Role.BORDER));
         }
-        V5MapChrome.text(g,font,title.getString(),left+8,12,panel-16,V5MapChrome.current().ink());
+        V5MapChrome.heading(g,font,title.getString(),left+8,9,panel-16,V5MapChrome.current().ink());
         String status=waiting?Component.translatable("cartograph_v4.manager.busy").getString():error!=null?error:deleteConfirmation!=null?Component.translatable("cartograph_v4.categories.delete_confirm").getString():Component.translatable("cartograph_v4.manager.page_total",page+1,pagination.pages()).getString();
         V5MapChrome.centeredText(g,font,font.plainSubstrByWidth(status,panel-16),ui.width()/2,ui.height()-39,V5MapChrome.color(error!=null||deleteConfirmation!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
     }

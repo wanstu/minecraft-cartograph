@@ -64,6 +64,16 @@ final class V5MapChrome {
         if(w>2&&h>2)g.fill(x+1,y+1,x+w-1,y+h-1,c);
         if(h>2*radius)g.fill(x,y+radius,x+w,y+h-radius,c);
     }
+    /** Larger heading, snapped to an integral physical font scale where possible. */
+    static void heading(GuiGraphics g,Font font,String text,int x,int y,int width,int color){
+        double physical=net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale()*Math.hypot(g.pose().last().pose().m00(),g.pose().last().pose().m01());
+        double snapped=Math.max(1,Math.round(1.3*physical))/physical;
+        float scale=(float)(snapped>=1.15&&snapped<=1.5?snapped:1.3);
+        if(width<=0)return;
+        String clipped=font.plainSubstrByWidth(text,Math.max(1,(int)Math.floor(width/scale)));
+        g.pose().pushPose();
+        try{g.pose().translate(x,y,0);g.pose().scale(scale,scale,1);g.drawString(font,clipped,0,0,color,false);}finally{g.pose().popPose();}
+    }
     static void centeredText(GuiGraphics g,Font font,String text,int x,int y,int color){
         g.drawString(font,text,x-font.width(text)/2,y,color,false);
     }

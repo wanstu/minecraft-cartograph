@@ -49,6 +49,12 @@ public final class MapDisplaySettings {
             double scale=settings.effectiveUi(width,height);
             return new Ui(scale,Math.max(1,(int)Math.floor(width/scale)),Math.max(1,(int)Math.floor(height/scale)));
         }
+        /** Fit a fixed-minimum panel without altering the saved UI preference or map HUD. */
+        public static Ui fit(MapDisplaySettings settings,int width,int height,int minWidth,int minHeight){
+            if(minWidth<1||minHeight<1)throw new IllegalArgumentException("Minimum viewport");
+            double scale=Math.min(settings.effectiveUi(width,height),Math.min(Math.max(1,width)/(double)minWidth,Math.max(1,height)/(double)minHeight));
+            return new Ui(scale,Math.max(minWidth,(int)Math.floor(width/scale+1e-9)),Math.max(minHeight,(int)Math.floor(height/scale+1e-9)));
+        }
         public double logical(double coordinate){return coordinate/scale;}
         public int pixel(double logical){return (int)Math.round(logical*scale);}
     }
