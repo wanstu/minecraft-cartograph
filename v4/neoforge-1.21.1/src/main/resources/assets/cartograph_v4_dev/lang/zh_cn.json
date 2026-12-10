@@ -415,4 +415,10 @@
   "cartograph_v4.quality.advanced_show": "展开高级分辨率设置",
   "cartograph_v4.quality.advanced_hide": "收起高级分辨率设置",
   "cartograph_v4.quality.reset_compact": "默认 %s%%"
+,
+  "cartograph_v4.teleport.cancelling": "正在取消传送",
+  "cartograph_v4.teleport.cancelled": "传送已取消",
+  "cartograph_v4.teleport.timeout": "服务端处理超时，传送已终止",
+  "cartograph_v4.teleport.cancel_unconfirmed": "未收到取消确认，请检查当前位置后再试",
+  "cartograph_v4.teleport.send_failed": "发送传送请求失败"
 }

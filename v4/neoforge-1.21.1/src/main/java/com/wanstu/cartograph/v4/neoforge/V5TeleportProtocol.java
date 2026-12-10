@@ -20,6 +20,13 @@ final class V5TeleportProtocol {
         Request{if(requestId<=0||dimension==null||dimension.isBlank()||dimension.length()>128||mode==null)throw new IllegalArgumentException("Invalid teleport request");}
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
+    record Cancel(int requestId) implements CustomPacketPayload {
+        static final Type<Cancel> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(MOD,"teleport_cancel"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Cancel> CODEC=StreamCodec.of(
+            (buf,v)->buf.writeVarInt(v.requestId),buf->new Cancel(buf.readVarInt()));
+        Cancel{if(requestId<=0)throw new IllegalArgumentException("Invalid teleport cancel");}
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
     record Reply(int requestId,MapTeleport.Result result) implements CustomPacketPayload {
         static final Type<Reply> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(MOD,"teleport_result"));
         static final StreamCodec<RegistryFriendlyByteBuf,Reply> CODEC=StreamCodec.of(

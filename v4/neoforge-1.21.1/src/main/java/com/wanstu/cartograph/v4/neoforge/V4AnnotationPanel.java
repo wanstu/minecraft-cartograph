@@ -30,6 +30,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     abstract boolean hasError();
     abstract void buildFields();
     protected int contentRows(){return rowCount;}
+    protected boolean allowDuringWait(AbstractWidget widget){return false;}
     @Override protected final void initUi(){
         dragging=false;items.clear();buildFields();
         if(Double.isNaN(px)){px=(ui.width()-Math.min(316,ui.width()))/2.;py=(ui.height()-Math.min(ui.height(),23+contentRows()*32+40))/2.;}
@@ -52,7 +53,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         var r=layout.bounds();px=Math.max(0,Math.min(px,ui.width()-r.w()));py=Math.max(0,Math.min(py,ui.height()-r.h()));first=layout.first();
         for(var item:items){
             boolean visible=r.w()>=32&&(item.row()<0?layout.footer()>=22:item.row()>=first&&item.row()<first+layout.rows());
-            var widget=item.widget();widget.visible=visible;widget.active=visible&&!waiting();
+            var widget=item.widget();widget.visible=visible;widget.active=visible&&(!waiting()||allowDuringWait(widget));
             if(widget instanceof EditBox edit){
                 edit.setEditable(visible&&!waiting());
                 edit.setBordered(false);
@@ -69,7 +70,10 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){if(!waiting())minecraft.setScreen(returnScreen());}
     @Override protected boolean clickUi(double mx,double my,int button){
-        if(waiting())return true;
+        if(waiting()){
+            if(button==0)for(var item:items)if(allowDuringWait(item.widget())&&item.widget().visible&&item.widget().isMouseOver(mx,my)){super.clickUi(mx,my,button);break;}
+            return true;
+        }
         if(button==0&&layout.bounds().contains(mx,my)&&my<layout.bounds().y()+layout.header()){
             if(mx>=layout.bounds().x()+layout.bounds().w()-24){onClose();return true;}
             dragging=true;return true;

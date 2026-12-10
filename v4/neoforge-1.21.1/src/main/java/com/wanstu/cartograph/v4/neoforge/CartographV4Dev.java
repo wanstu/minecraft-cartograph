@@ -47,14 +47,18 @@ public final class CartographV4Dev {
         NeoForge.EVENT_BUS.addListener(CartographV4Dev::profileSavedMapping);
     }
     private static void registerTeleportPayloads(RegisterPayloadHandlersEvent event){
-        var registrar=event.registrar("5");
+        var registrar=event.registrar("6");
         registrar.playToServer(V5TeleportProtocol.Request.TYPE,V5TeleportProtocol.Request.CODEC,(packet,context)->
             context.enqueueWork(()->{
                 if(context.player() instanceof ServerPlayer player){
                     var request=new com.wanstu.cartograph.v4.MapTeleport.Request(packet.dimension(),packet.x(),packet.y(),packet.z(),packet.mode());
-                    V5TeleportAction.request(player,request,result->
+                    V5TeleportAction.request(player,packet.requestId(),request,result->
                         PacketDistributor.sendToPlayer(player,new V5TeleportProtocol.Reply(packet.requestId(),result)));
                 }
+            }));
+        registrar.playToServer(V5TeleportProtocol.Cancel.TYPE,V5TeleportProtocol.Cancel.CODEC,(packet,context)->
+            context.enqueueWork(()->{
+                if(context.player() instanceof ServerPlayer player)V5TeleportAction.cancel(player,packet.requestId());
             }));
         registrar.playToClient(V5TeleportProtocol.Reply.TYPE,V5TeleportProtocol.Reply.CODEC,(packet,context)->
             context.enqueueWork(()->V5TeleportClient.accept(packet)));
@@ -153,6 +157,7 @@ public final class CartographV4Dev {
         Runtime current=runtime;if(current!=null&&current.server==e.getServer())current.tickStarted=System.nanoTime();
     }
     private static void tick(ServerTickEvent.Post e){
+        V5TeleportAction.tick(e.getServer());
         Runtime current=runtime;if(current!=null&&current.server==e.getServer())current.tick();
     }
     /** Opt-in frozen-save mapping profiler. It only reads the supplied QA copy,
@@ -201,6 +206,7 @@ public final class CartographV4Dev {
         });
     }
     private static void stopped(ServerStoppedEvent e){
+        V5TeleportAction.stopped(e.getServer());
         if(runtime==null||runtime.server!=e.getServer())return;
         try{runtime.stop();}finally{runtime=null;}
     }

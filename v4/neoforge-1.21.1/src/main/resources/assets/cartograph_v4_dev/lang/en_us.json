@@ -415,4 +415,10 @@
   "cartograph_v4.quality.advanced_show": "Show advanced resolution settings",
   "cartograph_v4.quality.advanced_hide": "Hide advanced resolution settings",
   "cartograph_v4.quality.reset_compact": "Default %s%%"
+,
+  "cartograph_v4.teleport.cancelling": "Cancelling teleport",
+  "cartograph_v4.teleport.cancelled": "Teleport cancelled",
+  "cartograph_v4.teleport.timeout": "Server timeout; teleport aborted",
+  "cartograph_v4.teleport.cancel_unconfirmed": "Cancellation unconfirmed; check your position before retrying",
+  "cartograph_v4.teleport.send_failed": "Could not send teleport request"
 }

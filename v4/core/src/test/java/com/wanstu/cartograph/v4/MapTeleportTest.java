@@ -26,6 +26,11 @@ public final class MapTeleportTest{
         check(footprint(-1,8).size()==2,"negative edge footprint");
         check(footprint(15,15).contains(new Chunk(1,1)),"positive chunk key");
         check(footprint(-16,-16).contains(new Chunk(-2,-2)),"negative chunk key");
-        System.out.println("PASS: teleport permission/dimension/bounds, bounded safe landing, exact mode, chunk footprints and context gating");
+        check(!expired(100,100+SERVER_TIMEOUT_NANOS-1,SERVER_TIMEOUT_NANOS),"before server timeout");
+        check(expired(100,100+SERVER_TIMEOUT_NANOS,SERVER_TIMEOUT_NANOS),"server timeout boundary");
+        check(expired(Long.MAX_VALUE-10,Long.MIN_VALUE+10,21),"monotonic wrap");
+        check(CLIENT_TIMEOUT_NANOS>SERVER_TIMEOUT_NANOS&&CANCEL_WAIT_NANOS>0,"client timeout ordering");
+        check(Result.FAILED.ordinal()==8&&Result.CANCELLED.ordinal()==9&&Result.TIMEOUT.ordinal()==10,"append result ordinals");
+        System.out.println("PASS: teleport permission/dimension/bounds, bounded safe landing, exact mode, chunk footprints, context gating and timeout policy");
     }
 }

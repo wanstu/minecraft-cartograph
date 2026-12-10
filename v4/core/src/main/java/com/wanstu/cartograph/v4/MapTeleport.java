@@ -5,7 +5,10 @@ public final class MapTeleport {
     private MapTeleport(){}
     public static final int WORLD_LIMIT=29_999_984;
     public enum Mode { SURFACE, EXACT }
-    public enum Result { SUCCESS, UNAVAILABLE, FORBIDDEN, DIMENSION_CHANGED, OUT_OF_BOUNDS, NOT_LOADED, NOT_GENERATED, UNSAFE, FAILED }
+    public enum Result { SUCCESS, UNAVAILABLE, FORBIDDEN, DIMENSION_CHANGED, OUT_OF_BOUNDS, NOT_LOADED, NOT_GENERATED, UNSAFE, FAILED, CANCELLED, TIMEOUT }
+    public static final long SERVER_TIMEOUT_NANOS=15_000_000_000L,CLIENT_TIMEOUT_NANOS=25_000_000_000L,CANCEL_WAIT_NANOS=5_000_000_000L;
+    /** Monotonic elapsed-time check; valid even across nanoTime wraparound. */
+    public static boolean expired(long started,long now,long duration){return now-started>=duration;}
     public record Request(String dimension,int x,int y,int z,Mode mode){
         public Request{java.util.Objects.requireNonNull(dimension);java.util.Objects.requireNonNull(mode);}
     }
