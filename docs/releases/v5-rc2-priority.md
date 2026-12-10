@@ -1,6 +1,6 @@
 # Cartograph V5 RC2 — 优化候选交付
 
-状态：已完成隔离客户端运行和专项回归；正式整合包仍使用 V4.6 RC2，尚未公开发布或替换。此候选保持 RC2 版本标识，不冒充正式 0.5.0。
+状态：已完成隔离客户端运行和专项回归；2026-12-10 已在 EADM 的正式 GeoWorld-Civilization-1.21.1 整合包安装 V5 RC2 优化候选，尚未公开发布。此候选保持 RC2 版本标识，不冒充正式 0.5.0。正式世界尚未启动，等待实际使用验证。
 
 - Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21。
 - V5 地图界面、标点、区域、地图册、传送、缩放联动模型精度与独立分辨率预设。
@@ -27,6 +27,6 @@ pwsh -File scripts/install-v5-rc2-priority.ps1 -Action Verify
 pwsh -File scripts/install-v5-rc2-priority.ps1 -Action Rollback -GameStopped
 ```
 
-脚本只替换 Cartograph JAR，保留 V4.6 RC2 的 .disabled 文件；不访问存档。JAR 回退不等于回退游戏或地图数据。两次隔离 mods 目录安装/回滚与重装、错误哈希及进程保护测试已通过（隔离测试中模拟进程状态）；正式实例仅运行 Plan，未执行 Install。
+脚本只替换 Cartograph JAR，保留 V4.6 RC2 的 .disabled 文件；不访问存档。JAR 回退不等于回退游戏或地图数据。两次隔离 mods 目录安装/回滚与重装、错误哈希及进程保护测试已通过（隔离测试中模拟进程状态）；正式实例已在确认 Minecraft 关闭后执行 Install 和 Verify，均成功。部署前完整备份 saves 至 EADM supplemental lab `pre-v5-deployment-20261210/saves`，2529 个文件、3053133271 bytes，逐文件 SHA-256 校验一致；备份校验摘要位于同目录 `backup-verified.json`。旧 V4.6 RC2 JAR 保留为 .disabled，哈希未变；新 JAR 为唯一活动 Cartograph，哈希与候选一致。正式存档未启动，新增区块持续采集仍待实际使用验证。
 
 详见 [V5 工程记录](../CARTOGRAPH_UI_V5_IMPLEMENTATION.md)。
