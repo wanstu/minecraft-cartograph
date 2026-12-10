@@ -551,7 +551,7 @@ final class V4MapSession implements AutoCloseable {
     }
     void drawContourLabels(GuiGraphics graphics,MapCamera camera,MapProjection projection,int width,int height,MapHudLayout hud,MapLabelLayout labels){
         if(lastRenderedCamera!=null&&layers.visible(MapLayers.Layer.CONTOURS)&&contours!=null)
-            contours.drawLabels(graphics,Minecraft.getInstance().font,camera,projection,width,height,labels,display.labels(),drawnParts,
+            contours.drawLabels(graphics,V5Fonts.ui(),camera,projection,width,height,labels,display.labels(),drawnParts,
                 anchor->contourAnchorVisible(camera,anchor));
     }
     private final V4RegionBorderLayer regionBorders=new V4RegionBorderLayer();

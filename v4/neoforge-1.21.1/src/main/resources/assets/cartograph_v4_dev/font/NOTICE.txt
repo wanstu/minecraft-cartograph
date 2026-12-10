@@ -1,0 +1,6 @@
+Cartograph UI Regular is derived from Noto Sans SC (Sans2.004).
+Copyright © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+SIL Open Font License 1.1; see OFL-Noto-Sans-SC.txt.
+Upstream: https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans/Variable/TTF/Subset
+Original NotoSansSC-VF.ttf Git blob: 5371a543be5fc670c7cdee9760c03554ee3e9b8e.
+Modified by pinning weight 400 and renaming family to Cartograph UI; no outlines otherwise intentionally changed. Reproducible via scripts/prepare-cartograph-ui-font.py (fonttools 4.61.1).

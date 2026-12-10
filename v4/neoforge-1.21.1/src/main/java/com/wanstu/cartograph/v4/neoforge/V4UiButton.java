@@ -16,7 +16,7 @@ final class V4UiButton extends Button {
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
         V5MapChrome.button(g,new Rect(x,y,w,h),active,isHoveredOrFocused());
-        var font=Minecraft.getInstance().font;
+        var font=V5Fonts.ui();
         String label=font.plainSubstrByWidth(getMessage().getString(),Math.max(0,w-8));
         g.drawString(font,label,x+(w-font.width(label))/2,y+(h-8)/2,V5MapChrome.color(active?MapUiPalette.Role.TEXT:MapUiPalette.Role.DISABLED),false);
     }

@@ -12,7 +12,7 @@ abstract class V4ScaledScreen extends Screen {
     protected MapDisplaySettings.Ui ui;
     V4ScaledScreen(V4MapScreen map,Component title){this(map::displaySettings,title);}
     V4ScaledScreen(java.util.function.Supplier<MapDisplaySettings> settings,Component title){super(title);this.settings=settings;}
-    @Override protected final void init(){ui=MapDisplaySettings.Ui.of(settings.get(),width,height);initUi();}
+    @Override protected final void init(){font=V5Fonts.ui();ui=MapDisplaySettings.Ui.of(settings.get(),width,height);initUi();}
     protected abstract void initUi();
     protected void backdrop(GuiGraphics g,float partial){g.fill(0,0,width,height,V4UiTheme.color(MapUiPalette.Role.BACKGROUND));}
     /** Parent and child share the color buffer, not depth ordering. Flush before

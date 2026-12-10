@@ -30,6 +30,7 @@ final class V4MapBookScreen extends Screen {
     }
     private MapBookReaderLayout layout(){return MapBookReaderLayout.of(width,height,settingsAllowed());}
     @Override protected void init(){
+        font=V5Fonts.ui();
         var l=layout();
         annotations.clearHits();
         previous=button(l.previous(),Component.literal("‹"),b->turn(-1));

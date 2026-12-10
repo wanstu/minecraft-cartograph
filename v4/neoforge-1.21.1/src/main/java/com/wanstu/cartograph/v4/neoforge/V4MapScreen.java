@@ -80,7 +80,7 @@ final class V4MapScreen extends Screen {
         camera=session.camera==null?new MapCamera(x,player==null?64:player.getY(),z,1,0,90):session.camera;
         session.camera=camera;
     }
-    @Override protected void init(){if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;cancelPointerGestures();cameraTransition.cancel();contextMenu.close();toolMenuOpen=false;hud=null;}
+    @Override protected void init(){font=V5Fonts.ui();lastCamera=null;if(frameTiming!=null)frameTiming.reset();slowOverlayReports=0;cancelPointerGestures();cameraTransition.cancel();contextMenu.close();toolMenuOpen=false;hud=null;}
     @Override public boolean isPauseScreen(){return false;}
     private void cancelPointerGestures(){
         gesture.cancel();orbit.cancel();contextMenu.release();viewPanel.release();layerPanel.release();displayPanel.release();
