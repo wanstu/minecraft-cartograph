@@ -6,8 +6,8 @@ public record MapManagerLayout(int top,int stride,int rows,int footer,int rowHei
     public static final int MIN_WIDTH=320,MIN_HEIGHT=180,ROW_HEIGHT=20;
     public static MapManagerLayout of(Kind kind,int height){
         int top=switch(kind){case MARKERS->100;case REGIONS->74;case CATEGORIES->97;};
-        int rowHeight=kind==Kind.MARKERS?26:ROW_HEIGHT;
-        int stride=kind==Kind.MARKERS?30:kind==Kind.CATEGORIES?22:24;
+        int rowHeight=kind==Kind.CATEGORIES?ROW_HEIGHT:26;
+        int stride=kind==Kind.CATEGORIES?22:30;
         int footer=height-switch(kind){case MARKERS->48;case REGIONS->46;case CATEGORIES->39;};
         int available=footer-top-4;
         if(available<rowHeight)throw new IllegalArgumentException("Manager viewport too short");

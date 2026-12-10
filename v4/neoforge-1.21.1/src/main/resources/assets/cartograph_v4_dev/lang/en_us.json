@@ -407,4 +407,8 @@
   "cartograph_v4.manager.marker_sort.stored": "Stored order",
   "cartograph_v4.manager.marker_sort.name": "By name",
   "cartograph_v4.manager.marker_sort.distance": "By distance"
+,
+  "cartograph_v4.manager.region_rectangle": "Rectangle",
+  "cartograph_v4.manager.region_polygon": "Polygon",
+  "cartograph_v4.manager.region_row": "%s · %s blocks²"
 }

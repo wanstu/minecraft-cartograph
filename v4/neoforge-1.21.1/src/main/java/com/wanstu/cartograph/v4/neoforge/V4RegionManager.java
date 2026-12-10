@@ -40,15 +40,15 @@ final class V4RegionManager extends V4ScaledScreen{
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.region_sort."+sort.name().toLowerCase(Locale.ROOT)),b->{sort=RegionListQuery.Sort.values()[(sort.ordinal()+1)%RegionListQuery.Sort.values().length];page=0;purge=null;rebuildWidgets();},left+3*(bw+2),50,bw,20));
         for(int i=pagination.from();i<pagination.to();i++){
             var r=list.get(i);int y=layout.rowY(i-pagination.from());
-            var entry=addRenderableWidget(V4UiButton.at(Component.literal(r.name()),b->{if(!trash&&!state.busy()){var editor=new V4RegionEditor(parent,state,r,r.minX(),r.minZ(),r.maxX(),r.maxZ());editor.returnTo(this);minecraft.setScreen(editor);}},left,y,2*bw,20));
+            var entry=addRenderableWidget(new V5RegionRow(left,y,2*bw,layout.rowHeight(),r,b->{if(!trash&&!state.busy()){var editor=new V4RegionEditor(parent,state,r,r.minX(),r.minZ(),r.maxX(),r.maxZ());editor.returnTo(this);minecraft.setScreen(editor);}}));
             details.put(entry,Component.translatable("cartograph_v4.manager.region_details",r.name(),r.area(),r.polygon()==null?4:r.polygon().points().size(),r.minX(),r.minZ(),r.maxX(),r.maxZ()).append(r.description().isBlank()?Component.empty():Component.literal("\n"+r.description())));
             if(trash){
-                addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.restore"),b->{purge=null;if(state.change(new NamedRegionStore.Change(Action.RESTORE,r.id(),null)))waiting=true;},left+2*(bw+2),y,bw,20));
+                addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.restore"),b->{purge=null;if(state.change(new NamedRegionStore.Change(Action.RESTORE,r.id(),null)))waiting=true;},left+2*(bw+2),y+3,bw,20));
                 addRenderableWidget(V4UiButton.at(Component.translatable(r.id().equals(purge)?"cartograph_v4.manager.confirm":"cartograph_v4.manager.purge"),b->{
                     if(state.busy())return;if(!r.id().equals(purge)){purge=r.id();rebuildWidgets();return;}
                     if(state.change(new NamedRegionStore.Change(Action.PURGE,r.id(),null))){waiting=true;purge=null;rebuildWidgets();}
-                },left+3*(bw+2),y,bw,20));
-            }else addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.center"),b->{parent.centerRegion(r);minecraft.setScreen(parent);},left+2*(bw+2),y,2*bw,20));
+                },left+3*(bw+2),y+3,bw,20));
+            }else addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.center"),b->{parent.centerRegion(r);minecraft.setScreen(parent);},left+2*(bw+2),y+3,2*bw,20));
         }
         var previous=addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.previous"),b->{if(page>0){page--;purge=null;rebuildWidgets();}},left,ui.height()-46,bw,20));
         var next=addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.next"),b->{if(pagination.next()){page++;purge=null;rebuildWidgets();}},left+3*(bw+2),ui.height()-46,bw,20));

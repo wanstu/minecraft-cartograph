@@ -407,4 +407,8 @@
   "cartograph_v4.manager.marker_sort.stored": "原始顺序",
   "cartograph_v4.manager.marker_sort.name": "名称排序",
   "cartograph_v4.manager.marker_sort.distance": "距玩家排序"
+,
+  "cartograph_v4.manager.region_rectangle": "矩形",
+  "cartograph_v4.manager.region_polygon": "多边形",
+  "cartograph_v4.manager.region_row": "%s · %s 格²"
 }
