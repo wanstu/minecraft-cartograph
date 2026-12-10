@@ -11,7 +11,7 @@ public final class MapManagerLayoutTest {
                         var ui=MapDisplaySettings.Ui.fit(s,w,h,MapManagerLayout.MIN_WIDTH,MapManagerLayout.MIN_HEIGHT);
                         if(ui.scale()>scale+1e-8||ui.width()*ui.scale()>w+1e-7||ui.height()*ui.scale()>h+1e-7||s.ui()!=scale)throw new AssertionError("Fit");
                         var l=MapManagerLayout.of(kind,ui.height());
-                        if(l.rows()<1||l.rows()>8||l.rowY(l.rows()-1)+MapManagerLayout.ROW_HEIGHT+4>l.footer())throw new AssertionError("Footer collision");
+                        if(l.rows()<1||l.rows()>8||l.rowY(l.rows()-1)+l.rowHeight()+4>l.footer())throw new AssertionError("Footer collision");
                         for(int total:new int[]{0,1,8,9,100})for(int page:new int[]{0,1,100}){
                             var p=MapManagerPage.of(page,l.rows(),total);
                             if(p.to()-p.from()>l.rows()||p.to()>total||p.from()>p.to())throw new AssertionError("Pagination");

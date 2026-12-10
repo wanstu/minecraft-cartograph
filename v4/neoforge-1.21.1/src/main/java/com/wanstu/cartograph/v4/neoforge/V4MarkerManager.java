@@ -59,24 +59,24 @@ final class V4MarkerManager extends V4ScaledScreen {
         for(int i=pagination.from();i<pagination.to();i++){
             Marker m=list.get(i);int y=layout.rowY(i-pagination.from());
             var full=Component.literal("["+categoryLabel(m.categoryId()).getString()+"] "+m.name()+" ("+m.x()+", "+m.y()+", "+m.z()+")");
-            var entry=addRenderableWidget(V4UiButton.at(Component.literal(m.name()),b->{
+            var entry=addRenderableWidget(new V5MarkerRow(left,y,trash?126:190,layout.rowHeight(),m,categoryLabel(m.categoryId()),session.icons,b->{
                 if(waiting||trash||session.markers.busy())return;
                 var editor=new V4MarkerEditor(parent,session,m,m.x(),m.y(),m.z(),false);
                 editor.returnTo(this);minecraft.setScreen(editor);
-            },left,y,trash?126:190,20));
+            }));
             details.put(entry,full);
             if(trash){
                 addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.restore"),b->{
                     purgeConfirmation=null;
                     if(!waiting&&session.markers.change(new Change(Action.RESTORE,m.id(),null)))waiting=true;
-                },left+130,y,78,20));
+                },left+130,y+3,78,20));
                 addRenderableWidget(V4UiButton.at(Component.translatable(m.id().equals(purgeConfirmation)?"cartograph_v4.manager.confirm":"cartograph_v4.manager.purge"),b->{
                     if(waiting||session.markers.busy())return;
                     if(!m.id().equals(purgeConfirmation)){purgeConfirmation=m.id();rebuildWidgets();return;}
                     if(session.markers.change(new Change(Action.PURGE,m.id(),null))){waiting=true;purgeConfirmation=null;rebuildWidgets();}
-                },left+212,y,78,20));
+                },left+212,y+3,78,20));
             }
-            else addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.center"),b->{parent.centerOn(m);minecraft.setScreen(parent);},left+194,y,96,20));
+            else addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.center"),b->{parent.centerOn(m);minecraft.setScreen(parent);},left+194,y+3,96,20));
         }
         var previous=addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.previous"),b->{if(page>0){page--;purgeConfirmation=null;rebuildWidgets();}},left,ui.height()-48,100,20));
         var next=addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.next"),b->{if(pagination.next()){page++;purgeConfirmation=null;rebuildWidgets();}},left+190,ui.height()-48,100,20));
@@ -127,6 +127,7 @@ final class V4MarkerManager extends V4ScaledScreen {
         V5MapChrome.surface(g,new com.wanstu.cartograph.v4.MapHudLayout.Rect(left,4,panelWidth,Math.max(1,ui.height()-9)),V5MapChrome.current());
         V5MapChrome.heading(g,font,title.getString(),left+12,9,panelWidth-24,V5MapChrome.current().ink());
         super.renderUi(g,mx,my,partial);
+        session.icons.flush(g);
         V5MapChrome.centeredText(g,font,Component.translatable("cartograph_v4.manager.page_total",page+1,pagination.pages()).getString(),ui.width()/2,ui.height()-42,V5MapChrome.color(MapUiPalette.Role.TEXT));
         String msg=session.markers.busy()?Component.translatable("cartograph_v4.manager.busy").getString():session.markers.error!=null?session.markers.error:purgeConfirmation!=null?Component.translatable("cartograph_v4.manager.purge_marker").getString():session.markers.snapshot!=null&&pagination.total()==0?Component.translatable(!query.isBlank()?"cartograph_v4.manager.marker_no_matches":trash?"cartograph_v4.manager.empty_trash":"cartograph_v4.manager.empty").getString():"";
         V5MapChrome.centeredText(g,font,font.plainSubstrByWidth(msg,Math.max(1,ui.width()-12)),ui.width()/2,ui.height()-19,V5MapChrome.color(session.markers.error!=null||purgeConfirmation!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
