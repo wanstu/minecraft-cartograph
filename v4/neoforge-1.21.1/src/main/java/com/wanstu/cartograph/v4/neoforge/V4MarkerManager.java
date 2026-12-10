@@ -6,6 +6,8 @@ import com.wanstu.cartograph.v4.MapUiPalette;
 import com.wanstu.cartograph.v4.MapManagerPage;
 import com.wanstu.cartograph.v4.MapManagerLayout;
 import com.wanstu.cartograph.v4.MapDisplaySettings;
+import com.wanstu.cartograph.v4.MarkerListQuery;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -18,6 +20,11 @@ final class V4MarkerManager extends V4ScaledScreen {
     final V4MapSession session;
     private boolean trash;
     private int page;
+    private String query="";
+    private MarkerListQuery.Sort sort=MarkerListQuery.Sort.STORED;
+    private EditBox search;
+    private boolean searchDirty;
+    private double sortX,sortZ;
     private MapManagerPage pagination=MapManagerPage.of(0,1,0);
     private final Map<Button,Component> details=new LinkedHashMap<>();
     private String filterId;
@@ -41,12 +48,21 @@ final class V4MarkerManager extends V4ScaledScreen {
             minecraft.setScreen(new V5CategoryPicker(this,session,filterId,true,null,value->{filterId=value;page=0;purgeConfirmation=null;}));
         },left,53,208,20));
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.categories.manage"),b->{if(!waiting&&!session.markers.busy())minecraft.setScreen(new V5MarkerCategoryManager(this,session));},left+212,53,78,20));
+        search=addRenderableWidget(new V5TextField(font,left,77,208,20,Component.translatable("cartograph_v4.manager.marker_search")));
+        search.setMaxLength(120);search.setValue(query);search.setHint(Component.translatable("cartograph_v4.manager.marker_search"));
+        search.setResponder(value->{query=value;page=0;purgeConfirmation=null;searchDirty=true;});
+        addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.marker_sort."+sort.name().toLowerCase(Locale.ROOT)),b->{
+            sort=MarkerListQuery.Sort.values()[(sort.ordinal()+1)%MarkerListQuery.Sort.values().length];
+            if(minecraft.player!=null){sortX=minecraft.player.getX();sortZ=minecraft.player.getZ();}
+            page=0;purgeConfirmation=null;rebuildWidgets();
+        },left+212,77,78,20));
         for(int i=pagination.from();i<pagination.to();i++){
             Marker m=list.get(i);int y=layout.rowY(i-pagination.from());
             var full=Component.literal("["+categoryLabel(m.categoryId()).getString()+"] "+m.name()+" ("+m.x()+", "+m.y()+", "+m.z()+")");
             var entry=addRenderableWidget(V4UiButton.at(Component.literal(m.name()),b->{
                 if(waiting||trash||session.markers.busy())return;
-                minecraft.setScreen(new V4MarkerEditor(parent,session,m,m.x(),m.y(),m.z(),false));
+                var editor=new V4MarkerEditor(parent,session,m,m.x(),m.y(),m.z(),false);
+                editor.returnTo(this);minecraft.setScreen(editor);
             },left,y,trash?126:190,20));
             details.put(entry,full);
             if(trash){
@@ -85,9 +101,16 @@ final class V4MarkerManager extends V4ScaledScreen {
         var s=session.markers.snapshot;
         if(s==null)return List.of();
         var list=trash?s.trash():s.active();
-        return filterId==null?list:list.stream().filter(m->m.categoryId().equals(filterId)).toList();
+        return MarkerListQuery.filter(list,filterId,query,sort,sortX,sortZ);
     }
-    @Override public void tick(){if(seen!=session.markers.completed){waiting=false;if(filterId!=null&&!categoryIds().contains(filterId))filterId=null;rebuildWidgets();}}
+    @Override public void tick(){
+        boolean changed=seen!=session.markers.completed;
+        if(changed){waiting=false;if(filterId!=null&&!categoryIds().contains(filterId))filterId=null;}
+        if(searchDirty){
+            int cursor=search.getCursorPosition();searchDirty=false;rebuildWidgets();
+            setFocused(search);search.setFocused(true);search.setCursorPosition(Math.min(cursor,query.length()));
+        }else if(changed)rebuildWidgets();
+    }
     @Override protected boolean scrollUi(double mx,double my,double h,double v){
         if(!waiting&&v!=0){
             int target=page+(v>0?-1:1);
@@ -105,7 +128,7 @@ final class V4MarkerManager extends V4ScaledScreen {
         V5MapChrome.heading(g,font,title.getString(),left+12,9,panelWidth-24,V5MapChrome.current().ink());
         super.renderUi(g,mx,my,partial);
         V5MapChrome.centeredText(g,font,Component.translatable("cartograph_v4.manager.page_total",page+1,pagination.pages()).getString(),ui.width()/2,ui.height()-42,V5MapChrome.color(MapUiPalette.Role.TEXT));
-        String msg=session.markers.busy()?Component.translatable("cartograph_v4.manager.busy").getString():session.markers.error!=null?session.markers.error:purgeConfirmation!=null?Component.translatable("cartograph_v4.manager.purge_marker").getString():session.markers.snapshot!=null&&pagination.total()==0?Component.translatable(trash?"cartograph_v4.manager.empty_trash":"cartograph_v4.manager.empty").getString():"";
+        String msg=session.markers.busy()?Component.translatable("cartograph_v4.manager.busy").getString():session.markers.error!=null?session.markers.error:purgeConfirmation!=null?Component.translatable("cartograph_v4.manager.purge_marker").getString():session.markers.snapshot!=null&&pagination.total()==0?Component.translatable(!query.isBlank()?"cartograph_v4.manager.marker_no_matches":trash?"cartograph_v4.manager.empty_trash":"cartograph_v4.manager.empty").getString():"";
         V5MapChrome.centeredText(g,font,font.plainSubstrByWidth(msg,Math.max(1,ui.width()-12)),ui.width()/2,ui.height()-19,V5MapChrome.color(session.markers.error!=null||purgeConfirmation!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
         for(var entry:details.entrySet())if(entry.getKey().isMouseOver(mx,my)){
             tooltip(g,entry.getValue(),mx,my);

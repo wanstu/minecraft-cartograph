@@ -5,7 +5,7 @@ public record MapManagerLayout(int top,int stride,int rows,int footer) {
     public enum Kind { MARKERS, REGIONS, CATEGORIES }
     public static final int MIN_WIDTH=320,MIN_HEIGHT=180,ROW_HEIGHT=20;
     public static MapManagerLayout of(Kind kind,int height){
-        int top=switch(kind){case MARKERS->76;case REGIONS->74;case CATEGORIES->97;};
+        int top=switch(kind){case MARKERS->100;case REGIONS->74;case CATEGORIES->97;};
         int stride=kind==Kind.CATEGORIES?22:24;
         int footer=height-switch(kind){case MARKERS->48;case REGIONS->46;case CATEGORIES->39;};
         int available=footer-top-4;

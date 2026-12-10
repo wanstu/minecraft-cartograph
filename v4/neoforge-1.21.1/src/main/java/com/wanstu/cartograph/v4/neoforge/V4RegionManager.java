@@ -40,7 +40,7 @@ final class V4RegionManager extends V4ScaledScreen{
         addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.region_sort."+sort.name().toLowerCase(Locale.ROOT)),b->{sort=RegionListQuery.Sort.values()[(sort.ordinal()+1)%RegionListQuery.Sort.values().length];page=0;purge=null;rebuildWidgets();},left+3*(bw+2),50,bw,20));
         for(int i=pagination.from();i<pagination.to();i++){
             var r=list.get(i);int y=layout.rowY(i-pagination.from());
-            var entry=addRenderableWidget(V4UiButton.at(Component.literal(r.name()),b->{if(!trash&&!state.busy())minecraft.setScreen(new V4RegionEditor(parent,state,r,r.minX(),r.minZ(),r.maxX(),r.maxZ()));},left,y,2*bw,20));
+            var entry=addRenderableWidget(V4UiButton.at(Component.literal(r.name()),b->{if(!trash&&!state.busy()){var editor=new V4RegionEditor(parent,state,r,r.minX(),r.minZ(),r.maxX(),r.maxZ());editor.returnTo(this);minecraft.setScreen(editor);}},left,y,2*bw,20));
             details.put(entry,Component.translatable("cartograph_v4.manager.region_details",r.name(),r.area(),r.polygon()==null?4:r.polygon().points().size(),r.minX(),r.minZ(),r.maxX(),r.maxZ()).append(r.description().isBlank()?Component.empty():Component.literal("\n"+r.description())));
             if(trash){
                 addRenderableWidget(V4UiButton.at(Component.translatable("cartograph_v4.manager.restore"),b->{purge=null;if(state.change(new NamedRegionStore.Change(Action.RESTORE,r.id(),null)))waiting=true;},left+2*(bw+2),y,bw,20));

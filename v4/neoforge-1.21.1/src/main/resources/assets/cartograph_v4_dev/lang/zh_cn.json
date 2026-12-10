@@ -401,4 +401,10 @@
   "cartograph_v4.book.index_locked": "第 %s 页尚未解锁，请扩充地图册",
   "cartograph_v4.book.invalid_held": "地图册已更换或不可用，请重新打开",
   "cartograph_v4.book.index_open": "点击页码打开地图册索引 (I)"
+,
+  "cartograph_v4.manager.marker_search": "搜索标点名称、描述或坐标",
+  "cartograph_v4.manager.marker_no_matches": "没有匹配的标点",
+  "cartograph_v4.manager.marker_sort.stored": "原始顺序",
+  "cartograph_v4.manager.marker_sort.name": "名称排序",
+  "cartograph_v4.manager.marker_sort.distance": "距玩家排序"
 }

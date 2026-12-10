@@ -621,6 +621,7 @@ final class V4MapScreen extends Screen {
         try{
             var p=regionDraft.finish();
             var editor=new V4RegionEditor(this,session.regions,redrawOriginal,p.minX(),p.minZ(),p.maxX()-1,p.maxZ()-1,p,redrawName,redrawDescription,redrawColor);
+            if(redrawReturn!=null)editor.returnTo(redrawReturn.returnScreen());
             clearRegionDraft();minecraft.setScreen(editor);
         }catch(IllegalArgumentException ex){regionDraftError=tr("polygon_invalid");}
     }

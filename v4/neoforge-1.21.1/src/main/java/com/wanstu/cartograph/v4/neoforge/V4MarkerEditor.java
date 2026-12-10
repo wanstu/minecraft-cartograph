@@ -72,7 +72,7 @@ final class V4MarkerEditor extends V4AnnotationPanel {
     }
     @Override public void tick(){
         if(waiting&&session.markers.completed!=receipt){
-            waiting=false;if(session.markers.success){minecraft.setScreen(parent);return;}
+            waiting=false;if(session.markers.success){minecraft.setScreen(returnScreen());return;}
             error=session.markers.error;
         }
     }

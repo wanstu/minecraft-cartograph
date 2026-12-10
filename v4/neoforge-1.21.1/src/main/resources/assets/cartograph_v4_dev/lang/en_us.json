@@ -401,4 +401,10 @@
   "cartograph_v4.book.index_locked": "Page %s locked; expand the atlas to unlock",
   "cartograph_v4.book.invalid_held": "Atlas changed or unavailable; reopen the atlas",
   "cartograph_v4.book.index_open": "Click page number to open the index (I)"
+,
+  "cartograph_v4.manager.marker_search": "Search names, descriptions or coordinates",
+  "cartograph_v4.manager.marker_no_matches": "No matching markers",
+  "cartograph_v4.manager.marker_sort.stored": "Stored order",
+  "cartograph_v4.manager.marker_sort.name": "By name",
+  "cartograph_v4.manager.marker_sort.distance": "By distance"
 }

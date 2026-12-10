@@ -66,7 +66,7 @@ final class V4RegionEditor extends V4AnnotationPanel{
         catch(IllegalArgumentException e){error=label("invalid_region").getString();}
     }
     private void submit(NamedRegionStore.Change c){if(waiting)return;receipt=state.completed;if(state.change(c)){waiting=true;error=null;}else error=label("unavailable").getString();}
-    @Override public void tick(){if(waiting&&receipt!=state.completed){waiting=false;if(state.success){minecraft.setScreen(parent);return;}error=state.error;}}
+    @Override public void tick(){if(waiting&&receipt!=state.completed){waiting=false;if(state.success){minecraft.setScreen(returnScreen());return;}error=state.error;}}
     @Override boolean waiting(){return waiting;}
     @Override boolean hasError(){return error!=null;}
     @Override String status(){return waiting?label("saving").getString():error!=null?error:label(polygon==null?"inclusive":"polygon_hint").getString();}

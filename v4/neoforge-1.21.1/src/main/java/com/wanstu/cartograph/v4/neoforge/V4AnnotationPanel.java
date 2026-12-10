@@ -11,6 +11,9 @@ import java.util.*;
 /** Modal editor with a draggable header and whole-row scrolling. Widgets are never recreated during a drag. */
 abstract class V4AnnotationPanel extends V4ScaledScreen {
     final Screen parent;
+    private Screen returnScreen;
+    final void returnTo(Screen screen){returnScreen=java.util.Objects.requireNonNull(screen);}
+    final Screen returnScreen(){return returnScreen==null?parent:returnScreen;}
     private record Item(AbstractWidget widget,int row,int col,int cols,String label){}
     private final List<Item> items=new ArrayList<>();
     private final int rowCount;
@@ -63,7 +66,7 @@ abstract class V4AnnotationPanel extends V4ScaledScreen {
         }
     }
     @Override public boolean isPauseScreen(){return false;}
-    @Override public void onClose(){if(!waiting())minecraft.setScreen(parent);}
+    @Override public void onClose(){if(!waiting())minecraft.setScreen(returnScreen());}
     @Override protected boolean clickUi(double mx,double my,int button){
         if(waiting())return true;
         if(button==0&&layout.bounds().contains(mx,my)&&my<layout.bounds().y()+layout.header()){
