@@ -1,0 +1,32 @@
+# Cartograph V5 RC2 — 优化候选交付
+
+状态：已完成隔离客户端运行和专项回归；正式整合包仍使用 V4.6 RC2，尚未公开发布或替换。此候选保持 RC2 版本标识，不冒充正式 0.5.0。
+
+- Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21。
+- V5 地图界面、标点、区域、地图册、传送、缩放联动模型精度与独立分辨率预设。
+- 大范围视口优先扫描地图中心及邻近区域；不限制全地图覆盖、不主动生成区块、不使用世界种子。
+- 固定生产 JAR：`Cartograph-V5-0.5.0-rc2-coverage-priority.jar`（1024433 bytes）。
+- SHA-256：`B1E1FB682D78CEEAF66E5794CE46E1B3E8F145144E4BC4D62E6AE7580BF2EF92`。
+- 生产代码基线：`27f9dcb`。相对原 RC2 只有 ArchiveFocus$Cursor.class 不同；后续提交为测试与文档。
+- EADM 归档：`D:\games\hmcl\cartograph-v5-rc2-supplemental-20261207\coverage-broad-20261210-new\`。
+
+## 验收状态
+
+原 RC2 的 129 项核心回归与 12 项原生多场景测试保持为历史证据；优化候选直接使用生产 JAR 通过 11 项相关回归，两个隔离客户端运行正常保存退出。距玩家约 10 km 的七个缺失区块在退出后全部完整持久化。固定真实存档副本在独立测试映射器下达到 7591/7591 完整覆盖，未改变源文件。真实区域候选排序前移且候选集合一致。原生相对加载速度和全量覆盖仍未取得最终对照结果，不将候选排序当作耗时提升。
+
+## 整合包安装与回退
+
+当前正式实例的 V4.6 RC2 哈希已核实为 `325C79BF89A1763E255973C740352B47E286329B3D520B97EF24962BE43421C5`。脚本 `scripts/install-v5-rc2-priority.ps1` 支持 Plan、Install、Verify、Rollback；默认 Plan 只检查，不写入。
+
+```powershell
+pwsh -File scripts/install-v5-rc2-priority.ps1 -Action Plan
+# 仅在完成发布决策、确认游戏关闭并已保留独立存档备份后执行：
+pwsh -File scripts/install-v5-rc2-priority.ps1 -Action Install -CandidatePath '<已核验候选JAR>' -GameStopped
+pwsh -File scripts/install-v5-rc2-priority.ps1 -Action Verify
+# 如需回滚，正常退出游戏后：
+pwsh -File scripts/install-v5-rc2-priority.ps1 -Action Rollback -GameStopped
+```
+
+脚本只替换 Cartograph JAR，保留 V4.6 RC2 的 .disabled 文件；不访问存档。JAR 回退不等于回退游戏或地图数据。两次隔离 mods 目录安装/回滚与重装、错误哈希及进程保护测试已通过（隔离测试中模拟进程状态）；正式实例仅运行 Plan，未执行 Install。
+
+详见 [V5 工程记录](../CARTOGRAPH_UI_V5_IMPLEMENTATION.md)。
