@@ -106,6 +106,6 @@ final class V5MarkerCategoryManager extends V4ScaledScreen {
         }
         V5MapChrome.text(g,font,title.getString(),left+8,12,panel-16,V5MapChrome.current().ink());
         String status=waiting?Component.translatable("cartograph_v4.manager.busy").getString():error!=null?error:deleteConfirmation!=null?Component.translatable("cartograph_v4.categories.delete_confirm").getString():Component.translatable("cartograph_v4.manager.page_total",page+1,pagination.pages()).getString();
-        g.drawCenteredString(font,font.plainSubstrByWidth(status,panel-16),ui.width()/2,ui.height()-39,V5MapChrome.color(error!=null||deleteConfirmation!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
+        V5MapChrome.centeredText(g,font,font.plainSubstrByWidth(status,panel-16),ui.width()/2,ui.height()-39,V5MapChrome.color(error!=null||deleteConfirmation!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
     }
 }

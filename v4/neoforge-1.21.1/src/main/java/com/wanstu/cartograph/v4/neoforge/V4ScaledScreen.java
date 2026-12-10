@@ -28,6 +28,29 @@ abstract class V4ScaledScreen extends Screen {
     // Screen.render also renders its vanilla background (including blur). Our backdrop
     // has already been drawn; a second background would obscure custom editor labels.
     protected void renderUi(GuiGraphics g,int mx,int my,float partial){for(var widget:renderables)widget.render(g,mx,my,partial);}
+    /** Vanilla tooltip positioning uses unscaled window coordinates; keep the
+     * bounds and glyphs here in our logical UI space instead. */
+    protected final void tooltip(GuiGraphics g,Component content,int mx,int my){
+        int width=com.wanstu.cartograph.v4.MapTooltipLayout.textWidth(ui.width());
+        int limit=com.wanstu.cartograph.v4.MapTooltipLayout.maxLines(ui.height());
+        if(width<8||limit<1)return;
+        var wrapped=font.split(content,width);
+        var lines=new java.util.ArrayList<net.minecraft.util.FormattedCharSequence>();
+        lines.addAll(wrapped.subList(0,Math.min(limit,wrapped.size())));
+        if(wrapped.size()>limit)lines.set(lines.size()-1,Component.literal("…").getVisualOrderText());
+        if(lines.isEmpty())return;
+        int textWidth=0;for(var line:lines)textWidth=Math.max(textWidth,font.width(line));
+        var r=com.wanstu.cartograph.v4.MapTooltipLayout.place(ui.width(),ui.height(),mx,my,textWidth,lines.size());
+        var c=V5MapChrome.current();
+        g.flush();g.pose().pushPose();
+        try{
+            g.pose().translate(0,0,100);
+            V5MapChrome.surface(g,r,c);
+            int y=r.y()+5;
+            for(var line:lines){g.drawString(font,line,r.x()+5,y,c.ink(),false);y+=11;}
+            g.flush();
+        }finally{g.pose().popPose();}
+    }
     @Override public final void render(GuiGraphics g,int mx,int my,float partial){
         backdrop(g,partial);g.flush();g.pose().pushPose();
         try{

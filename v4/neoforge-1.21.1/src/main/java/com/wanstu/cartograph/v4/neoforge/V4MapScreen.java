@@ -543,7 +543,7 @@ final class V4MapScreen extends Screen {
         double scale=session.display.mapLabelScale(minecraft.getWindow().getGuiScale());
         for(var label:pendingLabels){
             String name=font.plainSubstrByWidth(label.text(),120);
-            int halfW=(int)Math.ceil(font.width(name)*scale/2)+3,halfH=(int)Math.ceil(font.lineHeight*scale/2)+2;
+            int halfW=(int)Math.ceil(font.width(name)*scale/2)+3,halfH=(int)Math.ceil(font.lineHeight*scale/2)+1;
             if(name.isEmpty())continue;
             var placed=placeLabel(label,name,halfW,halfH);
             if(placed!=null)visibleLabels.add(placed);
@@ -557,16 +557,20 @@ final class V4MapScreen extends Screen {
                     drawAnnotationTether(g,label.anchorX(),label.anchorY(),label.x(),v.centerY,MapAnnotationMotion.alpha(label.color(),MapAnnotationMotion.lift(annotationLift,170)));
                 var text=Component.literal(v.name);
                 boolean hidden=(label.color()>>>24)<200;
-                int background=hand?(hidden?0x80f4ead1:0xd9f4ead1):(hidden?0x8015202b:0xd915202b);
+                int background=hand?(hidden?0x70f4ead1:0xb8f4ead1):(hidden?0x7015202b:0xc415202b);
                 int ink=hand?0xff30271d:0xfff7fbff;
                 if(hidden)ink=(ink&0xffffff)|0xb0000000;
                 // One text pass on a compact contrast surface; no displaced glyph copies.
-                g.fill(label.x()-v.halfW,v.centerY-v.halfH,label.x()+v.halfW+1,v.centerY+v.halfH+1,background);
+                int left=label.x()-v.halfW,top=v.centerY-v.halfH,right=label.x()+v.halfW+1,bottom=v.centerY+v.halfH+1;
+                // Soft corners without overlapping translucent fill primitives.
+                g.fill(left+1,top,right-1,bottom,background);
+                g.fill(left,top+1,left+1,bottom-1,background);
+                g.fill(right-1,top+1,right,bottom-1,background);
                 g.pose().pushPose();
                 try{
                     double physical=minecraft.getWindow().getGuiScale();
                     double tx=Math.round(label.x()*physical)/physical;
-                    double ty=Math.round((label.y()+2)*physical)/physical;
+                    double ty=Math.round((label.y()+1)*physical)/physical;
                     g.pose().translate(tx,ty,0);g.pose().scale((float)scale,(float)scale,1);
                     g.drawString(font,text,-font.width(text)/2,0,ink,false);
                 }finally{g.pose().popPose();}

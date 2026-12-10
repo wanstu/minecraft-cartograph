@@ -63,7 +63,7 @@ final class V5BookIndexScreen extends V4ScaledScreen {
         if(hovered!=null){
             int i=hovered.page();var off=MapBookPageLayout.offset(i);
             var details=hovered.unlocked()?tr("index_detail",i+1,off.x(),off.z(),Long.bitCount(ink.pageMask(i)),Long.bitCount(MapBookData.colorMask(book,i))):tr("index_locked",i+1);
-            g.renderTooltip(font,details,mx,my);
+            tooltip(g,details,mx,my);
         }
     }
 }

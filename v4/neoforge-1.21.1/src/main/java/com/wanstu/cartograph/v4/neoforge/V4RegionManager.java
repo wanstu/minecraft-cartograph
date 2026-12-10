@@ -72,12 +72,11 @@ final class V4RegionManager extends V4ScaledScreen{
         int panelWidth=Math.max(1,Math.min(316,ui.width()-8)),left=(ui.width()-panelWidth)/2;
         V5MapChrome.surface(g,new com.wanstu.cartograph.v4.MapHudLayout.Rect(left,4,panelWidth,Math.max(1,ui.height()-9)),V5MapChrome.current());
         super.renderUi(g,mx,my,partial);
-        g.drawCenteredString(font,Component.translatable("cartograph_v4.manager.page_total",page+1,pagination.pages()).getString(),ui.width()/2,ui.height()-40,V5MapChrome.color(MapUiPalette.Role.TEXT));
+        V5MapChrome.centeredText(g,font,Component.translatable("cartograph_v4.manager.page_total",page+1,pagination.pages()).getString(),ui.width()/2,ui.height()-40,V5MapChrome.color(MapUiPalette.Role.TEXT));
         String msg=state.busy()?Component.translatable("cartograph_v4.manager.busy").getString():state.error!=null?state.error:purge!=null?Component.translatable("cartograph_v4.manager.purge_region").getString():state.snapshot!=null&&pagination.total()==0?Component.translatable(!query.isBlank()?"cartograph_v4.manager.region_no_matches":trash?"cartograph_v4.manager.empty_trash":"cartograph_v4.manager.empty").getString():Component.translatable("cartograph_v4.manager.region_hint").getString();
-        g.drawCenteredString(font,font.plainSubstrByWidth(msg,Math.max(1,ui.width()-10)),ui.width()/2,ui.height()-18,V5MapChrome.color(state.error!=null||purge!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
+        V5MapChrome.centeredText(g,font,font.plainSubstrByWidth(msg,Math.max(1,ui.width()-10)),ui.width()/2,ui.height()-18,V5MapChrome.color(state.error!=null||purge!=null?MapUiPalette.Role.ERROR:MapUiPalette.Role.MUTED));
         for(var entry:details.entrySet())if(entry.getKey().isMouseOver(mx,my)){
-            var lines=font.split(entry.getValue(),Math.max(24,Math.min(220,ui.width()-24)));
-            g.renderTooltip(font,lines,mx,my);
+            tooltip(g,entry.getValue(),mx,my);
             break;
         }
     }
