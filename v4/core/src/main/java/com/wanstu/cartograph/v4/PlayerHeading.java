@@ -5,7 +5,7 @@ package com.wanstu.cartograph.v4;
  * The glyph remains rigid, regardless of tilt or map zoom.
  */
 public final class PlayerHeading {
-    public static final int SIZE=20,RESERVE=12;
+    public static final int SIZE=24,RESERVE=15;
     // At global overview scales keep the actual location transparent so a
     // small explored area is not hidden under the normal solid arrow.
     public static final int OVERVIEW_RADIUS=8,OVERVIEW_ARROW_SIZE=12,OVERVIEW_ARROW_RESERVE=8,OVERVIEW_ARROW_OFFSET=24;

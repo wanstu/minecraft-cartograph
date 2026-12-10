@@ -41,15 +41,15 @@ final class V5MarkerIconPicker extends V4ScaledScreen {
             group=group==null?Group.values()[0]:group.ordinal()+1<Group.values().length?Group.values()[group.ordinal()+1]:null;
             b.setMessage(groupLabel());page=0;refresh();
         },x,51,inner,20));
-        columns=Math.max(1,Math.min(6,inner/45));cellWidth=inner/columns;
-        top=91;int rows=Math.max(1,Math.min(6,(ui.height()-top-44)/34));
+        columns=Math.max(1,Math.min(6,inner/48));cellWidth=inner/columns;
+        top=91;int rows=Math.max(1,Math.min(6,(ui.height()-top-44)/40));
         cells.clear();
         for(int i=0;i<columns*rows;i++){
             final int slot=i;
             cells.add(addRenderableWidget(V4UiButton.at(Component.empty(),b->{
                 int index=page*cells.size()+slot;
                 if(index<matches.size()){selected=matches.get(index);refresh();}
-            },x+(i%columns)*cellWidth,top+(i/columns)*34,Math.max(1,cellWidth-2),32)));
+            },x+(i%columns)*cellWidth,top+(i/columns)*40,Math.max(1,cellWidth-2),38)));
         }
         int footer=ui.height()-42,half=Math.max(1,(inner-4)/2);
         previous=addRenderableWidget(V4UiButton.at(Component.literal("‹"),b->{page--;refresh();},x,footer,34,18));
@@ -72,16 +72,16 @@ final class V5MarkerIconPicker extends V4ScaledScreen {
         V5MapChrome.surface(g,new MapHudLayout.Rect(left,4,panelWidth,ui.height()-8),c);
         V5MapChrome.text(g,font,title.getString(),left+8,12,panelWidth-16,c.ink());
         super.renderUi(g,mx,my,partial);
-        session.icons.draw(MapIcons.marker(selected),left+17,82,17,0xff000000|color);
+        session.icons.draw(MapIcons.marker(selected),left+17,82,20,0xff000000|color);
         V5MapChrome.text(g,font,tr("preview",markerName.isBlank()?iconName(selected):markerName+" · "+iconName(selected)).getString(),left+30,78,panelWidth-38,c.ink());
         for(int i=0;i<cells.size();i++){
             var b=cells.get(i);if(!b.visible)continue;
             Icon icon=matches.get(page*cells.size()+i);
             if(icon==selected)V5MapChrome.button(g,new MapHudLayout.Rect(b.getX(),b.getY(),b.getWidth(),b.getHeight()),true,true);
             int cx=b.getX()+b.getWidth()/2;
-            session.icons.draw(MapIcons.marker(icon),cx,b.getY()+11,16,icon==selected?0xff000000|color:c.ink());
+            session.icons.draw(MapIcons.marker(icon),cx,b.getY()+14,24,icon==selected?0xff000000|color:c.ink());
             String label=font.plainSubstrByWidth(iconName(icon),Math.max(1,b.getWidth()-4));
-            g.drawString(font,label,cx-font.width(label)/2,b.getY()+22,c.ink(),false);
+            g.drawString(font,label,cx-font.width(label)/2,b.getY()+28,c.ink(),false);
         }
         if(matches.isEmpty())V5MapChrome.text(g,font,tr("empty").getString(),left+8,top+6,panelWidth-16,c.muted());
         String pages=(page+1)+" / "+Math.max(1,(matches.size()+cells.size()-1)/cells.size())+" · "+matches.size();

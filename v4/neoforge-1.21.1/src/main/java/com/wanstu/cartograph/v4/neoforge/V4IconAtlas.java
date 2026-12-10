@@ -15,31 +15,38 @@ import java.util.*;
 /** White-alpha padded atlas, one upload per session and one quad per symbol. */
 final class V4IconAtlas implements AutoCloseable {
     private ResourceLocation id;
-    private static final int EDGE=MapIcons.SIZE,STRIDE=EDGE+4,W=MapIcons.COLUMNS*STRIDE,BANK=MapIcons.rows()*STRIDE,H=BANK*4;
+    private static final int[] TIERS={16,32,64};
+    private static final int W=MapIcons.COLUMNS*68,H=MapIcons.rows()*(20+36+68)*4;
+    private static int tierY(int edge){return edge==16?0:edge==32?MapIcons.rows()*20*4:MapIcons.rows()*56*4;}
+    private static int tier(double physicalSize){return physicalSize<=20?16:physicalSize<=40?32:64;}
     private record Draw(MapIcons.Icon icon,double cx,double cy,int size,int argb,double cos,double sin,int bank){}
     private final List<Draw> pending=new ArrayList<>(256);
     private void ensure(){
         if(id!=null)return;
         boolean timing=Boolean.getBoolean("cartograph.v4.frameTiming");
         long started=timing?System.nanoTime():0;
-        byte[] masks=loadMasks();
         var image=new NativeImage(W,H,true);
-        for(var icon:MapIcons.Icon.values()){
-            int offset=icon.ordinal()*EDGE*EDGE,ox=icon.ordinal()%MapIcons.COLUMNS*STRIDE+2,oy=icon.ordinal()/MapIcons.COLUMNS*STRIDE+2;
-            byte[] hand=MapIcons.raster(icon,true);
-            for(int y=0;y<EDGE;y++)for(int x=0;x<EDGE;x++){
-                int at=y*EDGE+x;
-                image.setPixelRGBA(ox+x,oy+y,((masks[offset+at]&255)<<24)|0xffffff);
-                image.setPixelRGBA(ox+x,oy+BANK+y,((hand[at]&255)<<24)|0xffffff);
+        byte[] masks=loadMasks();
+        int offset=0;
+        for(int edge:TIERS){
+            int stride=edge+4,bankHeight=MapIcons.rows()*stride;
+            for(var icon:MapIcons.Icon.values()){
+                int ox=icon.ordinal()%MapIcons.COLUMNS*stride+2,oy=tierY(edge)+icon.ordinal()/MapIcons.COLUMNS*stride+2;
                 for(int bank=0;bank<2;bank++){
-                    int halo=0;
-                    for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
-                        int xx=x+dx,yy=y+dy;
-                        if(xx<0||xx>=EDGE||yy<0||yy>=EDGE)continue;
-                        int sample=bank==0?masks[offset+yy*EDGE+xx]&255:hand[yy*EDGE+xx]&255;
-                        halo=Math.max(halo,sample);
+                    byte[] mask=Arrays.copyOfRange(masks,offset,offset+edge*edge);offset+=edge*edge;
+                    int radius=Math.max(1,edge/32);
+                    for(int y=0;y<edge;y++)for(int x=0;x<edge;x++){
+                        int at=y*edge+x;
+                        image.setPixelRGBA(ox+x,oy+bank*bankHeight+y,((mask[at]&255)<<24)|0xffffff);
+                        int halo=0;
+                        for(int dy=-radius;dy<=radius;dy++)for(int dx=-radius;dx<=radius;dx++){
+                            if(dx*dx+dy*dy>radius*radius)continue;
+                            int xx=x+dx,yy=y+dy;
+                            if(xx<0||xx>=edge||yy<0||yy>=edge)continue;
+                            halo=Math.max(halo,mask[yy*edge+xx]&255);
+                        }
+                        image.setPixelRGBA(ox+x,oy+(bank+2)*bankHeight+y,(halo<<24)|0xffffff);
                     }
-                    image.setPixelRGBA(ox+x,oy+(bank+2)*BANK+y,(halo<<24)|0xffffff);
                 }
             }
         }
@@ -50,18 +57,19 @@ final class V4IconAtlas implements AutoCloseable {
             "V4 icon atlas init (ns): raster={} texture={}",rasterized-started,System.nanoTime()-rasterized);
     }
     private static byte[] loadMasks(){
-        int length=MapIcons.Icon.values().length*EDGE*EDGE;
-        // Private bundled resource, independent of the user's resource packs.
-        try(var in=V4IconAtlas.class.getResourceAsStream("/cartograph-v4/icon-masks.cv4")){
+        int length=MapIcons.Icon.values().length*2*(16*16+32*32+64*64);
+        try(var in=V4IconAtlas.class.getResourceAsStream("/cartograph-v4/icon-masks-hd.cv4")){
             if(in!=null){
                 byte[] bytes=in.readNBytes(length+1);
                 if(bytes.length==length)return bytes;
             }
         }catch(java.io.IOException ignored){}
-        org.slf4j.LoggerFactory.getLogger("cartograph.v4.frames").warn("V4 bundled icon masks unavailable; using vector fallback");
-        byte[] result=new byte[length];
-        for(var icon:MapIcons.Icon.values())
-            System.arraycopy(MapIcons.raster(icon),0,result,icon.ordinal()*EDGE*EDGE,EDGE*EDGE);
+        org.slf4j.LoggerFactory.getLogger("cartograph.v4.frames").warn("HD icon masks unavailable; using canonical vector fallback");
+        byte[] result=new byte[length];int offset=0;
+        for(int edge:TIERS)for(var icon:MapIcons.Icon.values())for(boolean hand:new boolean[]{false,true}){
+            byte[] mask=MapIcons.raster(icon,hand,edge);
+            System.arraycopy(mask,0,result,offset,mask.length);offset+=mask.length;
+        }
         return result;
     }
     void draw(MapIcons.Icon icon,int cx,int cy,int size,int argb){
@@ -94,9 +102,12 @@ final class V4IconAtlas implements AutoCloseable {
         try{
             var b=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
             var pose=g.pose().last().pose();
+            double guiScale=Minecraft.getInstance().getWindow().getGuiScale();
+            double poseScale=Math.hypot(pose.m00(),pose.m01());
             for(var d:pending){
-                int ox=d.icon.ordinal()%MapIcons.COLUMNS*STRIDE+2,oy=d.icon.ordinal()/MapIcons.COLUMNS*STRIDE+2+d.bank*BANK;
-                float u=ox/(float)W,v=oy/(float)H,u1=(ox+EDGE)/(float)W,v1=(oy+EDGE)/(float)H;
+                int edge=tier(d.size*guiScale*poseScale),stride=edge+4,bankHeight=MapIcons.rows()*stride;
+                int ox=d.icon.ordinal()%MapIcons.COLUMNS*stride+2,oy=tierY(edge)+d.icon.ordinal()/MapIcons.COLUMNS*stride+2+d.bank*bankHeight;
+                float u=ox/(float)W,v=oy/(float)H,u1=(ox+edge)/(float)W,v1=(oy+edge)/(float)H;
                 double half=d.size*.5;
                 vertex(b,pose,d,-half,half,u,v1);
                 vertex(b,pose,d,half,half,u1,v1);

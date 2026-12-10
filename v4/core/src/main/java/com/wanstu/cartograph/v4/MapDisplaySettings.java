@@ -34,9 +34,16 @@ public final class MapDisplaySettings {
     }
     public int markerSize(double pixelsPerBlock){
         double relative=followZoom?Math.max(.5,Math.min(2,Math.sqrt(pixelsPerBlock))):1;
-        return Math.max(7,Math.min(56,(int)Math.round(14*markers*relative)));
+        return Math.max(7,Math.min(56,(int)Math.round(20*markers*relative)));
     }
-    public int markerRadius(double pixelsPerBlock){return (markerSize(pixelsPerBlock)+1)/2+1;}
+    public int markerRadius(double pixelsPerBlock){return symbolRadius(markerSize(pixelsPerBlock));}
+    public int structureSize(double pixelsPerBlock){return Math.max(7,(int)Math.round(markerSize(pixelsPerBlock)*.8));}
+    public static int symbolRadius(int size){return (size+1)/2+1;}
+    /** Map labels use integral physical glyph scaling rather than fractional enlargement. */
+    public double mapLabelScale(double guiScale){
+        if(!Double.isFinite(guiScale)||guiScale<1)throw new IllegalArgumentException("GUI scale");
+        return Math.max(1,Math.round(labels*1.25*guiScale))/guiScale;
+    }
     public record Ui(double scale,int width,int height){
         public static Ui of(MapDisplaySettings settings,int width,int height){
             double scale=settings.effectiveUi(width,height);

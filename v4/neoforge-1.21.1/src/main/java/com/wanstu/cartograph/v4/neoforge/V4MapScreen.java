@@ -428,14 +428,14 @@ final class V4MapScreen extends Screen {
         }
         long hudTextDone=frameTiming==null?0:System.nanoTime();
         for(var c:layout.controls()){
-            var r=c.bounds();int icon=Math.max(6,Math.min(14,r.h()-5));
+            var r=c.bounds();int icon=Math.max(6,Math.min(18,r.h()-5));
             String label=c.action()==Action.VIEW?(int)camera.yawDegrees()+"° / "+(int)camera.elevationDegrees()+"°":tr(c.action()==Action.CLOSE?"exit_map":c.action()==Action.CENTER?"locate":c.action().name().toLowerCase(Locale.ROOT));
             boolean iconOnly=c.action()==Action.CLOSE||c.action()==Action.CENTER;
             if(!iconOnly&&r.w()>=34)V5MapChrome.text(g,font,label,r.x()+22,r.y()+(r.h()-8)/2,r.w()-25,chrome.ink());
             session.icons.draw(c.action()==Action.VIEW?MapIcons.Icon.NORTH:MapIcons.toolbar(c.action()),r.x()+(iconOnly?r.w()/2:Math.min(12,r.w()/2)),r.y()+r.h()/2,icon,chrome.accent());
         }
         long hudControlsDone=frameTiming==null?0:System.nanoTime();
-        if(brand.w()>=35&&brand.h()>=20)session.icons.draw(MapIcons.Icon.LAYERS,brand.x()+13,brand.y()+brand.h()/2,16,chrome.accent());
+        if(brand.w()>=35&&brand.h()>=20)session.icons.draw(MapIcons.Icon.LAYERS,brand.x()+13,brand.y()+brand.h()/2,20,chrome.accent());
         session.icons.flush(g);
         if(!contextMenu.isOpen()&&!panelAt(mx,my,ui())){
             Action hovered=layout.actionAt(mx,my);
@@ -469,7 +469,7 @@ final class V4MapScreen extends Screen {
             var state=session.symbolAnchorState(camera,m.x()+.5,m.y()+1,m.z()+.5);
             boolean hidden=state==MapSymbolVisibility.State.OCCLUDED;
             drawAnnotationIcon(g,MapIcons.marker(m.icon()),x,y,anchorY,size,radius,m.color(),hidden);
-            if(drawnMarkers.size()<=48)pendingLabels.add(new TextLabel(m.name(),x,y+radius+2,MapAnnotationStyle.labelInk(session.style,m.color(),false,hidden),0,x,anchorY,true));
+            if(drawnMarkers.size()<=48)pendingLabels.add(new TextLabel(m.name(),x,y+radius+4,MapAnnotationStyle.labelInk(session.style,m.color(),false,hidden),0,x,anchorY,true));
         }
     }
     private void drawStructures(GuiGraphics g){
@@ -480,7 +480,7 @@ final class V4MapScreen extends Screen {
         var bounds=StructureView.bounds(projection.bounds(width,height,minY,maxY));
         var result=session.structureView.tick(bounds,session.io.structureRevision(session.dimension),session.layers.categoryMask());
         structureStatus=result.limited()?tr("structures_limited"):session.structureView.error()!=null?tr("structures_error"):session.structureView.busy()?tr("structures_loading"):tr("structures_count",result.starts().size());
-        int displayed=0,size=session.display.markerSize(camera.pixelsPerBlock()),radius=session.display.markerRadius(camera.pixelsPerBlock());
+        int displayed=0,size=session.display.structureSize(camera.pixelsPerBlock()),radius=MapDisplaySettings.symbolRadius(size);
         for(var start:result.starts()){
             double yAnchor=camera.y();
             boolean approximate=!start.exactCenter();
@@ -503,7 +503,7 @@ final class V4MapScreen extends Screen {
             if(displayed<=32){
                 String name=Component.translatableWithFallback(description.translationKey(),description.fallback()).getString();
                 // Approximate structure centers remain tracked in source metadata, not in place names.
-                pendingLabels.add(new TextLabel(name,x,y+radius+2,MapAnnotationStyle.labelInk(session.style,0x9cdaef,false,hidden),1,x,anchorY,true));
+                pendingLabels.add(new TextLabel(name,x,y+radius+4,MapAnnotationStyle.labelInk(session.style,0x9cdaef,false,hidden),1,x,anchorY,true));
             }
         }
     }
@@ -540,10 +540,10 @@ final class V4MapScreen extends Screen {
     private void drawMapLabels(GuiGraphics g){
         visibleLabels.clear();
         pendingLabels.sort(Comparator.comparingInt(TextLabel::priority));
-        double scale=session.display.labels();
+        double scale=session.display.mapLabelScale(minecraft.getWindow().getGuiScale());
         for(var label:pendingLabels){
             String name=font.plainSubstrByWidth(label.text(),120);
-            int halfW=(int)Math.ceil(font.width(name)*scale/2)+2,halfH=(int)Math.ceil(font.lineHeight*scale/2)+1;
+            int halfW=(int)Math.ceil(font.width(name)*scale/2)+3,halfH=(int)Math.ceil(font.lineHeight*scale/2)+2;
             if(name.isEmpty())continue;
             var placed=placeLabel(label,name,halfW,halfH);
             if(placed!=null)visibleLabels.add(placed);
@@ -555,16 +555,20 @@ final class V4MapScreen extends Screen {
                 var label=v.label;
                 if(label.priority()==2&&label.spatial()&&annotationLift>0)
                     drawAnnotationTether(g,label.anchorX(),label.anchorY(),label.x(),v.centerY,MapAnnotationMotion.alpha(label.color(),MapAnnotationMotion.lift(annotationLift,170)));
-                var text=hand?Component.literal(v.name).withStyle(net.minecraft.ChatFormatting.ITALIC):Component.literal(v.name);
-                int halo=MapAnnotationStyle.halo(session.style,(label.color()>>>24)<200);
+                var text=Component.literal(v.name);
+                boolean hidden=(label.color()>>>24)<200;
+                int background=hand?(hidden?0x80f4ead1:0xd9f4ead1):(hidden?0x8015202b:0xd915202b);
+                int ink=hand?0xff30271d:0xfff7fbff;
+                if(hidden)ink=(ink&0xffffff)|0xb0000000;
+                // One text pass on a compact contrast surface; no displaced glyph copies.
+                g.fill(label.x()-v.halfW,v.centerY-v.halfH,label.x()+v.halfW+1,v.centerY+v.halfH+1,background);
                 g.pose().pushPose();
                 try{
-                    g.pose().translate(label.x(),label.y()+1,0);g.pose().scale((float)scale,(float)scale,1);
-                    int x=-font.width(text)/2;
-                    // Thin contour, not a box or a displaced shadow.
-                    for(int[] d:new int[][]{{-1,0},{1,0},{0,-1},{0,1}})
-                        g.drawString(font,text,x+d[0],d[1],halo,false);
-                    g.drawString(font,text,x,0,label.color(),false);
+                    double physical=minecraft.getWindow().getGuiScale();
+                    double tx=Math.round(label.x()*physical)/physical;
+                    double ty=Math.round((label.y()+2)*physical)/physical;
+                    g.pose().translate(tx,ty,0);g.pose().scale((float)scale,(float)scale,1);
+                    g.drawString(font,text,-font.width(text)/2,0,ink,false);
                 }finally{g.pose().popPose();}
             }
         });

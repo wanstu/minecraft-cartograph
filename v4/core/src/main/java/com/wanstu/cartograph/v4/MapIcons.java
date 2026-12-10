@@ -85,28 +85,31 @@ public final class MapIcons {
         return switch(action){case ADD->Icon.PLUS;case EDIT->Icon.EDIT;case CENTER->Icon.CENTER;case COPY->Icon.COPY;case NEW_REGION->Icon.REGION;case EDIT_REGION->Icon.EDIT;case CENTER_REGION->Icon.CENTER;case COPY_REGION_NAME->Icon.COPY;case TELEPORT->Icon.TELEPORT;};
     }
     public static int rows(){return (Icon.values().length+COLUMNS-1)/COLUMNS;}
-    private static byte[] playerMask(boolean border){
+    private static byte[] playerMask(boolean border,int edge){
         // North-pointing, symmetric concave dart. Inner mask leaves a narrow contrast edge.
         double[] xs=border?new double[]{8,14,8,2}:new double[]{8,12.5,8,3.5};
         double[] ys=border?new double[]{1,14,11,14}:new double[]{2.5,12.2,10,12.2};
-        byte[] out=new byte[SIZE*SIZE];
-        for(int y=0;y<SIZE;y++)for(int x=0;x<SIZE;x++){
+        byte[] out=new byte[edge*edge];
+        for(int y=0;y<edge;y++)for(int x=0;x<edge;x++){
             int n=0;
             for(int sy=0;sy<4;sy++)for(int sx=0;sx<4;sx++){
-                double px=x+(sx+.5)/4,py=y+(sy+.5)/4;
+                double px=(x+(sx+.5)/4)*SIZE/edge,py=(y+(sy+.5)/4)*SIZE/edge;
                 boolean inside=false;
                 for(int i=0,j=3;i<4;j=i++)
                     if((ys[i]>py)!=(ys[j]>py)&&px<(xs[j]-xs[i])*(py-ys[i])/(ys[j]-ys[i])+xs[i])inside=!inside;
                 if(inside)n++;
             }
-            out[y*SIZE+x]=(byte)((n*255+8)/16);
+            out[y*edge+x]=(byte)((n*255+8)/16);
         }
         return out;
     }
     /** A fixed 4x4 subpixel coverage calculation with a single stroke weight. */
     public static byte[] raster(Icon icon){return raster(icon,false);}
-    public static byte[] raster(Icon icon,boolean hand){
-        if(icon==Icon.PLAYER_BORDER||icon==Icon.PLAYER_FILL)return playerMask(icon==Icon.PLAYER_BORDER);
+    public static byte[] raster(Icon icon,boolean hand){return raster(icon,hand,SIZE);}
+    /** Rasterize canonical vector coordinates directly at the requested texture tier. */
+    public static byte[] raster(Icon icon,boolean hand,int edge){
+        if(edge!=16&&edge!=32&&edge!=64)throw new IllegalArgumentException("Icon resolution");
+        if(icon==Icon.PLAYER_BORDER||icon==Icon.PLAYER_FILL)return playerMask(icon==Icon.PLAYER_BORDER,edge);
         List<double[]> segments=new ArrayList<>();
         for(String path:PATHS[icon.ordinal()-(icon.ordinal()>Icon.PLAYER_FILL.ordinal()?2:0)].split(";")){
             String[] points=path.split(" ");
@@ -121,11 +124,11 @@ public final class MapIcons {
                 }else segments.add(new double[]{ax,ay,bx,by});
             }
         }
-        byte[] pixels=new byte[SIZE*SIZE];
-        for(int y=0;y<SIZE;y++)for(int x=0;x<SIZE;x++){
+        byte[] pixels=new byte[edge*edge];
+        for(int y=0;y<edge;y++)for(int x=0;x<edge;x++){
             int count=0;
             for(int sy=0;sy<4;sy++)for(int sx=0;sx<4;sx++){
-                double px=x+(sx+.5)/4,py=y+(sy+.5)/4;
+                double px=(x+(sx+.5)/4)*SIZE/edge,py=(y+(sy+.5)/4)*SIZE/edge;
                 for(var s:segments){
                     double dx=s[2]-s[0],dy=s[3]-s[1],len=dx*dx+dy*dy;
                     double t=len==0?0:Math.max(0,Math.min(1,((px-s[0])*dx+(py-s[1])*dy)/len));
@@ -134,7 +137,7 @@ public final class MapIcons {
                     if(ex*ex+ey*ey<=weight*weight){count++;break;}
                 }
             }
-            pixels[y*SIZE+x]=(byte)((count*255+8)/16);
+            pixels[y*edge+x]=(byte)((count*255+8)/16);
         }
         return pixels;
     }
